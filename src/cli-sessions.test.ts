@@ -329,6 +329,26 @@ test(
 )
 
 test(
+  'a terminal on the card wins over an agent session id on another entry: no two entries share a terminal',
+  { skip },
+  () => {
+    const b = boardOf()
+    // A: an earlier, closed terminal with the agent's session id; B: a send to t2 that had none.
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--resume', 'r1')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't2')
+    assert.equal(
+      b.run({ ORCA_TERMINAL_HANDLE: 't2', CLAUDE_CODE_SESSION_ID: 'r1' }, 'note', 'web-1', 'x')
+        .code,
+      0,
+    )
+    assert.deepEqual(undated(b.sessions()), [
+      { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
+      { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't2', resume: 'r1' },
+    ])
+  },
+)
+
+test(
   'a chat sent with its agent session id matches the agent writing under that id',
   { skip },
   () => {

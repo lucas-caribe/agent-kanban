@@ -141,21 +141,27 @@ def caller_session(env):
     return {k: v for k, v in found.items() if v}
 
 
-def same_session(entry, session):
-    """Whether a card's entry is session: the same terminal handle, the same chat, or the same
-    agent session id (resume)."""
-    return any(
-        session.get(k) and entry.get(k) == session[k] for k in ("terminal", "chat", "resume")
-    )
+def entry_of(sessions, session):
+    """The card's entry for session: the one with the same terminal handle or the same chat, else,
+    when none has either, the one with the same agent session id (resume); None when no entry is it."""
+
+    def first(keys):
+        return next(
+            (e for e in sessions if any(session.get(k) and e.get(k) == session[k] for k in keys)),
+            None,
+        )
+
+    found = first(("terminal", "chat"))
+    return found if found is not None else first(("resume",))
 
 
 def link_session(target, session, via, add):
-    """Fills in the keys the card's entry for session lacks; when the card has no entry for it and
-    add is true, appends one dated now. One entry per session, oldest first. An entry found by its
-    agent session id in another terminal takes that terminal and its pane (the conversation was
-    reopened there); a pane the new terminal lacks is dropped."""
+    """Fills in the keys the card's entry for session (entry_of) lacks; when the card has no entry
+    for it and add is true, appends one dated now. One entry per session, oldest first. An entry
+    found by its agent session id in another terminal takes that terminal and its pane (the
+    conversation was reopened there); a pane the new terminal lacks is dropped."""
     sessions = target.get("sessions") or []
-    entry = next((e for e in sessions if same_session(e, session)), None)
+    entry = entry_of(sessions, session)
     if entry is not None:
         moved = session.get("terminal") and entry.get("terminal") not in (None, session["terminal"])
         if moved:
