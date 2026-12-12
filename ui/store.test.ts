@@ -830,7 +830,7 @@ test('reopening the open card keeps its detail while the read runs', async () =>
   assert.equal(store.state.detail?.description, 'two')
 })
 
-test('reopening with a failing read keeps the detail and shows the error; a later success clears it', async () => {
+test('reopening with a failing read keeps the detail and shows the error', async () => {
   const { store, shows } = readStore()
   await store.load()
   const opening = store.open('web-1')
@@ -841,24 +841,6 @@ test('reopening with a failing read keeps the detail and shows the error; a late
   await again
   assert.equal(store.state.detail?.description, 'one')
   assert.equal(store.state.error, 'busy')
-  const retried = store.changed(1)
-  shows[2].ok(full('web-1', 'three'))
-  await retried
-  assert.equal(store.state.error, '')
-  assert.equal(store.state.detail?.description, 'three')
-})
-
-test('a successful read does not clear an error it did not set', async () => {
-  const { store, shows } = readStore()
-  await store.load()
-  const opening = store.open('web-1')
-  shows[0].ok(full('web-1', 'one'))
-  await opening
-  store.state.error = 'a write failed'
-  const again = store.open('web-1')
-  shows[1].ok(full('web-1', 'two'))
-  await again
-  assert.equal(store.state.error, 'a write failed')
 })
 
 test('closing the card or opening another cancels a pending retry', async () => {
@@ -935,21 +917,4 @@ test('a reopen after a failure is not superseded by a poll while it is in flight
   shows[1].ok(full('web-1', 'two'))
   await again
   assert.equal(store.state.detail?.description, 'two')
-  assert.equal(store.state.error, '')
-})
-
-test("another card's successful read does not take the failing card's error; reopening it clears it", async () => {
-  const { store, shows } = readStore()
-  await store.load()
-  const a = store.open('web-1')
-  shows[0].no('busy')
-  await a
-  const b = store.open('web-2')
-  shows[1].ok(full('web-2', 'b'))
-  await b
-  assert.equal(store.state.error, 'busy')
-  const again = store.open('web-1')
-  shows[2].ok(full('web-1', 'a'))
-  await again
-  assert.equal(store.state.error, '')
 })

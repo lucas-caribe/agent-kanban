@@ -155,8 +155,6 @@ export function createStore(
 
   /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
   let retry = false
-  /** The error a failed open read set, so only a later successful read of that card clears it. */
-  let readError: { id: string; text: string } | null = null
 
   const resetDetail = () => {
     state.openId = null
@@ -253,17 +251,10 @@ export function createStore(
       const card = (await api.request('docket.show', board ? { id, board } : { id })).card as Card
       if (!current()) return
       state.detail = card
-      if (readError?.id === id) {
-        if (state.error === readError.text) state.error = ''
-        readError = null
-      }
     } catch (e) {
       if (!current()) return
       retry = true
-      if (report) {
-        state.error = message(e)
-        readError = { id, text: state.error }
-      }
+      if (report) state.error = message(e)
     }
     emit()
   }
