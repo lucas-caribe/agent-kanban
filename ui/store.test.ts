@@ -902,3 +902,54 @@ test('the board switching cancels a pending retry', async () => {
   await store.changed(1)
   assert.equal(shows, before)
 })
+
+test('a poll while a retry read is pending starts no second read; a failed retry marks the card again', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].no('busy')
+  await opening
+  const retried = store.changed(1)
+  assert.equal(shows.length, 2)
+  void store.changed(1)
+  void store.changed(1)
+  assert.equal(shows.length, 2)
+  shows[1].no('still busy')
+  await retried
+  const again = store.changed(1)
+  assert.equal(shows.length, 3)
+  shows[2].ok(full('web-1', 'three'))
+  await again
+  assert.equal(store.state.detail?.description, 'three')
+})
+
+test('a reopen after a failure is not superseded by a poll while it is in flight', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].no('busy')
+  await opening
+  const again = store.open('web-1')
+  void store.changed(1)
+  assert.equal(shows.length, 2)
+  shows[1].ok(full('web-1', 'two'))
+  await again
+  assert.equal(store.state.detail?.description, 'two')
+  assert.equal(store.state.error, '')
+})
+
+test("another card's successful read does not take the failing card's error; reopening it clears it", async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const a = store.open('web-1')
+  shows[0].no('busy')
+  await a
+  const b = store.open('web-2')
+  shows[1].ok(full('web-2', 'b'))
+  await b
+  assert.equal(store.state.error, 'busy')
+  const again = store.open('web-1')
+  shows[2].ok(full('web-1', 'a'))
+  await again
+  assert.equal(store.state.error, '')
+})

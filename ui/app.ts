@@ -1174,7 +1174,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (!store.bound)
       orca.on('workspace.changed', (e) => {
         const id = e.context?.workspaceId
-        if (id === workspaceId) return
+        if (id !== undefined && id === workspaceId) return
         workspaceId = id
         void store.changed(-1)
       })

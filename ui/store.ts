@@ -246,15 +246,17 @@ export function createStore(
    * (silent). Reads may overlap; only the newest one's reply, for the card and board still open, counts. */
   async function read(id: string, report: boolean): Promise<void> {
     const seq = ++reads
+    retry = false
     const board = state.board?.file
     const current = () => seq === reads && state.openId === id && state.board?.file === board
     try {
       const card = (await api.request('docket.show', board ? { id, board } : { id })).card as Card
       if (!current()) return
       state.detail = card
-      retry = false
-      if (readError?.id === id && state.error === readError.text) state.error = ''
-      readError = null
+      if (readError?.id === id) {
+        if (state.error === readError.text) state.error = ''
+        readError = null
+      }
     } catch (e) {
       if (!current()) return
       retry = true
