@@ -35,6 +35,12 @@ A card's title is a short name: one line, at most 60 characters. `add` and `set 
 
 `show` prints the description after the title. The second and later lines of a multi-line description, check or note are indented by two spaces. `list --json` and `show --json` carry `description` (null when there is none); `list` is unchanged. A board without descriptions needs no migration.
 
+## Sessions
+
+Inside Orca, `move <id> progress` records the agent session that runs it on the card: a terminal agent by its `ORCA_TERMINAL_HANDLE` (with `ORCA_PANE_KEY` and `ORCA_WORKSPACE_ID`, kept as `worktree`), else a chat by its `ORCA_AGENT_SESSION_ID`, and with `CLAUDE_CODE_SESSION_ID` the agent's own session id. Each session is recorded once: the same terminal, the same chat or the same agent session id. A session found by its agent session id in another terminal (the conversation reopened there) takes that terminal and its pane. A `move`, `note`, `close` or `set` from a session already on the card fills in the keys its entry lacks; from any other session it records nothing. `docket session` is what the panel runs after Send to agent: it records the session the card went to, and with `--progress` moves a pending, blocked or review card to progress in the same write. `--progress` alone, for a send Orca named no session for, only moves the card.
+
+`show` prints one line per session; `list --json` and `show --json` carry them as `sessions`, absent on a card without any. A board without sessions needs no migration.
+
 ## Phases
 
 Phases belong to a project: the board keeps, under `projects`, each project's ordered phases and its current one (`{"web": {"phases": [{"n": 1, "name": "Prototype"}], "current": 1}}`), and a card names its phase by number. A board without the key, or a project without phases, reads as it always has.

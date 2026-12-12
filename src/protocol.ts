@@ -8,6 +8,33 @@ export interface Note {
   text: string
 }
 
+/** An Orca agent session that worked a card, with only the keys that are known. A session sent the
+ * card through Send to agent (`sent`), or ran `docket move <id> progress` itself inside Orca
+ * (`picked-up`); a later write from it fills in what its entry lacks. One entry per terminal or chat. */
+export interface Session {
+  kind: 'terminal' | 'chat'
+  /** When it took the card: local time `YYYY-MM-DD HH:MM`, as notes are dated. */
+  at: string
+  via: 'sent' | 'picked-up'
+  /** The agent as Orca names it (`claude`), when known. */
+  agent?: string
+  /** The id Orca's `workspace.list` gives the workspace it runs in, when known. */
+  workspace?: string
+  /** The worktree id Orca puts in a terminal's `ORCA_WORKSPACE_ID` (`<repo-uuid>::<path>` for a
+   * git worktree, which `workspace.list` names `identity:...`): the `workspaceId` of
+   * `agent.status.changed`, not its `workspaceListId`. Host calls that take a `workspaceId`
+   * (`agents.list`, `agent.resume`) accept it too. Set by a terminal that picked the card up. */
+  worktree?: string
+  /** A chat's Orca session id (`orcaSessionId` in `orca agent list --json`). */
+  chat?: string
+  /** A terminal agent's terminal handle (`terminalId` of the host API). */
+  terminal?: string
+  /** Its pane key (`paneKey`, `<tabId>:<leafId>`). */
+  pane?: string
+  /** The agent's own session id, the one host `agent.resume` takes. */
+  resume?: string
+}
+
 /** One card, as `docket list --json` and `docket show --json` print it. */
 export interface Card {
   id: string
@@ -32,6 +59,8 @@ export interface Card {
   /** The number of the phase the card belongs to (see `Phase`): a roadmap card always has one, a
    * docket card only when its project has phases and the card is tagged. */
   phase?: number
+  /** The Orca sessions that worked it, oldest first; absent when none did. */
+  sessions?: Session[]
 }
 
 /** One phase of a roadmap, or of a project on a docket board, in order. A board or project
@@ -177,18 +206,23 @@ declare module 'orca' {
     /** Remembers what a new agent starts as, for the next preview; anything but a surface is refused. */
     'docket.setSurface': { input: { surface: Surface }; output: { surface: Surface } }
     /** Sends card `id` to `target`. The worker builds the prompt again and sends it only when it is the
-     * `prompt` the page previewed; the page's text itself never reaches a terminal. No card changes.
+     * `prompt` the page previewed; the page's text itself never reaches a terminal.
      * `surface` is what a `new` target starts as (the one the page showed; required for `new`, ignored
      * otherwise). `terminalId` names the terminal it went to; null for a chat, which has none.
      * `started` says what a `new` target became: `terminal` also when a chat was asked for and Orca
      * fell back to a terminal, then `why` holds Orca's reason (else null); `delivery` says whether the
-     * prompt is known to have arrived. */
+     * prompt is known to have arrived.
+     * After the send the worker records the session on the card (`docket session`) and, when the
+     * prompt is delivered or pending, moves a pending, blocked or review card to progress in the same
+     * write, then posts `docket.changed`. `cardError` is set only when that write failed: the prompt
+     * went out, but the card shows neither the session nor the move. */
     'docket.send': {
       input: { id: string; board: string; target: SendChoice; prompt: string; surface?: Surface }
       output: {
         target: SendTarget
         terminalId: string | null
         started?: Started
+        cardError?: string
       }
     }
     /** Shows the terminal of an agent this worker sent a card to. */

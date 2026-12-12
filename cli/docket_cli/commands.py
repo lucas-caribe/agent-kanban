@@ -16,10 +16,13 @@ from docket_cli.model import (
     FIELDS,
     MODELS,
     PHASE_STATES,
+    SESSION_VALUE_MAX,
     STATUSES,
+    caller_session,
     card,
     checked_description,
     checked_title,
+    link_session,
     phase_name,
     phase_of,
     phase_states,
@@ -152,6 +155,75 @@ def cmd_close(c):
         target = card(c.data, c.rest[0])
         add_dated(target, "closed")
     target["status"] = "done"
+    save(c.path, c.data)
+
+
+def note_caller(c, cmd):
+    """Records the Orca session that runs a write (move, note, close, set) on the card it names: the
+    card's entry for that session gets the keys it lacks, and a move to progress adds an entry when
+    the card has none. Outside Orca, or for a card the command will refuse, it does nothing."""
+    session = caller_session(os.environ)
+    target = next((x for x in c.data["cards"] if c.rest and x.get("id") == c.rest[0]), None)
+    if session and target is not None:
+        picked = cmd == "move" and c.rest[1:2] == ["progress"]
+        link_session(target, session, "picked-up", picked)
+
+
+SESSION_FLAGS = {
+    "--terminal": "terminal",
+    "--chat": "chat",
+    "--pane": "pane",
+    "--workspace": "workspace",
+    "--resume": "resume",
+    "--agent": "agent",
+}
+SESSION_USAGE = (
+    "usage: docket session <id> (--terminal <handle> | --chat <id>) [--pane <key>] "
+    "[--workspace <id>] [--resume <id>] [--agent <name>] [--progress]"
+)
+
+
+def session_args(words):
+    """(the session the flags name, whether --progress was given), or an exit with the usage. Each
+    flag at most once, and exactly one of --terminal and --chat, which sets the kind; --progress
+    alone names no session (None)."""
+    found, progress, i = {}, False, 0
+    while i < len(words):
+        w = words[i]
+        if w == "--progress" and not progress:
+            progress, i = True, i + 1
+        elif w in SESSION_FLAGS and i + 1 < len(words) and SESSION_FLAGS[w] not in found:
+            found[SESSION_FLAGS[w]], i = words[i + 1], i + 2
+        else:
+            sys.exit(f"docket: session cannot take {w} here\n{SESSION_USAGE}")
+    if "terminal" in found and "chat" in found:
+        sys.exit(f"docket: session takes one of --terminal and --chat\n{SESSION_USAGE}")
+    if "terminal" not in found and "chat" not in found:
+        # --progress alone moves the card and records no session: Orca named none.
+        if progress and not found:
+            return None, progress
+        sys.exit(f"docket: session takes one of --terminal and --chat\n{SESSION_USAGE}")
+    for k, v in found.items():
+        if not v or len(v) > SESSION_VALUE_MAX or not v.isprintable():
+            sys.exit(
+                f"docket: a session's {k} is one line of 1 to {SESSION_VALUE_MAX} printable characters"
+            )
+    found["kind"] = "terminal" if "terminal" in found else "chat"
+    return found, progress
+
+
+def cmd_session(c):
+    """Records an Orca session the panel sent the card to, in the same write as --progress, which
+    moves a pending, blocked or review card to progress (a done or archived one stays). --progress
+    alone only moves the card."""
+    if not c.rest:
+        sys.exit(f"docket: session needs a card id\n{SESSION_USAGE}")
+    target = card(c.data, c.rest[0])
+    session, progress = session_args(c.rest[1:])
+    if session:
+        link_session(target, session, "sent", True)
+    if progress and target["status"] in ("pending", "blocked", "review"):
+        target["status"] = "progress"
     save(c.path, c.data)
 
 
@@ -312,5 +384,6 @@ COMMANDS = {
     "close": cmd_close,
     "set": cmd_set,
     "phase": cmd_phase,
+    "session": cmd_session,
     "edit": cmd_edit,
 }

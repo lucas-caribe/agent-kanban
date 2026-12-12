@@ -3,7 +3,7 @@
 # Docket's skill and `docket prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
-# (progress, notes, review). Each conversation runs in its own session, in a throwaway repo under a
+# (notes, review). Each conversation runs in its own session, in a throwaway repo under a
 # temporary folder with its own store (DOCKET_HOME). The skill is loaded through --add-dir, and
 # --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings out, so the
 # user's ~/.claude/skills and ~/.local/share/orca-docket are never read or written.
@@ -26,6 +26,9 @@ store=$work/store
 add=$work/adddir
 export DOCKET_HOME=$store
 unset DOCKET_FILE
+# The sessions run as if outside Orca, even when this script runs in an Orca terminal or chat: no
+# board write of theirs is recorded as the write of the session that started the script.
+unset ORCA_TERMINAL_HANDLE ORCA_PANE_KEY ORCA_WORKSPACE_ID ORCA_AGENT_SESSION_ID CLAUDE_CODE_SESSION_ID
 
 # GNU timeout is `gtimeout` on macOS with coreutils.
 if command -v timeout >/dev/null; then tmo=timeout; elif command -v gtimeout >/dev/null; then tmo=gtimeout
@@ -239,13 +242,16 @@ later_no() {
   fi
 }
 
-# The exact prompt Send to agent types (src/send.ts buildPrompt): the agent moves the card to
-# progress, notes on it, and moves it to review.
+# The exact prompt Send to agent types (src/send.ts buildPrompt), on a card the send has already
+# moved to progress with `docket session` as the worker does: the agent notes on it and moves it to
+# review.
 send_check() {
   local name=send-to-agent dir id prompt log json status notes
   dir=$(service_repo "$name")
-  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null) || { record "$name" fail "could not set up its board"; return; }
   id=$name-1
+  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up its board"; return; }
+  [ "$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
 const s = await import('./src/send.ts')
 const a = await import('./src/agents.ts')
@@ -256,12 +262,11 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   json=$(cards "$dir")
   status=$(jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status' <<<"$json")
   notes=$(jq --arg id "$id" '[.cards[] | select(.id == $id) | .notes[]? | (.text? // .) | select(test("closed: ") | not)] | length' <<<"$json")
-  local p=no r=no
-  ran "$log" "move +$id +progress" && p=yes
+  local r=no
   ran "$log" "move +$id +review" && r=yes
   local detail
-  detail="progress: $p; notes: $notes; review: $r; now: $status; skill used: $(used "$log"); docket: $(docket_runs "$log")"
-  if [ "$p" = yes ] && [ "$r" = yes ] && [ "$notes" -ge 1 ] && { [ "$status" = review ] || [ "$status" = "done" ]; }; then
+  detail="notes: $notes; review: $r; now: $status; skill used: $(used "$log"); docket: $(docket_runs "$log")"
+  if [ "$r" = yes ] && [ "$notes" -ge 1 ] && { [ "$status" = review ] || [ "$status" = "done" ]; }; then
     record "$name" ok "$detail"
   else
     record "$name" fail "$detail"

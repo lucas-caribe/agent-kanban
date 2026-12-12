@@ -57,6 +57,29 @@ test('isolatedEnv replaces an inherited HOME, DOCKET_HOME and DOCKET_FILE, then 
   }
 })
 
+test('isolatedEnv drops the Orca session variables the CLI records, unless a test sets them', () => {
+  const names = [
+    'ORCA_TERMINAL_HANDLE',
+    'ORCA_PANE_KEY',
+    'ORCA_WORKSPACE_ID',
+    'ORCA_AGENT_SESSION_ID',
+    'CLAUDE_CODE_SESSION_ID',
+  ]
+  for (const n of names) assert.equal(process.env[n], undefined, n)
+  const saved = names.map((n) => [n, process.env[n]] as const)
+  try {
+    for (const n of names) process.env[n] = 'inherited'
+    const env = isolatedEnv()
+    for (const n of names) assert.equal(env[n], undefined, n)
+    assert.equal(isolatedEnv({ ORCA_AGENT_SESSION_ID: 'chat-1' }).ORCA_AGENT_SESSION_ID, 'chat-1')
+  } finally {
+    for (const [n, v] of saved) {
+      if (v === undefined) delete process.env[n]
+      else process.env[n] = v
+    }
+  }
+})
+
 test(
   'the CLI, run with the test environment, never names or touches the real store',
   { skip },

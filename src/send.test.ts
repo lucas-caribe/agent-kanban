@@ -24,8 +24,10 @@ import {
   parseAgentList,
   parseLaunch,
   parseSurface,
+  sessionArgs,
   shownPath,
   targetsIn,
+  withoutSession,
   worktreeSelector,
   wsLabel,
   type CliAgent,
@@ -52,17 +54,18 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
   const prompt = buildPrompt('web-96', 'projects', '~/Documents/orca-docket/cli/docket')
   assert.equal(
     prompt,
-    'Board card web-96: first run ~/Documents/orca-docket/cli/docket prime and follow it, then ~/Documents/orca-docket/cli/docket --board projects show web-96 for the details. Move the card to progress when you start, note what you do as you go, and move it to review when you report back.',
+    'Board card web-96: first run ~/Documents/orca-docket/cli/docket prime and follow it, then ~/Documents/orca-docket/cli/docket --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
   )
-  // One line, so it goes in as a single message; the workflow is named in it.
+  // One line, so it goes in as a single message; the workflow is named in it. The send itself
+  // moves the card to progress, so the prompt does not ask for it.
   assert.ok(!/[\r\n]/.test(prompt))
   for (const step of [
     'prime and follow it',
-    'to progress when you start',
-    'note what you do as you go',
-    'to review when you report back',
+    'Note what you do as you go',
+    'move the card to review when you report back',
   ])
     assert.ok(prompt.includes(step), step)
+  assert.ok(!prompt.includes('progress'))
   assert.throws(() => buildPrompt('web-96', '-rf', '/x/docket'), /Invalid board name/)
   assert.throws(() => buildPrompt('$(id)', 'projects', '/x/docket'), /Invalid card id/)
   for (const bad of [
@@ -124,14 +127,38 @@ test("a workspace reads as its folder, with Orca's name when that differs", () =
   )
 })
 
-// The worker over a stub CLI that answers `show <id> --json` with CARD and `list` with it.
+// The worker over a stub CLI that answers `show <id> --json` with CARD and `list` with it. A `session`
+// call appends its argv, and the Orca session variables it received, to CLI_LOG; CLI_FAIL makes it fail.
 const STUBS = mkdtempSync(join(tmpdir(), 'docket-send-stub-'))
 const CLI = join(STUBS, 'docket')
+const CLI_LOG = join(STUBS, 'docket-sessions.json')
+const CLI_FAIL = join(STUBS, 'docket-fail')
 writeFileSync(
   CLI,
-  `#!/bin/sh\nif [ "$1" = list ]; then echo '{"updated":"u","cards":[${JSON.stringify(CARD)}]}'; elif [ "$2" = web-96 ]; then echo '${JSON.stringify(CARD)}'; else echo "docket: no card $2" >&2; exit 1; fi\n`,
+  `#!/usr/bin/env node
+const fs = require('fs'); const a = process.argv.slice(2)
+const card = ${JSON.stringify(CARD)}
+if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards: [card] }))
+else if (a[0] === 'session') {
+  if (fs.existsSync(${JSON.stringify(CLI_FAIL)})) { console.error('docket: another write held the board for 30s'); process.exit(1) }
+  const log = ${JSON.stringify(CLI_LOG)}
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(ORCA_TERMINAL_HANDLE|ORCA_PANE_KEY|ORCA_WORKSPACE_ID|ORCA_AGENT_SESSION_ID|CLAUDE_CODE_SESSION_ID)$/.test(k)))
+  fs.writeFileSync(log, JSON.stringify([...(fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : []), { a, env }]))
+} else if (a[1] === 'web-96') console.log(JSON.stringify(card))
+else { console.error('docket: no card ' + a[1]); process.exit(1) }
+`,
 )
 chmodSync(CLI, 0o755)
+/** The `docket session` calls since the last cliWorld(), and the session variables each received. */
+const cliSessions = (): { a: string[]; env: Record<string, string> }[] =>
+  existsSync(CLI_LOG) ? JSON.parse(readFileSync(CLI_LOG, 'utf8')) : []
+/** The `docket session` argument lists since the last cliWorld(). */
+const links = () => cliSessions().map((c) => c.a)
+function cliWorld(fail = false) {
+  rmSync(CLI_LOG, { force: true })
+  if (fail) writeFileSync(CLI_FAIL, '')
+  else rmSync(CLI_FAIL, { force: true })
+}
 const STORE = mkdtempSync(join(tmpdir(), 'docket-send-store-'))
 // A stand-in for Orca's CLI: `agent list --json` answers the chats in ORCA_CHATS, `agent send` answers
 // accepted and `agent launch` a started chat; ORCA_MODE makes them fail, hang or answer otherwise. Every call's argv goes to ORCA_LOG.
@@ -176,6 +203,8 @@ if (a[0] === 'agent' && a[1] === 'list') {
   if (mode === 'launch-crash') process.exit(3)
   if (mode === 'launch-signal') process.kill(process.pid, 'SIGKILL')
   if (mode === 'launch-surface-bare') failWith('agent_launch_surface_unavailable', 'agent_launch_surface_unavailable')
+  if (mode === 'launch-noid') return out({ outcome: { kind: 'structured' }, prompt: { delivery: 'submit', outcome: 'journaled' } })
+  if (mode === 'launch-noid-unconfirmed') return out({ outcome: { kind: 'structured' }, prompt: { delivery: 'submit', outcome: 'unconfirmed' } })
   if (mode === 'launch-noprompt') return out({ outcome: { kind: 'structured', handle: 'chat_1', sessionId: 's-1' }, receipt: { detail: 'Started as a chat' } })
   if (mode === 'launch-env') fs.writeFileSync(${JSON.stringify(ORCA_ENV)}, JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(ORCA_|ANTIGRAVITY_|HERMES_SESSION_|UNRELATED_)/.test(k)))))
   out({ outcome: { kind: 'structured', handle: 'chat_1', sessionId: 's-1' }, receipt: { detail: 'Started as a chat' }, prompt: { delivery: 'submit', outcome: 'journaled', messageId: 'm-1' }, operationId: 'op-1' })
@@ -239,6 +268,7 @@ type World = {
       agent: string | null
       state: string
       stateStartedAt: number
+      sessionId?: string | null
     }[]
   >
 }
@@ -252,6 +282,7 @@ const world = (): World => ({
         agent: 'claude',
         state: 'done',
         stateStartedAt: 0,
+        sessionId: 'resume-idle',
       },
       { terminalId: 't-busy', title: 'Busy', agent: 'claude', state: 'working', stateStartedAt: 0 },
     ],
@@ -329,7 +360,7 @@ test('the preview builds the prompt from the card the worker reads, and offers o
   const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
   assert.equal(
     out.prompt,
-    `Board card web-96: first run DOCKET_HOME=${STORE} ${STORE}/bin/docket prime and follow it, then DOCKET_HOME=${STORE} ${STORE}/bin/docket --board send show web-96 for the details. Move the card to progress when you start, note what you do as you go, and move it to review when you report back.`,
+    `Board card web-96: first run DOCKET_HOME=${STORE} ${STORE}/bin/docket prime and follow it, then DOCKET_HOME=${STORE} ${STORE}/bin/docket --board send show web-96 for the details. Note what you do as you go, and move the card to review when you report back.`,
   )
   assert.equal(out.prompt.includes('touch'), false)
   assert.deepEqual(
@@ -342,7 +373,7 @@ test('the preview builds the prompt from the card the worker reads, and offers o
   await w.deactivate()
 })
 
-test('send types the prompt into an idle agent, or launches a new agent with it, and changes no card', async () => {
+test('send types the prompt into an idle agent, or launches a new agent with it', async () => {
   const h = host()
   const w = await worker(h)
   const one: any = await send(w, { kind: 'agent', terminalId: 't-idle' })
@@ -795,7 +826,7 @@ test('chats with real Orca session ids and workspace ids: UUIDs and claude_ ids,
 test('the prompt names a store other than the default as DOCKET_HOME, an absolute path', () => {
   assert.equal(
     buildPrompt('web-96', 'projects', '~/x/docket', '/srv/boards'),
-    'Board card web-96: first run DOCKET_HOME=/srv/boards ~/x/docket prime and follow it, then DOCKET_HOME=/srv/boards ~/x/docket --board projects show web-96 for the details. Move the card to progress when you start, note what you do as you go, and move it to review when you report back.',
+    'Board card web-96: first run DOCKET_HOME=/srv/boards ~/x/docket prime and follow it, then DOCKET_HOME=/srv/boards ~/x/docket --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
   )
   assert.throws(() => buildPrompt('web-96', 'projects', '~/x/docket', 'boards'), /absolute path/)
   assert.throws(
@@ -1123,19 +1154,20 @@ test('the launch helpers: selectors, arguments and the answer', () => {
   )
   const ok = (outcome: unknown, detail?: unknown) =>
     JSON.stringify({ ok: true, result: { outcome, receipt: { detail } } })
-  assert.deepEqual(parseLaunch(ok({ kind: 'structured' }, 'x')), {
-    surface: 'chat',
-    why: null,
-    delivery: 'unconfirmed',
-    warning: null,
+  assert.deepEqual(parseLaunch(ok({ kind: 'structured', sessionId: 's-9', handle: 'h' }, 'x')), {
+    started: { surface: 'chat', why: null, delivery: 'unconfirmed', warning: null },
+    chat: 's-9',
+    terminal: null,
   })
-  assert.deepEqual(parseLaunch(ok({ kind: 'terminal' }, 'no\nchat')), {
-    surface: 'terminal',
-    why: 'no chat',
-    delivery: 'unconfirmed',
-    warning: null,
+  assert.deepEqual(parseLaunch(ok({ kind: 'terminal', handle: 'term_9' }, 'no\nchat')), {
+    started: { surface: 'terminal', why: 'no chat', delivery: 'unconfirmed', warning: null },
+    chat: null,
+    terminal: 'term_9',
   })
-  assert.equal(parseLaunch(ok({ kind: 'terminal' })).why, 'Orca started it in a terminal')
+  // An outcome without its id names no session.
+  assert.equal(parseLaunch(ok({ kind: 'structured' })).chat, null)
+  assert.equal(parseLaunch(ok({ kind: 'terminal' })).terminal, null)
+  assert.equal(parseLaunch(ok({ kind: 'terminal' })).started.why, 'Orca started it in a terminal')
   assert.throws(
     () => parseLaunch(JSON.stringify({ result: { outcome: { kind: 'structured' } } })),
     /did not say it started/,
@@ -1218,7 +1250,7 @@ test('the prompt delivery Orca reports reaches the page: delivered, unconfirmed,
         ok: true,
         result: { outcome: { kind: 'terminal' }, prompt: { outcome: 'handed-to-terminal' } },
       }),
-    ),
+    ).started,
     {
       surface: 'terminal',
       why: 'Orca started it in a terminal',
@@ -1376,4 +1408,190 @@ test("without Orca's command line the preview says no chat can start, and a chat
     true,
   )
   await w2.deactivate()
+})
+
+// After a send the worker records the session on the card with `docket session`, and moves the card
+// to progress in the same write when the prompt is known to be going.
+const changes = (w: Awaited<ReturnType<typeof worker>>) =>
+  w.posts.filter((p) => p.event === 'docket.changed').length
+
+test('each kind of send records the session it reached and moves the card, in one write', async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  orcaWorld(CHATS)
+  cliWorld()
+  const w = await worker(host())
+  try {
+    const posted = changes(w)
+    const out: any = await send(w, { kind: 'agent', terminalId: 't-idle' })
+    assert.equal(out.cardError, undefined)
+    await send(w, { kind: 'chat', sessionId: sid(1) })
+    await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+    // A new chat is the next test's: it records the session id Orca's launch answers.
+    assert.deepEqual(links(), [
+      [
+        'session',
+        'web-96',
+        '--',
+        '--terminal',
+        't-idle',
+        '--workspace',
+        'focus',
+        '--resume',
+        'resume-idle',
+        '--agent',
+        'claude',
+        '--progress',
+      ],
+      [
+        'session',
+        'web-96',
+        '--',
+        '--chat',
+        sid(1),
+        '--workspace',
+        'focus',
+        '--agent',
+        'claude',
+        '--progress',
+      ],
+      [
+        'session',
+        'web-96',
+        '--',
+        '--terminal',
+        't-new',
+        '--workspace',
+        'focus',
+        '--agent',
+        'claude',
+        '--progress',
+      ],
+    ])
+    // Each write is followed by docket.changed, so the pages show the moved card.
+    assert.equal(changes(w) - posted, 3)
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+    await w.deactivate()
+  }
+})
+
+test('a prompt Orca could not confirm, or did not deliver, records the session and moves nothing', async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  const w = await worker(hostAt())
+  try {
+    const run = async (mode: string) => {
+      orcaWorld([], mode)
+      cliWorld()
+      await send(w, NEW, { surface: 'chat' })
+      return links()
+    }
+    const link = (id: string, progress: boolean) => [
+      'session',
+      'web-96',
+      '--',
+      ...id.split(' '),
+      '--workspace',
+      FID,
+      '--agent',
+      'claude',
+      ...(progress ? ['--progress'] : []),
+    ]
+    assert.deepEqual(await run(''), [link('--chat s-1', true)])
+    assert.deepEqual(await run('launch-unconfirmed'), [link('--chat s-1', false)])
+    assert.deepEqual(await run('launch-noprompt'), [link('--chat s-1', false)])
+    // A chat Orca opened as a terminal is recorded by its terminal handle.
+    assert.deepEqual(await run('launch-terminal'), [link('--terminal term_1', false)])
+    // An answer that names no session still moves the card when the prompt is going, and records
+    // nothing; unconfirmed, it writes nothing at all.
+    assert.deepEqual(await run('launch-noid'), [['session', 'web-96', '--', '--progress']])
+    assert.deepEqual(await run('launch-noid-unconfirmed'), [])
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+    await w.deactivate()
+  }
+})
+
+test('a send that failed records nothing on the card', async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  cliWorld()
+  try {
+    orcaWorld(CHATS, 'fail-send')
+    const w = await worker(host())
+    await assert.rejects(() => send(w, { kind: 'chat', sessionId: sid(1) }), /that chat is closed/)
+    await w.deactivate()
+    const h = host()
+    h.respond('terminal.sendText', { accepted: false })
+    const w2 = await worker(h)
+    await assert.rejects(() => send(w2, { kind: 'agent', terminalId: 't-idle' }), /did not take/)
+    await w2.deactivate()
+    orcaWorld([], 'launch-unknown-op')
+    const w3 = await worker(hostAt())
+    await assert.rejects(() => send(w3, NEW, { surface: 'chat' }), /may have been sent/)
+    await w3.deactivate()
+    assert.deepEqual(links(), [])
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+  }
+})
+
+test('a send whose card write fails still answers sent, and says the card was not updated', async () => {
+  orcaWorld()
+  cliWorld(true)
+  const h = host()
+  const w = await worker(h)
+  try {
+    const posted = changes(w)
+    const out: any = await send(w, { kind: 'agent', terminalId: 't-idle' })
+    assert.equal(out.terminalId, 't-idle')
+    assert.equal(out.target.key, 'agent:t-idle')
+    assert.match(
+      out.cardError,
+      /^Sent, but the card could not be updated: docket: another write held the board/,
+    )
+    assert.equal(h.callsOf('terminal.sendText').length, 1)
+    assert.equal(changes(w), posted)
+  } finally {
+    cliWorld()
+    await w.deactivate()
+  }
+})
+
+test('the CLI never gets the Orca session variables of the process the worker runs in', async () => {
+  const given: Record<string, string> = {
+    ORCA_TERMINAL_HANDLE: 'term_worker',
+    ORCA_PANE_KEY: 'tab:leaf',
+    ORCA_WORKSPACE_ID: 'repo::/w',
+    ORCA_AGENT_SESSION_ID: 'chat-worker',
+    CLAUDE_CODE_SESSION_ID: 'claude-worker',
+  }
+  const saved = Object.keys(given).map((n) => [n, process.env[n]] as const)
+  Object.assign(process.env, given)
+  orcaWorld()
+  cliWorld()
+  const w = await worker(host())
+  try {
+    await send(w, { kind: 'agent', terminalId: 't-idle' })
+    assert.equal(cliSessions().length, 1)
+    assert.deepEqual(cliSessions()[0].env, {})
+  } finally {
+    for (const [n, v] of saved) {
+      if (v === undefined) delete process.env[n]
+      else process.env[n] = v
+    }
+    await w.deactivate()
+  }
+  assert.deepEqual(withoutSession({ ...given, PATH: '/bin' }), { PATH: '/bin' })
+  assert.deepEqual(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, true), [
+    'session',
+    'web-96',
+    '--',
+    '--progress',
+  ])
+  assert.equal(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, false), null)
 })

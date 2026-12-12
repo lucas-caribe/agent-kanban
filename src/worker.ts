@@ -1,6 +1,7 @@
 // The plugin's worker: finds the board of the focused workspace (or of the folder a tab is bound
 // to), runs the `docket` CLI for the pages (list, show, init, and the move, note and close writes),
-// sends a card to an agent in Orca (Send to agent) and posts `docket.changed` after its own writes.
+// sends a card to an agent in Orca (Send to agent) and records that session on the card, and posts
+// `docket.changed` after its own writes.
 // Boards live in the CLI's central store; its registry maps each registered folder to its board.
 // It runs in Node with the user's access, which the sandboxed pages do not have.
 import { execFile } from 'node:child_process'
@@ -55,10 +56,13 @@ import {
   parseAgentList,
   parseLaunch,
   parseSurface,
+  sessionArgs,
   shownPath,
   targetsIn,
+  withoutSession,
   wsLabel,
   type CliAgent,
+  type Link,
   type Running,
   type Ws,
 } from './send'
@@ -402,9 +406,10 @@ export default function activate(
     return b
   }
 
-  // Always an argument array, never a shell string; the board is named per call.
+  // Always an argument array, never a shell string; the board is named per call. No Orca session
+  // variable reaches the CLI, so it never records the worker's own write as a session's.
   async function boardRaw(file: string | null, args: string[], cwd?: string): Promise<string> {
-    const env: Record<string, string | undefined> = { ...process.env, PATH: searchPath() }
+    const env = withoutSession({ ...process.env, PATH: searchPath() })
     if (file) env.DOCKET_FILE = file
     else delete env.DOCKET_FILE
     env.DOCKET_HOME = home()
@@ -427,7 +432,7 @@ export default function activate(
     try {
       return (
         await run(c.file, c.args, {
-          env: { ...process.env, PATH: searchPath() },
+          env: withoutSession({ ...process.env, PATH: searchPath() }),
           cwd: root,
           maxBuffer: 64 << 20,
           timeout: CLI_TIMEOUT_MS,
@@ -742,22 +747,24 @@ export default function activate(
     }
   }
 
-  /** The targets in the workspace focused now, a local one: read from Orca on every call. */
   /** The targets in the workspace focused now, a local one: read from Orca on every call. Chats come
-   * with the same grants as terminal agents; `chatError` says why none could be read. */
+   * with the same grants as terminal agents; `chatError` says why none could be read. `agents` and
+   * `chats` are the rows they came from. */
   async function targets(): Promise<{
     targets: SendTarget[]
     workspace: string | null
     chatError: string | null
+    agents: Running[]
+    chats: CliAgent[]
   }> {
+    const none = { targets: [], workspace: null, chatError: null, agents: [], chats: [] }
     const launch = granted('agent:launch')
     const running = granted('agent:read', 'terminal:send')
     const ctx = await orca.host.call('workspace.readContext')
-    if (!ctx?.workspaceId || (!launch && !running))
-      return { targets: [], workspace: null, chatError: null }
+    if (!ctx?.workspaceId || (!launch && !running)) return none
     const { workspaces } = await orca.host.call('workspace.list')
     const w = workspaces.find((x) => x.id === ctx.workspaceId && isLocal(x))
-    if (!w) return { targets: [], workspace: null, chatError: null }
+    if (!w) return none
     const ws: Ws = { id: w.id, name: w.name, path: w.path }
     let agents: Running[] = []
     let chats: CliAgent[] = []
@@ -782,7 +789,13 @@ export default function activate(
         orca.log(`agents.list for ${ws.id}: ${e.message}`)
       }
     }
-    return { targets: targetsIn(ws, agents, launch, chats), workspace: wsLabel(ws), chatError }
+    return {
+      targets: targetsIn(ws, agents, launch, chats),
+      workspace: wsLabel(ws),
+      chatError,
+      agents,
+      chats,
+    }
   }
 
   orca.panels.handle('docket.sendPreview', async ({ id, board: b }) => {
@@ -848,6 +861,9 @@ export default function activate(
     busyUntil.set(t.key, Infinity)
     let terminalId: string | null
     let started: Started | undefined
+    // The session the prompt went to, as far as Orca named it.
+    let link: Link
+    let cardError: string | null
     try {
       try {
         if (t.kind === 'chat') {
@@ -864,6 +880,8 @@ export default function activate(
               `${t.label} in ${t.workspace} did not take the prompt${cliError(answer) ? `: ${cliError(answer)}` : ''}`,
             )
           terminalId = null
+          const row = now.chats.find((a) => a.orcaSessionId === t.sessionId)
+          link = { chat: t.sessionId, workspace: t.workspaceId, agent: row?.agent }
         } else if (t.kind === 'agent') {
           const { accepted } = await orca.host.call('terminal.sendText', {
             terminalId: t.terminalId,
@@ -872,12 +890,26 @@ export default function activate(
           })
           if (!accepted) throw new Error(`${t.label} in ${t.workspace} did not take the prompt`)
           terminalId = t.terminalId
+          const row = now.agents.find((a) => a.terminalId === t.terminalId)
+          link = {
+            terminal: t.terminalId,
+            workspace: t.workspaceId,
+            resume: row?.sessionId,
+            agent: row?.agent,
+          }
         } else if (surface === 'chat') {
           // The terminal handle of a fallback is Orca's CLI handle, not a host terminal id: no Show.
-          started = parseLaunch(
+          const launched = parseLaunch(
             await orcaRun(chatLaunchArgs(t.workspaceId, prompt), ORCA_TIMEOUTS.launchMs),
           )
+          started = launched.started
           terminalId = null
+          link = {
+            chat: launched.chat,
+            terminal: launched.terminal,
+            workspace: t.workspaceId,
+            agent: NEW_AGENT.id,
+          }
         } else {
           terminalId = (
             await orca.host.call('agent.launch', {
@@ -888,6 +920,7 @@ export default function activate(
           ).terminalId
           // The host answers when the terminal exists; Orca types the prompt later, and never confirms it.
           started = { surface: 'terminal', why: null, delivery: 'pending', warning: null }
+          link = { terminal: terminalId, workspace: t.workspaceId, agent: NEW_AGENT.id }
         }
       } catch (raw) {
         const e = raw as Failure
@@ -927,14 +960,45 @@ export default function activate(
         }
         throw e
       }
+      if (terminalId) sentTo.add(terminalId)
+      orca.log(`sent ${card.id} to ${t.label} in ${t.workspace}`)
+      // The card moves to progress only when the prompt is known to be going: a send Orca accepted,
+      // or a host launch that types it once the agent is ready. Either way the session is recorded.
+      const going = !started || started.delivery === 'delivered' || started.delivery === 'pending'
+      cardError = await recordSend(b, card.id, link, going)
     } finally {
       // The gate stays shut for the cooldown whatever happened, a timeout included.
       busyUntil.set(t.key, Date.now() + SEND_COOLDOWN.ms)
     }
-    if (terminalId) sentTo.add(terminalId)
-    orca.log(`sent ${card.id} to ${t.label} in ${t.workspace}`)
-    return { target: t, terminalId, ...(started ? { started } : {}) }
+    return {
+      target: t,
+      terminalId,
+      ...(started ? { started } : {}),
+      ...(cardError ? { cardError } : {}),
+    }
   })
+
+  /** Records the session a send reached on the card, and with `progress` moves the card to progress,
+   * in one CLI write; answers why it failed, or null. The send has happened whatever this answers. */
+  async function recordSend(
+    b: unknown,
+    id: string,
+    link: Link,
+    progress: boolean,
+  ): Promise<string | null> {
+    const args = sessionArgs(id, link, progress)
+    if (!args) return null
+    try {
+      const board = trusted(b)
+      await boardRaw(board.file, args)
+      orca.panels.post('docket.changed', { mtime: mtimeOf(board), board: board.file })
+      return null
+    } catch (raw) {
+      const message = String((raw as Failure)?.message ?? raw)
+      orca.log(`sent ${id}, but the card was not updated: ${message}`)
+      return `Sent, but the card could not be updated: ${message}`
+    }
+  }
 
   orca.panels.handle('docket.showAgent', async ({ terminalId }) => {
     if (typeof terminalId !== 'string' || !sentTo.has(terminalId))

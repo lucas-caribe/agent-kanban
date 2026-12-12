@@ -30,6 +30,7 @@ def card_json(c):
         "notes": notes,
         "verdict": closed[-1] if closed else None,
         **({"phase": c["phase"]} if isinstance(c.get("phase"), int) else {}),
+        **({"sessions": [dict(s) for s in c["sessions"]]} if c.get("sessions") else {}),
     }
 
 
@@ -139,12 +140,21 @@ def indented(text):
     return text.replace("\r\n", "\n").replace("\n", "\n  ")
 
 
+def session_line(s):
+    """One Orca session on a card: its kind, how it took the card and when, and its agent."""
+    how = "sent" if s.get("via") == "sent" else "picked up"
+    agent = f" ({s['agent']})" if s.get("agent") else ""
+    return f"session: {s.get('kind')}{agent}, {how} {s.get('at')}"
+
+
 def print_card(data, path, c):
     for k in SHOW_FIELDS:
         if c.get(k):
             print(f"{k}: {indented(', '.join(c[k]) if isinstance(c[k], list) else c[k])}")
         if k == "status" and isinstance(c.get("phase"), int):
             print(phase_line(data, c))
+    for s in c.get("sessions") or []:
+        print(session_line(s))
     for n in c.get("notes", []):
         print(f"- {indented(n)}")
     print(show_footer(path, c["id"]))

@@ -1,10 +1,13 @@
 // Keeps tests away from the user's own files. Importing this module, before anything else in a
 // test file, points HOME, the XDG folders and DOCKET_HOME at fresh temporary folders for the whole
 // test process and drops DOCKET_FILE, so no test, and no program a test starts, reads or writes
-// ~/.local/share/orca-docket, ~/.claude, ~/.gitconfig or a personal tool config.
+// ~/.local/share/orca-docket, ~/.claude, ~/.gitconfig or a personal tool config. It also drops the
+// variables the CLI reads as the Orca session it runs in (SESSION_ENV), so a test run inside an Orca
+// terminal or chat records no session on a card unless the test sets them itself.
 import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SESSION_ENV } from './send'
 
 /** The HOME the test process was started with, kept to check nothing under it is used. */
 export const REAL_HOME = process.env.HOME
@@ -20,6 +23,7 @@ function apply(env: Record<string, string | undefined>): void {
   env.XDG_DATA_HOME = join(TEST_HOME, '.local', 'share')
   env.DOCKET_HOME = TEST_STORE
   delete env.DOCKET_FILE
+  for (const name of SESSION_ENV) delete env[name]
 }
 
 apply(process.env)
