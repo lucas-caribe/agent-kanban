@@ -704,3 +704,201 @@ test('agents: a slow read started before an Add or Remove does not undo its answ
   await slow
   assert.deepEqual(store.state.agents, { on: false, problem: null })
 })
+
+/** A store whose `docket.show` replies are held: `shows[n]` is the n-th read, answered by hand. */
+function readStore(file = B.file) {
+  type Show = { id: string; ok: (c: Card) => void; no: (m: string) => void }
+  const shows: Show[] = []
+  let mtime = 1
+  const store = createStore({
+    request: (name, input: any) => {
+      if (name === 'docket.list')
+        return Promise.resolve({
+          updated: 'u',
+          mtime,
+          cards: [card('web-1', 'review'), card('web-2', 'review')],
+          board: { ...B, file },
+        })
+      return new Promise((resolve, reject) => {
+        shows.push({
+          id: input.id,
+          ok: (c) => resolve({ card: c }),
+          no: (m) => reject(new Error(m)),
+        })
+      })
+    },
+  })
+  return { store, shows, setMtime: (m: number) => (mtime = m) }
+}
+const full = (id: string, description: string) =>
+  card(id, 'review', { description, check: `check ${description}` })
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+test('a failed read is retried by the next changed() on an unchanged board; a success clears the mark', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].no('busy')
+  await opening
+  assert.equal(store.state.error, 'busy')
+  const retried = store.changed(1)
+  assert.equal(shows.length, 2)
+  shows[1].ok(full('web-1', 'two'))
+  await retried
+  assert.equal(store.state.detail?.description, 'two')
+  await store.changed(1)
+  assert.equal(shows.length, 2)
+})
+
+test('a silent refresh failure is retried too, and stays silent', async () => {
+  const { store, shows, setMtime } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].ok(full('web-1', 'one'))
+  await opening
+  setMtime(2)
+  await store.changed(2)
+  await tick()
+  assert.equal(shows.length, 2)
+  shows[1].no('busy')
+  await tick()
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.detail?.description, 'one')
+  const retried = store.changed(2)
+  assert.equal(shows.length, 3)
+  shows[2].ok(full('web-1', 'three'))
+  await retried
+  assert.equal(store.state.detail?.description, 'three')
+})
+
+test('an older open reply arriving after a newer one is dropped', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const first = store.open('web-1')
+  const second = store.open('web-1')
+  shows[1].ok(full('web-1', 'new'))
+  await second
+  shows[0].ok(full('web-1', 'old'))
+  await first
+  assert.equal(store.state.detail?.description, 'new')
+})
+
+test('an older failure arriving after a newer success neither shows an error nor marks a retry', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const first = store.open('web-1')
+  const second = store.open('web-1')
+  shows[1].ok(full('web-1', 'new'))
+  await second
+  shows[0].no('late')
+  await first
+  assert.equal(store.state.error, '')
+  await store.changed(1)
+  assert.equal(shows.length, 2)
+})
+
+test('an older refresh reply arriving after a newer one is dropped', async () => {
+  const { store, shows, setMtime } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].ok(full('web-1', 'zero'))
+  await opening
+  setMtime(2)
+  await store.changed(2)
+  setMtime(3)
+  await store.changed(3)
+  await tick()
+  assert.equal(shows.length, 3)
+  shows[2].ok(full('web-1', 'newest'))
+  await tick()
+  shows[1].ok(full('web-1', 'older'))
+  await tick()
+  assert.equal(store.state.detail?.description, 'newest')
+})
+
+test('reopening the open card keeps its detail while the read runs', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].ok(full('web-1', 'one'))
+  await opening
+  const again = store.open('web-1')
+  assert.equal(store.state.detail?.check, 'check one')
+  assert.equal(store.state.detail?.description, 'one')
+  shows[1].ok(full('web-1', 'two'))
+  await again
+  assert.equal(store.state.detail?.description, 'two')
+})
+
+test('reopening with a failing read keeps the detail and shows the error; a later success clears it', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].ok(full('web-1', 'one'))
+  await opening
+  const again = store.open('web-1')
+  shows[1].no('busy')
+  await again
+  assert.equal(store.state.detail?.description, 'one')
+  assert.equal(store.state.error, 'busy')
+  const retried = store.changed(1)
+  shows[2].ok(full('web-1', 'three'))
+  await retried
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.detail?.description, 'three')
+})
+
+test('a successful read does not clear an error it did not set', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const opening = store.open('web-1')
+  shows[0].ok(full('web-1', 'one'))
+  await opening
+  store.state.error = 'a write failed'
+  const again = store.open('web-1')
+  shows[1].ok(full('web-1', 'two'))
+  await again
+  assert.equal(store.state.error, 'a write failed')
+})
+
+test('closing the card or opening another cancels a pending retry', async () => {
+  const { store, shows } = readStore()
+  await store.load()
+  const a = store.open('web-1')
+  shows[0].no('busy')
+  await a
+  store.closeDetail()
+  await store.changed(1)
+  assert.equal(shows.length, 1)
+  const b = store.open('web-1')
+  shows[1].no('busy')
+  await b
+  const c = store.open('web-2')
+  shows[2].ok(full('web-2', 'two'))
+  await c
+  await store.changed(1)
+  assert.equal(shows.length, 3)
+})
+
+test('the board switching cancels a pending retry', async () => {
+  let file = B.file
+  let shows = 0
+  const store = createStore({
+    request: async (name) => {
+      if (name === 'docket.list')
+        return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: { ...B, file } }
+      shows++
+      throw new Error('busy')
+    },
+  })
+  await store.load()
+  await store.open('web-1')
+  assert.equal(shows, 1)
+  file = '/work/arcade/.docket.json'
+  await store.load({ quiet: true })
+  await tick()
+  assert.equal(store.state.openId, null)
+  const before = shows
+  await store.changed(1)
+  assert.equal(shows, before)
+})
