@@ -3236,8 +3236,9 @@ body.is-dragging * {
   color: var(--fg-3);
 }
 
-/* Where the current session runs, last on its state line: it gives way when the line is full. */
+/* The state is the block's second row; where the session runs comes last and gives way when the row is full. */
 .agent-line > .agent-state {
+  flex-basis: 100%;
   max-width: 100%;
   min-width: 0;
 }

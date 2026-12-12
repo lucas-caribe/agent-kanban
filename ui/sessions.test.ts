@@ -701,3 +701,27 @@ test("an agent event's title names its terminal at once, as one line; the title 
   const blank = applyStatus(cards, l, { ...ev, state: 'working', title: '  ' })!
   assert.equal(blank.sessions['terminal:t1'], l.sessions['terminal:t1'])
 })
+
+test('an event naming a terminal changes only that terminal, even when another shares its pane; without one it matches by pane', () => {
+  const cards = [card('web-1', [term(1, { pane: 'tab:leaf' }), term(2, { pane: 'tab:leaf' })])]
+  const l = live({
+    'terminal:t1': { state: 'idle', since: 1, title: 'One' },
+    'terminal:t2': { state: 'idle', since: 1, title: 'Two' },
+  })
+  const byTerminal = applyStatus(cards, l, {
+    paneKey: 'tab:leaf',
+    terminalId: 't2',
+    state: 'working',
+    title: 'Renamed',
+    receivedAt: 9,
+  })!
+  assert.deepEqual(byTerminal.sessions['terminal:t1'], l.sessions['terminal:t1'])
+  assert.deepEqual(byTerminal.sessions['terminal:t2'], {
+    state: 'working',
+    since: 9,
+    title: 'Renamed',
+  })
+  const byPane = applyStatus(cards, l, { paneKey: 'tab:leaf', state: 'working', receivedAt: 9 })!
+  assert.equal(byPane.sessions['terminal:t1']?.state, 'working')
+  assert.equal(byPane.sessions['terminal:t2']?.state, 'working')
+})

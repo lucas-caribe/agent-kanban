@@ -135,8 +135,8 @@ export const oneLineTitle = (t: string | undefined): string =>
     .trim()
     .slice(0, TITLE_MAX)
 
-/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal or
- * pane) take its state, and its title when it carries one, at once. Null when it names none of them, or its state is not one Orca lists. */
+/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal, or by pane
+ * when the event or the session has no terminal) take its state, and its title when it carries one, at once. Null when it names none of them, or its state is not one Orca lists. */
 export function applyStatus(
   cards: readonly Card[],
   live: LiveSessions,
@@ -156,7 +156,9 @@ export function applyStatus(
       .filter(
         (s) =>
           s.kind === 'terminal' &&
-          ((!!e.terminalId && s.terminal === e.terminalId) || (!!s.pane && s.pane === e.paneKey)),
+          (e.terminalId && s.terminal
+            ? s.terminal === e.terminalId
+            : !!s.pane && s.pane === e.paneKey),
       )
       .map(sessionKey),
   )
