@@ -262,7 +262,7 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
   })
   const html = sessionsPropHtml(card('web-1', sessions), { live: l })
   const lines = [...html.matchAll(/<div class="agent-hist[^"]*"[^>]*>(.*?)<\/div>/g)].map((m) =>
-    m[1].replace(/<[^>]+>/g, ''),
+    m[1].split(/<[^>]*>/).join(''),
   )
   assert.deepEqual(lines, [
     `Terminal, ${friendlyDate(at(5))}Resume`,
@@ -272,7 +272,7 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
   ])
   const all = sessionsPropHtml(card('web-1', sessions), { live: l, sessionsOpen: true })
   const full = [...all.matchAll(/<div class="agent-hist[^"]*"[^>]*>(.*?)<\/div>/g)].map((m) =>
-    m[1].replace(/<[^>]+>/g, ''),
+    m[1].split(/<[^>]*>/).join(''),
   )
   assert.deepEqual(full.slice(3), [
     `Codex terminal in api, ${friendlyDate(at(2))}`,
