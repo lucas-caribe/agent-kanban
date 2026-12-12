@@ -1,6 +1,8 @@
-"""The board's data: statuses, models and fields, cards and each project's phases."""
+"""The board's data: statuses, models and fields, cards, the Orca sessions that worked them and
+each project's phases."""
 
 import sys
+from datetime import datetime
 
 STATUSES = ["progress", "review", "blocked", "pending", "archived", "done"]
 MODELS = ["you", "haiku", "sonnet", "opus", "fable", "main"]
@@ -110,3 +112,65 @@ def card(data, cid):
         if c["id"] == cid:
             return c
     sys.exit(f"docket: no card {cid}")
+
+
+# A session entry's keys after kind, at and via, in the order the board file keeps them.
+SESSION_KEYS = ["agent", "workspace", "worktree", "chat", "terminal", "pane", "resume"]
+SESSION_VALUE_MAX = 1024
+
+
+def caller_session(env):
+    """The Orca session this process runs in, as a card's session entry without at and via, or None
+    outside Orca. A terminal agent has ORCA_TERMINAL_HANDLE (and its pane and workspace); a chat has
+    ORCA_AGENT_SESSION_ID. Claude Code's own session id (CLAUDE_CODE_SESSION_ID) is the one Orca
+    resumes it by. ORCA_WORKSPACE_ID is the workspace's worktree id (`<repo-uuid>::<path>` for a git
+    worktree), not always the id Orca's host workspace.list gives, so it is kept as `worktree`."""
+    if env.get("ORCA_TERMINAL_HANDLE"):
+        found = {
+            "kind": "terminal",
+            "terminal": env["ORCA_TERMINAL_HANDLE"],
+            "pane": env.get("ORCA_PANE_KEY"),
+            "worktree": env.get("ORCA_WORKSPACE_ID"),
+        }
+    elif env.get("ORCA_AGENT_SESSION_ID"):
+        found = {"kind": "chat", "chat": env["ORCA_AGENT_SESSION_ID"]}
+    else:
+        return None
+    if env.get("CLAUDE_CODE_SESSION_ID"):
+        found.update(agent="claude", resume=env["CLAUDE_CODE_SESSION_ID"])
+    return {k: v for k, v in found.items() if v}
+
+
+def same_session(entry, session):
+    """Whether a card's entry is session: the same terminal handle, the same chat, or the same
+    agent session id (resume)."""
+    return any(
+        session.get(k) and entry.get(k) == session[k] for k in ("terminal", "chat", "resume")
+    )
+
+
+def link_session(target, session, via, add):
+    """Fills in the keys the card's entry for session lacks; when the card has no entry for it and
+    add is true, appends one dated now. One entry per session, oldest first. An entry found by its
+    agent session id in another terminal takes that terminal and its pane (the conversation was
+    reopened there); a pane the new terminal lacks is dropped."""
+    sessions = target.get("sessions") or []
+    entry = next((e for e in sessions if same_session(e, session)), None)
+    if entry is not None:
+        moved = session.get("terminal") and entry.get("terminal") not in (None, session["terminal"])
+        if moved:
+            entry["terminal"] = session["terminal"]
+            entry.pop("pane", None)
+        for k in SESSION_KEYS:
+            if session.get(k) and not entry.get(k):
+                entry[k] = session[k]
+        ordered = {k: entry[k] for k in ["kind", "at", "via", *SESSION_KEYS] if k in entry}
+        merged = {**ordered, **entry}
+        entry.clear()
+        entry.update(merged)
+        return
+    if not add:
+        return
+    entry = {"kind": session["kind"], "at": datetime.now().strftime("%Y-%m-%d %H:%M"), "via": via}
+    entry.update({k: session[k] for k in SESSION_KEYS if session.get(k)})
+    target["sessions"] = sessions + [entry]

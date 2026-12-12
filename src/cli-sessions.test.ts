@@ -1,0 +1,403 @@
+// The bundled docket CLI's record of the Orca sessions that worked a card: a move to progress inside
+// Orca records the calling terminal or chat, `docket session` records one the panel sent the card to,
+// one entry per session, filled in by its later writes; show and its JSON carry them.
+import './testenv'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { assert } from 'orca/testing'
+import { isolatedEnv } from './testenv'
+import { findCli } from './worker'
+
+const CLI = findCli()
+const skip = !existsSync(CLI)
+
+const card = (id: string, status = 'pending', extra: object = {}) => ({
+  id,
+  project: 'web',
+  title: `Card ${id}`,
+  status,
+  notes: [],
+  ...extra,
+})
+
+/** A board file with `cards` on it, and the CLI run against it, with `env` as the Orca session. */
+function boardOf(cards: object[] = [card('web-1')]) {
+  const dir = mkdtempSync(join(tmpdir(), 'docket-sessions-'))
+  const file = join(dir, 'b.json')
+  writeFileSync(file, JSON.stringify({ updated: null, cards }))
+  const run = (
+    env: Record<string, string>,
+    ...args: string[]
+  ): { out: string; err: string; code: number } => {
+    try {
+      return {
+        out: execFileSync(CLI, args, {
+          cwd: dir,
+          env: isolatedEnv({ DOCKET_FILE: file, ...env }),
+          encoding: 'utf8',
+          stdio: 'pipe',
+        }),
+        err: '',
+        code: 0,
+      }
+    } catch (e: any) {
+      return { out: String(e.stdout), err: String(e.stderr), code: e.status as number }
+    }
+  }
+  const raw = () => readFileSync(file, 'utf8')
+  const read = () => JSON.parse(raw())
+  return { run, raw, sessions: (i = 0) => read().cards[i].sessions }
+}
+
+const OUTSIDE = {}
+const TERMINAL = {
+  ORCA_TERMINAL_HANDLE: 'term_1',
+  ORCA_PANE_KEY: 'tab-1:leaf-1',
+  ORCA_WORKSPACE_ID: 'repo-uuid::/w/app',
+  CLAUDE_CODE_SESSION_ID: 'claude-1',
+}
+const CHAT = { ORCA_AGENT_SESSION_ID: 'chat-1', CLAUDE_CODE_SESSION_ID: 'claude-2' }
+const AT = /^\d{4}-\d\d-\d\d \d\d:\d\d$/
+/** Entries with `at` checked for its form and left out, so they compare as plain objects. */
+const undated = (sessions: any[]) =>
+  sessions.map(({ at, ...rest }) => {
+    assert.match(at, AT)
+    return rest
+  })
+
+test(
+  'a terminal agent inside Orca that moves a card to progress is recorded with its ids',
+  { skip },
+  () => {
+    const b = boardOf()
+    assert.equal(b.run(TERMINAL, 'move', 'web-1', 'progress').code, 0)
+    assert.deepEqual(undated(b.sessions()), [
+      {
+        kind: 'terminal',
+        via: 'picked-up',
+        agent: 'claude',
+        worktree: 'repo-uuid::/w/app',
+        terminal: 'term_1',
+        pane: 'tab-1:leaf-1',
+        resume: 'claude-1',
+      },
+    ])
+    // The key order of the board file: kind, at, via, then the ids.
+    assert.deepEqual(Object.keys(b.sessions()[0]).slice(0, 3), ['kind', 'at', 'via'])
+    const shown = JSON.parse(b.run(OUTSIDE, 'show', 'web-1', '--json').out)
+    assert.deepEqual(shown.sessions, b.sessions())
+    const listed = JSON.parse(b.run(OUTSIDE, 'list', '--json').out)
+    assert.deepEqual(listed.cards[0].sessions, b.sessions())
+    assert.match(
+      b.run(OUTSIDE, 'show', 'web-1').out,
+      /^session: terminal \(claude\), picked up \d{4}-\d\d-\d\d \d\d:\d\d$/m,
+    )
+  },
+)
+
+test(
+  'a chat inside Orca is recorded by its session id; a terminal handle wins over it',
+  { skip },
+  () => {
+    const b = boardOf([card('web-1'), card('web-2'), card('web-3')])
+    assert.equal(b.run(CHAT, 'move', 'web-1', 'progress').code, 0)
+    assert.deepEqual(undated(b.sessions(0)), [
+      { kind: 'chat', via: 'picked-up', agent: 'claude', chat: 'chat-1', resume: 'claude-2' },
+    ])
+    // Without Claude Code's session id, neither the agent nor the resume id is known.
+    assert.equal(b.run({ ORCA_AGENT_SESSION_ID: 'chat-2' }, 'move', 'web-2', 'progress').code, 0)
+    assert.deepEqual(undated(b.sessions(1)), [{ kind: 'chat', via: 'picked-up', chat: 'chat-2' }])
+    assert.equal(b.run({ ...CHAT, ...TERMINAL }, 'move', 'web-3', 'progress').code, 0)
+    assert.equal(b.sessions(2)[0].kind, 'terminal')
+    assert.equal(b.sessions(2)[0].chat, undefined)
+    assert.match(b.run(OUTSIDE, 'show', 'web-2').out, /^session: chat, picked up /m)
+  },
+)
+
+test(
+  'outside Orca a move records nothing, and a board without sessions reads as before',
+  { skip },
+  () => {
+    const b = boardOf([card('web-1'), card('web-2')])
+    assert.equal(b.run(OUTSIDE, 'move', 'web-1', 'progress').code, 0)
+    // Claude Code's id alone is not an Orca session.
+    assert.equal(b.run({ CLAUDE_CODE_SESSION_ID: 'claude-1' }, 'move', 'web-2', 'progress').code, 0)
+    assert.ok(!b.raw().includes('sessions'))
+    assert.ok(!('sessions' in JSON.parse(b.run(OUTSIDE, 'show', 'web-1', '--json').out)))
+    assert.ok(!('sessions' in JSON.parse(b.run(OUTSIDE, 'list', '--json').out).cards[0]))
+    assert.ok(!/^session:/m.test(b.run(OUTSIDE, 'show', 'web-1').out))
+  },
+)
+
+test(
+  'one entry per terminal or chat: moving to progress again adds none, another session adds its own',
+  { skip },
+  () => {
+    const b = boardOf()
+    b.run(TERMINAL, 'move', 'web-1', 'progress')
+    b.run(TERMINAL, 'move', 'web-1', 'review')
+    b.run(TERMINAL, 'move', 'web-1', 'progress')
+    assert.equal(b.sessions().length, 1)
+    b.run(
+      { ...TERMINAL, ORCA_TERMINAL_HANDLE: 'term_2', CLAUDE_CODE_SESSION_ID: 'claude-3' },
+      'move',
+      'web-1',
+      'progress',
+    )
+    b.run(CHAT, 'move', 'web-1', 'progress')
+    b.run(CHAT, 'move', 'web-1', 'progress')
+    assert.deepEqual(
+      b.sessions().map((s: any) => s.terminal ?? s.chat),
+      ['term_1', 'term_2', 'chat-1'],
+    )
+  },
+)
+
+test(
+  'a later write from a session on the card fills in what its entry lacks, and changes nothing else',
+  { skip },
+  () => {
+    const b = boardOf()
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 'term_1').code, 0)
+    const sent = b.sessions()[0]
+    assert.deepEqual(undated([sent]), [{ kind: 'terminal', via: 'sent', terminal: 'term_1' }])
+    // A note from that terminal completes the entry; its date and how it took the card stay.
+    assert.equal(b.run(TERMINAL, 'note', 'web-1', 'started').code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at: sent.at,
+        via: 'sent',
+        agent: 'claude',
+        worktree: 'repo-uuid::/w/app',
+        terminal: 'term_1',
+        pane: 'tab-1:leaf-1',
+        resume: 'claude-1',
+      },
+    ])
+    // A key already known is never replaced.
+    b.run({ ...TERMINAL, CLAUDE_CODE_SESSION_ID: 'claude-9' }, 'set', 'web-1', 'ref', 'PR-1')
+    assert.equal(b.sessions()[0].resume, 'claude-1')
+  },
+)
+
+test(
+  'each card write fills in: move, note, close and set; none adds a session unless it moves to progress',
+  { skip },
+  () => {
+    for (const write of [
+      ['move', 'web-1', 'review'],
+      ['note', 'web-1', 'hello'],
+      ['close', 'web-1', 'done'],
+      ['set', 'web-1', 'ref', 'x'],
+    ]) {
+      const b = boardOf()
+      b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'chat-1')
+      assert.equal(b.run(CHAT, ...write).code, 0, write.join(' '))
+      assert.equal(b.sessions()[0].resume, 'claude-2', write.join(' '))
+      // A session not on the card adds nothing with the same write.
+      const other = boardOf()
+      assert.equal(other.run(TERMINAL, ...write).code, 0)
+      assert.equal(other.sessions(), undefined, write.join(' '))
+    }
+    // A write the command refuses saves nothing, the session included.
+    const b = boardOf()
+    const before = b.raw()
+    assert.notEqual(b.run(TERMINAL, 'move', 'web-1', 'nowhere').code, 0)
+    assert.notEqual(b.run(TERMINAL, 'move', 'web-9', 'progress').code, 0)
+    assert.equal(b.raw(), before)
+  },
+)
+
+test(
+  'docket session records a sent session, and with --progress moves a pending, blocked or review card',
+  { skip },
+  () => {
+    const statuses = ['pending', 'blocked', 'review', 'progress', 'done', 'archived']
+    const moved: Record<string, string> = {}
+    const kept: Record<string, string> = {}
+    for (const status of statuses) {
+      const b = boardOf([card('web-1', status)])
+      assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1').code, 0)
+      kept[status] = JSON.parse(b.raw()).cards[0].status
+      const c = boardOf([card('web-1', status)])
+      const args = ['--terminal', 't-1', '--workspace', 'identity:wt2:local:x', '--progress']
+      assert.equal(c.run(OUTSIDE, 'session', 'web-1', '--', ...args).code, 0)
+      moved[status] = JSON.parse(c.raw()).cards[0].status
+      assert.deepEqual(undated(c.sessions()), [
+        { kind: 'terminal', via: 'sent', workspace: 'identity:wt2:local:x', terminal: 't-1' },
+      ])
+    }
+    assert.deepEqual(kept, Object.fromEntries(statuses.map((s) => [s, s])))
+    assert.deepEqual(moved, {
+      pending: 'progress',
+      blocked: 'progress',
+      review: 'progress',
+      progress: 'progress',
+      done: 'done',
+      archived: 'archived',
+    })
+  },
+)
+
+test(
+  'docket session takes every key, keeps one entry per session and fills it in',
+  { skip },
+  () => {
+    const b = boardOf()
+    const all = [
+      '--chat',
+      'c-1',
+      '--workspace',
+      'w-1',
+      '--resume',
+      'r-1',
+      '--agent',
+      'claude',
+      '--pane',
+      'p-1',
+    ]
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', ...all).code, 0)
+    assert.deepEqual(undated(b.sessions()), [
+      {
+        kind: 'chat',
+        via: 'sent',
+        agent: 'claude',
+        workspace: 'w-1',
+        chat: 'c-1',
+        pane: 'p-1',
+        resume: 'r-1',
+      },
+    ])
+    // The same chat sent again, and a later pick-up by it, add no entry.
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1', '--progress')
+    b.run({ ORCA_AGENT_SESSION_ID: 'c-1' }, 'move', 'web-1', 'progress')
+    assert.equal(b.sessions().length, 1)
+    assert.equal(b.sessions()[0].via, 'sent')
+    assert.match(b.run(OUTSIDE, 'show', 'web-1').out, /^session: chat \(claude\), sent /m)
+  },
+)
+
+test(
+  'the same agent session id is the same session: reopened in another terminal, the entry takes that terminal and its pane',
+  { skip },
+  () => {
+    const b = boardOf()
+    const sent = ['--terminal', 'term_1', '--pane', 'p-1', '--resume', 'r-1', '--agent', 'claude']
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent, '--progress').code, 0)
+    const at = b.sessions()[0].at
+    // The agent's own write from another terminal with no pane key: same entry, new terminal, no pane.
+    const elsewhere = { ORCA_TERMINAL_HANDLE: 'term_2', CLAUDE_CODE_SESSION_ID: 'r-1' }
+    assert.equal(b.run(elsewhere, 'note', 'web-1', 'back').code, 0)
+    assert.deepEqual(b.sessions(), [
+      { kind: 'terminal', at, via: 'sent', agent: 'claude', terminal: 'term_2', resume: 'r-1' },
+    ])
+    // Moved again, with a pane and a workspace: it takes the pane and fills in the rest; a move to
+    // progress adds no second entry.
+    const third = { ...TERMINAL, ORCA_TERMINAL_HANDLE: 'term_3', CLAUDE_CODE_SESSION_ID: 'r-1' }
+    assert.equal(b.run(third, 'move', 'web-1', 'progress').code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at,
+        via: 'sent',
+        agent: 'claude',
+        worktree: 'repo-uuid::/w/app',
+        terminal: 'term_3',
+        pane: 'tab-1:leaf-1',
+        resume: 'r-1',
+      },
+    ])
+    // Another agent session id in a new terminal is another session.
+    b.run(
+      { ...third, ORCA_TERMINAL_HANDLE: 'term_4', CLAUDE_CODE_SESSION_ID: 'r-2' },
+      'move',
+      'web-1',
+      'progress',
+    )
+    assert.deepEqual(
+      b.sessions().map((s: any) => [s.terminal, s.resume]),
+      [
+        ['term_3', 'r-1'],
+        ['term_4', 'r-2'],
+      ],
+    )
+  },
+)
+
+test(
+  'a chat sent with its agent session id matches the agent writing under that id',
+  { skip },
+  () => {
+    const b = boardOf()
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1', '--resume', 'r-1')
+    b.run(
+      { ORCA_AGENT_SESSION_ID: 'c-other', CLAUDE_CODE_SESSION_ID: 'r-1' },
+      'move',
+      'web-1',
+      'progress',
+    )
+    assert.equal(b.sessions().length, 1)
+    assert.equal(b.sessions()[0].chat, 'c-1')
+  },
+)
+
+test('docket session --progress alone moves the card and records no session', { skip }, () => {
+  const statuses = ['pending', 'blocked', 'review', 'progress', 'done', 'archived']
+  const now: Record<string, string> = {}
+  for (const status of statuses) {
+    const b = boardOf([card('web-1', status)])
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--progress').code, 0)
+    now[status] = JSON.parse(b.raw()).cards[0].status
+    assert.ok(!b.raw().includes('"sessions"'))
+  }
+  assert.deepEqual(now, {
+    pending: 'progress',
+    blocked: 'progress',
+    review: 'progress',
+    progress: 'progress',
+    done: 'done',
+    archived: 'archived',
+  })
+  // Without --terminal or --chat, any other key is refused, with --progress or without.
+  const b = boardOf()
+  const before = b.raw()
+  for (const args of [
+    ['--pane', 'p', '--progress'],
+    ['--workspace', 'w', '--progress'],
+    ['--progress', '--progress'],
+  ])
+    assert.notEqual(b.run(OUTSIDE, 'session', 'web-1', '--', ...args).code, 0, args.join(' '))
+  assert.equal(b.raw(), before)
+})
+
+test('docket session refuses what does not name one session, and changes nothing', { skip }, () => {
+  const b = boardOf()
+  const before = b.raw()
+  for (const args of [
+    [],
+    ['web-1'],
+    ['web-1', '--', '--chat', 'a', '--terminal', 'b'],
+    ['web-1', '--', '--pane', 'p'],
+    ['web-1', '--', '--chat'],
+    ['web-1', '--', '--chat', 'a', '--chat', 'b'],
+    ['web-1', '--', '--chat', 'a', '--kind', 'chat'],
+    ['web-1', '--', '--chat', 'a', 'extra'],
+    ['web-1', '--', '--chat', ''],
+    ['web-1', '--', '--chat', 'a\nb'],
+    ['web-1', '--', '--chat', 'x'.repeat(1025)],
+    ['web-9', '--', '--chat', 'a'],
+  ]) {
+    const r = b.run(OUTSIDE, 'session', ...args)
+    assert.notEqual(r.code, 0, args.join(' '))
+    assert.match(r.err, /docket: /, args.join(' '))
+  }
+  // Help changes nothing; after --, a value that reads as an option is a value.
+  assert.match(b.run(OUTSIDE, 'session', '-h').out, /docket session <id> \(--terminal/)
+  assert.equal(b.raw(), before)
+  assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', '-h').code, 0)
+  assert.equal(b.sessions()[0].chat, '-h')
+})

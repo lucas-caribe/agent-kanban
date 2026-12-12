@@ -2,12 +2,14 @@
 
 import sys
 
-from docket_cli.commands import COMMANDS, Call, cmd_unknown, prime
+from docket_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
 from docket_cli.folders import init, link, unlink, where
 from docket_cli.storage import find_file, load, lock_file, select_board
 from docket_cli.texts import usage
 
-WRITES = ("add", "move", "note", "close", "set", "phase")
+WRITES = ("add", "move", "note", "close", "set", "phase", "session")
+# The writes to one card that record the Orca session running them (note_caller).
+CARD_WRITES = ("move", "note", "close", "set")
 # Commands that register the current folder: no board exists yet for them to name.
 FOLDER_COMMANDS = {"init": init, "link": link, "unlink": unlink}
 
@@ -94,4 +96,6 @@ def main(argv):
         # Bound to a name so the lock is held until the process exits.
         _lock = lock_file(path)
     call = board_call(path, cmd, args, tail)
+    if cmd in CARD_WRITES:
+        note_caller(call, cmd)
     COMMANDS.get(cmd, cmd_unknown)(call)

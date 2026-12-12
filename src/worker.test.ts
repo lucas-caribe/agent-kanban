@@ -221,6 +221,53 @@ else if (a[0] === 'show') console.log(JSON.stringify(card))
   await worker.deactivate()
 })
 
+test('the CLI runs without the Orca session variables of the process the worker runs in', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-env-'))
+  register(dir)
+  const log = join(dir, 'env.json')
+  // A stand-in CLI: records the session variables each call received, answers list and show.
+  writeFileSync(
+    CLI,
+    `#!/usr/bin/env node
+const fs = require('fs'); const a = process.argv.slice(2)
+const seen = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
+seen.push(Object.keys(process.env).filter((k) => /^(ORCA_TERMINAL_HANDLE|ORCA_PANE_KEY|ORCA_WORKSPACE_ID|ORCA_AGENT_SESSION_ID|CLAUDE_CODE_SESSION_ID)$/.test(k)))
+fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(seen))
+const card = { id: 'a-1', project: 'a', title: 't', status: 'pending', model: null, ref: null, repo: null, deps: [], check: null, parent: null, notes: [], verdict: null }
+if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards: [card] }))
+else if (a[0] === 'show') console.log(JSON.stringify(card))
+`,
+  )
+  chmodSync(CLI, 0o755)
+  const given: Record<string, string> = {
+    ORCA_TERMINAL_HANDLE: 'term_1',
+    ORCA_PANE_KEY: 'tab:leaf',
+    ORCA_WORKSPACE_ID: 'repo::/w',
+    ORCA_AGENT_SESSION_ID: 'chat-1',
+    CLAUDE_CODE_SESSION_ID: 'claude-1',
+  }
+  const saved = Object.keys(given).map((n) => [n, process.env[n]] as const)
+  Object.assign(process.env, given)
+  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+  try {
+    const board = ((await worker.request('docket.list')) as any).board.file as string
+    await worker.request('docket.move', { id: 'a-1', status: 'progress', board })
+    await worker.request('docket.note', { id: 'a-1', text: 'x', board })
+    const seen = JSON.parse(readFileSync(log, 'utf8'))
+    assert.ok(seen.length >= 3)
+    assert.deepEqual(
+      seen,
+      seen.map(() => []),
+    )
+  } finally {
+    for (const [n, v] of saved) {
+      if (v === undefined) delete process.env[n]
+      else process.env[n] = v
+    }
+    await worker.deactivate()
+  }
+})
+
 test('a write that went through is reported as done even if reading it back fails', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-f-'))
   register(dir)

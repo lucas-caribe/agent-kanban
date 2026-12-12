@@ -24,10 +24,10 @@ export function shownPath(cli: string, home: string = homedir()): string {
 }
 
 /** One line: `Board card <id>:`, the guide to run (`<cli> prime`), the command that shows the card,
- * and the workflow (progress when starting, notes, review when reporting). Only values the worker
- * resolved go in (the card id it found on the board, the board's registry name, the CLI it runs),
- * never card text: a session that dropped to a shell while Orca still lists it as an agent runs
- * nothing of the card's. */
+ * and the workflow (notes as it goes, review when reporting; the send itself moves the card to
+ * progress). Only values the worker resolved go in (the card id it found on the board, the board's
+ * registry name, the CLI it runs), never card text: a session that dropped to a shell while Orca
+ * still lists it as an agent runs nothing of the card's. */
 export function buildPrompt(id: string, board: string, cli: string, store?: string): string {
   if (!NAME.test(id)) throw new Error(`Invalid card id: ${id}`)
   if (!NAME.test(board)) throw new Error(`Invalid board name: ${board}`)
@@ -39,7 +39,7 @@ export function buildPrompt(id: string, board: string, cli: string, store?: stri
       `The board store ${store} must be an absolute path a prompt can carry as one word`,
     )
   const env = store === undefined ? '' : `DOCKET_HOME=${store} `
-  return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Move the card to progress when you start, note what you do as you go, and move it to review when you report back.`
+  return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Note what you do as you go, and move the card to review when you report back.`
 }
 
 export type Ws = { id: string; name: string; path: string }
@@ -50,6 +50,8 @@ export type Running = {
   title: string | null
   agent: string | null
   state: string
+  /** The agent's own session id, the one `agent.resume` takes, when Orca knows it. */
+  sessionId?: string | null
 }
 
 /** Only an agent at its prompt takes a message: one that is working may be mid-turn, and a blocked
@@ -247,22 +249,27 @@ export const chatLaunchArgs = (workspaceId: string, prompt: string): string[] =>
   '--json',
 ]
 
+/** What a new agent became (`parseLaunch`): `chat` is a chat's Orca session id, `terminal` the handle
+ * of a terminal Orca started instead; null when the answer carries none. */
+export type Launched = { started: Started; chat: string | null; terminal: string | null }
+
 /** What `orca agent launch --json` answered (`{ ok, result: { outcome: { kind }, receipt: { detail },
  * prompt: { outcome }, warning } }`, Orca's CLI `agents/agent-launch-request.js` and the host's launch
  * code): a `structured` outcome is a chat, a `terminal` one a terminal. `why` is Orca's reason when a
- * chat was asked for and a terminal started. The prompt outcome `journaled` (chat) or
- * `handed-to-terminal` is delivered; `unconfirmed` and `not-delivered` are Orca's own words; a missing
- * or unknown one counts as unconfirmed.
+ * chat was asked for and a terminal started. A chat's `outcome.sessionId` is its Orca session id (the
+ * `orcaSessionId` `orca agent list` gives it); a terminal's `outcome.handle` is its terminal handle.
+ * The prompt outcome `journaled` (chat) or `handed-to-terminal` is delivered; `unconfirmed` and
+ * `not-delivered` are Orca's own words; a missing or unknown one counts as unconfirmed.
  *
  * The CLI ran, so the launch may have started: an answer that is not JSON, has no known outcome or
  * says `ok: false` without an error code throws with `unknownOutcome` set, and the caller tells the
  * person to look before sending again. Only `ok: false` with an error code Orca raises before it
  * starts anything is a plain failure. */
-export function parseLaunch(stdout: string): Started {
+export function parseLaunch(stdout: string): Launched {
   let data: {
     ok?: boolean
     result?: {
-      outcome?: { kind?: unknown }
+      outcome?: { kind?: unknown; sessionId?: unknown; handle?: unknown }
       receipt?: { detail?: unknown }
       prompt?: { outcome?: unknown }
       warning?: unknown
@@ -288,11 +295,16 @@ export function parseLaunch(stdout: string): Started {
         : 'unconfirmed'
   const note = typeof r?.warning === 'string' ? oneLine(r.warning) : ''
   const detail = typeof r?.receipt?.detail === 'string' ? oneLine(r.receipt.detail) : ''
+  const id = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
   return {
-    surface: kind === 'structured' ? 'chat' : 'terminal',
-    why: kind === 'structured' ? null : detail || 'Orca started it in a terminal',
-    delivery,
-    warning: note || null,
+    started: {
+      surface: kind === 'structured' ? 'chat' : 'terminal',
+      why: kind === 'structured' ? null : detail || 'Orca started it in a terminal',
+      delivery,
+      warning: note || null,
+    },
+    chat: kind === 'structured' ? id(r?.outcome?.sessionId) : null,
+    terminal: kind === 'terminal' ? id(r?.outcome?.handle) : null,
   }
 }
 
@@ -312,4 +324,49 @@ function launchFailure(data: unknown): Error {
     ...(operationId ? { operationId } : {}),
     ...(unknown ? { unknownOutcome: true } : {}),
   })
+}
+
+/** The variables the docket CLI reads as the Orca session it runs in (cli/docket_cli/model.py
+ * `caller_session`). The worker's own CLI runs go without them, so none of its writes is recorded as
+ * the write of a session the worker happens to run in. */
+export const SESSION_ENV = [
+  'ORCA_TERMINAL_HANDLE',
+  'ORCA_PANE_KEY',
+  'ORCA_WORKSPACE_ID',
+  'ORCA_AGENT_SESSION_ID',
+  'CLAUDE_CODE_SESSION_ID',
+] as const
+
+/** `env` without the SESSION_ENV variables. */
+export function withoutSession(
+  env: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  const out = { ...env }
+  for (const name of SESSION_ENV) delete out[name]
+  return out
+}
+
+/** The session a send reached, as `docket session` records it: a terminal or a chat, and what else
+ * the worker knows of it. */
+export type Link = {
+  terminal?: string | null
+  chat?: string | null
+  pane?: string | null
+  workspace?: string | null
+  resume?: string | null
+  agent?: string | null
+}
+
+/** The CLI arguments that record `link` on card `id`, and with `progress` move it to progress in the
+ * same write. A link that names neither a terminal nor a chat records nothing: then only the move,
+ * or null without `progress`. The values go after `--`, so none is read as help or as another flag
+ * of the command line. */
+export function sessionArgs(id: string, link: Link, progress: boolean): string[] | null {
+  if (!link.terminal && !link.chat) return progress ? ['session', id, '--', '--progress'] : null
+  const flags: string[] = []
+  for (const k of ['terminal', 'chat', 'pane', 'workspace', 'resume', 'agent'] as const) {
+    const v = link[k]
+    if (v) flags.push(`--${k}`, v)
+  }
+  return ['session', id, '--', ...flags, ...(progress ? ['--progress'] : [])]
 }

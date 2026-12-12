@@ -33,6 +33,10 @@ append, never replace.
   docket phase <project> rename <p> <name>
   docket phase <project> current <p>     the phase the project is in now
                                          (p: a phase's number or its name)
+  docket session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress]
+                                         what the Orca panel runs after Send to agent: records the
+                                         Orca session on the card; --progress also moves a pending,
+                                         blocked or review card to progress (alone, it only moves it)
   docket edit                            open the file in $EDITOR
   docket where                           the registered folder, the board's name and its file
   docket prime                           the guide for agents: what a board is, when and how to use it
@@ -42,6 +46,11 @@ append, never replace.
                                          (--nested: inside another registered folder)
   docket unlink                          take this folder out of the registry, with its tab
                                          placeholder; never the board, nor its only root
+
+Inside Orca, move <id> progress records the agent session that runs it on the card (a terminal's
+ORCA_TERMINAL_HANDLE, else a chat's ORCA_AGENT_SESSION_ID), once per session (the same terminal,
+chat or agent session id); move, note, close and set from a session already on the card fill in
+what its entry lacks. show lists them.
 
 -h or --help anywhere in the arguments prints the command's usage and changes nothing. Words after
 -- are taken as they are: docket add orca -- -h adds a card titled -h.
