@@ -143,28 +143,6 @@ async function pollSetup() {
 const focusCalls = (host: ReturnType<typeof mockHost>) =>
   host.callsOf('workspace.readContext').length + host.callsOf('workspace.list').length
 
-test('docket.mtime with a known board answers its mtime without reading focus', async () => {
-  const { file, host, worker } = await pollSetup()
-  await worker.request('docket.list')
-  const before = focusCalls(host)
-  utimesSync(file, new Date(), new Date(Date.now() + 5000))
-  const a: any = await worker.request('docket.mtime', { board: file })
-  assert.equal(a.board, file)
-  assert.equal(a.mtime, Math.floor(statSync(file).mtimeMs))
-  assert.equal(focusCalls(host), before)
-  await worker.deactivate()
-})
-
-test('docket.mtime with an unknown board file answers for the focused workspace', async () => {
-  const { file, host, worker } = await pollSetup()
-  const before = focusCalls(host)
-  const a: any = await worker.request('docket.mtime', { board: '/elsewhere/board.json' })
-  assert.equal(a.board, file)
-  assert.ok(a.mtime > 0)
-  assert.ok(focusCalls(host) > before)
-  await worker.deactivate()
-})
-
 test('docket.mtime with no input answers for the focused workspace', async () => {
   const { file, host, worker } = await pollSetup()
   const before = focusCalls(host)

@@ -198,9 +198,9 @@ declare module 'orca' {
     'docket.agents': { input: undefined; output: AgentsState }
     /** Add (`on: true`) or Remove the Claude skill; Remove is kept, so a restart does not add it back. */
     'docket.setAgents': { input: { on: boolean }; output: AgentsState }
-    /** The board file's mtime in ms and which board that is. `board`: a board file the page shows, answered without resolving focus when the worker knows it. */
+    /** The board file's mtime in ms and which board that is, resolved on each call. */
     'docket.mtime': {
-      input: Bound | { board: string } | undefined
+      input: Bound | undefined
       output: { mtime: number; board: string | null }
     }
   }

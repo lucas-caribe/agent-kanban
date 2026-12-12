@@ -306,8 +306,10 @@ export function createStore(
         done.wrote = true
         // A null card means only the read-back failed: the reload below fills it in. A card from a
         // board no longer shown is dropped.
-        if (answer.card && state.openId === answer.card.id && state.board?.file === input.board)
+        if (answer.card && state.openId === answer.card.id && state.board?.file === input.board) {
+          reads++ // a full read still out predates this card: its reply is dropped
           state.detail = answer.card
+        }
         after()
       } catch (e) {
         state.error = message(e)

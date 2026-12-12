@@ -918,3 +918,33 @@ test('a reopen after a failure is not superseded by a poll while it is in flight
   await again
   assert.equal(store.state.detail?.description, 'two')
 })
+
+test("a full read still out when a write's card is applied is dropped", async () => {
+  let answer: (c: Card) => void = () => {}
+  let lists = 0
+  let reads = 0
+  const store = createStore({
+    request: (name) => {
+      // The reload after the write fails, so no newer read hides the order of the two answers.
+      if (name === 'docket.list')
+        return ++lists === 1
+          ? Promise.resolve({ updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B })
+          : Promise.reject(new Error('busy'))
+      if (name === 'docket.note')
+        return Promise.resolve({ card: full('web-1', 'written'), mtime: 2 })
+      if (name === 'docket.where') return Promise.resolve({ board: B, workspace: null })
+      if (name !== 'docket.show') return Promise.reject(new Error('busy'))
+      if (++reads === 1) return Promise.reject(new Error('busy'))
+      return new Promise((resolve) => (answer = (c) => resolve({ card: c })))
+    },
+  })
+  await store.load()
+  await store.open('web-1')
+  const retried = store.changed(1)
+  store.state.noteDraft = 'hello'
+  await store.note()
+  assert.equal(store.state.detail?.description, 'written')
+  answer(full('web-1', 'older'))
+  await retried
+  assert.equal(store.state.detail?.description, 'written')
+})

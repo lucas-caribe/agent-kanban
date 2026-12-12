@@ -595,13 +595,8 @@ export default function activate(
     write(b, id, 'close', text(verdict, 'Verdict', true)),
   )
 
-  // The panel's poll: the one place the board file is checked. A board file this worker knows is
-  // answered without resolving focus; otherwise (or with none) the focused workspace's board is.
+  // The panel's poll: the board is resolved each time, then its file is checked.
   orca.panels.handle('docket.mtime', async (input) => {
-    const file =
-      input && typeof input === 'object' ? (input as { board?: unknown }).board : undefined
-    const shown = typeof file === 'string' ? known.get(file) : undefined
-    if (shown) return { mtime: mtimeOf(shown), board: shown.file }
     const b = resolvedOf(await where(rootOf(input)))
     return { mtime: mtimeOf(b), board: b?.file ?? null }
   })
