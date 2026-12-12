@@ -35,6 +35,28 @@ export interface Session {
   resume?: string
 }
 
+/** What a session on a card is doing now, as Orca lists it: `working`; `needs-you` (Orca says
+ * blocked or waiting: the agent asks the person something); `idle` (done, at its prompt); `closed`
+ * (a listing that succeeded does not hold it, or its workspace is gone). */
+export type LiveState = 'working' | 'needs-you' | 'idle' | 'closed'
+
+/** One session's live state. `state` is null when the listing that would hold it failed: unknown,
+ * never closed. `since`: when it entered that state, in ms since the epoch, when Orca says.
+ * `reply`: the agent's last reply, only while it needs the person. */
+export interface SessionLive {
+  state: LiveState | null
+  since?: number
+  reply?: string
+}
+
+/** The live state of every session on a board's cards (`docket.sessions`), by session key:
+ * `terminal:<terminal>` for a terminal session, `chat:<chat>` for a chat. `workspaces` names, for
+ * display, each `workspace` and `worktree` id the sessions carry that Orca still knows. */
+export interface LiveSessions {
+  sessions: Record<string, SessionLive>
+  workspaces: Record<string, string>
+}
+
 /** One card, as `docket list --json` and `docket show --json` print it. */
 export interface Card {
   id: string
@@ -225,8 +247,25 @@ declare module 'orca' {
         cardError?: string
       }
     }
-    /** Shows the terminal of an agent this worker sent a card to. */
-    'docket.showAgent': { input: { terminalId: string }; output: { focused: boolean } }
+    /** Shows a terminal: one this worker sent a card to, or, with `board` and `id`, a terminal
+     * session recorded on that card (the worker reads the card and refuses any other terminal). */
+    'docket.showAgent': {
+      input: { terminalId: string; board?: string; id?: string }
+      output: { focused: boolean }
+    }
+    /** The live state of the sessions on the cards of `board` (a docket board the worker resolved):
+     * chats from one `orca agent list --json` run, terminals from host `agents.list` for each
+     * workspace they name. Empty for a roadmap board. */
+    'docket.sessions': { input: { board: string }; output: LiveSessions }
+    /** Resumes the terminal session of card `id` whose agent session id is `resume`, in its own
+     * workspace (host `agent.resume`), then records the new terminal on that same entry
+     * (`docket session`) and posts `docket.changed`. `started` is false when an Orca terminal
+     * already runs it; that terminal is recorded the same way. `cardError`: the session resumed,
+     * but the card write failed. Refused for any session not recorded on the card. */
+    'docket.resume': {
+      input: { id: string; board: string; resume: string }
+      output: { terminalId: string; started: boolean; cardError?: string }
+    }
     /** Whether agents know about the boards: Orca Docket's Claude skill is in place. `problem`: what
      * stands at the skill's path instead, which Orca Docket never writes over or removes. */
     'docket.agents': { input: undefined; output: AgentsState }

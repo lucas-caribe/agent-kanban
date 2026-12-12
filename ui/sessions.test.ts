@@ -1,0 +1,615 @@
+// The sessions on a card on the pages: which one the card is on, the chip, the Agent row, the send
+// guard and badge (ui/sessions.ts, ui/view.ts), and the store's live state against a stand-in worker.
+import { assert, test } from 'orca/testing'
+import type { Card, LiveSessions, SendTarget, Session } from '../src/protocol'
+import {
+  applyStatus,
+  canResume,
+  cardSessions,
+  howLong,
+  liveSession,
+  mergeLive,
+  needsLive,
+  onCardFirst,
+  sessionName,
+} from './sessions'
+import {
+  cardHtml,
+  detailHtml,
+  rowHtml,
+  sendMenuGroups,
+  sentHtml,
+  sessionsPropHtml,
+  type DetailState,
+} from './view'
+import { createStore, type Api } from './store'
+import { friendlyDate } from './model'
+
+/** When session `n` took the card: `10 - n` days before today at 10:00 (local time), so a higher
+ * `n` is newer, whatever today is. */
+const at = (n: number): string => {
+  const d = new Date()
+  d.setDate(d.getDate() - (10 - n))
+  const p = (v: number) => String(v).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 10:00`
+}
+const term = (n: number, extra: Partial<Session> = {}): Session => ({
+  kind: 'terminal',
+  at: at(n),
+  via: 'sent',
+  agent: 'claude',
+  workspace: 'w-web',
+  terminal: `t${n}`,
+  resume: `r${n}`,
+  ...extra,
+})
+const chat = (n: number, extra: Partial<Session> = {}): Session => ({
+  kind: 'chat',
+  at: at(n),
+  via: 'sent',
+  agent: 'claude',
+  workspace: 'w-web',
+  chat: `c${n}`,
+  ...extra,
+})
+const card = (id: string, sessions?: Session[], extra: Partial<Card> = {}): Card => ({
+  id,
+  project: 'web',
+  title: `Card ${id}`,
+  status: 'progress',
+  model: null,
+  ref: null,
+  repo: null,
+  deps: [],
+  check: null,
+  parent: null,
+  notes: [],
+  verdict: null,
+  ...(sessions ? { sessions } : {}),
+  ...extra,
+})
+const live = (sessions: LiveSessions['sessions']): LiveSessions => ({
+  sessions,
+  workspaces: { 'w-web': 'web-app', 'w-api': 'api' },
+})
+
+test('the card is on its newest live session, else its newest; the others follow newest first', () => {
+  const c = card('web-1', [term(1), term(2), chat(3)])
+  const none = live({})
+  assert.deepEqual(
+    cardSessions(c, none).map((r) => r.session.at),
+    [at(3), at(2), at(1)],
+  )
+  const two = live({ 'terminal:t2': { state: 'idle' }, 'chat:c3': { state: 'closed' } })
+  assert.deepEqual(
+    cardSessions(c, two).map((r) => r.session.terminal ?? r.session.chat),
+    ['t2', 'c3', 't1'],
+  )
+  assert.equal(liveSession(c, two)?.session.terminal, 't2')
+  assert.equal(liveSession(c, none), null)
+  assert.equal(liveSession(card('web-2'), none), null)
+})
+
+test('the pages poll while some session is not known to be closed', () => {
+  const cards = [card('web-1', [term(1)]), card('web-2')]
+  assert.equal(needsLive(cards, live({})), true)
+  assert.equal(needsLive(cards, live({ 'terminal:t1': { state: null } })), true)
+  assert.equal(needsLive(cards, live({ 'terminal:t1': { state: 'closed' } })), false)
+  assert.equal(needsLive([card('web-2')], live({})), false)
+})
+
+test('names, times and Resume', () => {
+  assert.equal(sessionName(term(1)), 'Claude terminal')
+  assert.equal(sessionName(chat(1, { agent: undefined })), 'Chat')
+  const now = Date.UTC(2026, 11, 12, 12)
+  assert.equal(howLong(now - 20_000, now), 'just now')
+  assert.equal(howLong(now - 4 * 60_000, now), 'for 4m')
+  assert.equal(howLong(now - 125 * 60_000, now), 'for 2h')
+  assert.equal(howLong(now - 50 * 3_600_000, now), 'for 2d')
+  const closed = { state: 'closed' as const }
+  assert.equal(canResume({ session: term(1), live: closed }), true)
+  assert.equal(canResume({ session: term(1), live: { state: 'idle' } }), false)
+  assert.equal(canResume({ session: term(1), live: null }), false)
+  assert.equal(canResume({ session: term(1, { resume: undefined }), live: closed }), false)
+  assert.equal(canResume({ session: term(1, { agent: undefined }), live: closed }), false)
+  assert.equal(canResume({ session: term(1, { workspace: undefined }), live: closed }), false)
+  assert.equal(
+    canResume({ session: term(1, { workspace: undefined, worktree: 'u::/w' }), live: closed }),
+    true,
+  )
+  assert.equal(canResume({ session: chat(1, { resume: 'r' }), live: closed }), false)
+})
+
+test("a poll keeps a chat's earlier time while its state holds, a terminal takes the poll's; an event sets state and time at once", () => {
+  const prev = live({
+    'chat:c1': { state: 'working', since: 10 },
+    'chat:c2': { state: 'idle', since: 10 },
+    'terminal:t1': { state: 'idle', since: 5 },
+    'terminal:t3': { state: 'working', since: 5 },
+  })
+  const next = mergeLive(
+    prev,
+    live({
+      'chat:c1': { state: 'working', since: 40 },
+      'chat:c2': { state: 'working', since: 40 },
+      'terminal:t1': { state: 'working', since: 50 },
+      // Working again since 30: it went idle and back between two polls.
+      'terminal:t3': { state: 'working', since: 30 },
+    }),
+  )
+  assert.deepEqual(next.sessions, {
+    'chat:c1': { state: 'working', since: 10 },
+    'chat:c2': { state: 'working', since: 40 },
+    'terminal:t1': { state: 'working', since: 50 },
+    'terminal:t3': { state: 'working', since: 30 },
+  })
+  const cards = [card('web-1', [term(1), term(2, { pane: 'tab:leaf' })]), card('web-2', [chat(1)])]
+  const ev = (e: Partial<Parameters<typeof applyStatus>[2]>) => ({
+    paneKey: 'other',
+    state: 'blocked',
+    receivedAt: 99,
+    ...e,
+  })
+  const byTerminal = applyStatus(cards, next, ev({ terminalId: 't1' }))!
+  assert.deepEqual(byTerminal.sessions['terminal:t1'], { state: 'needs-you', since: 99 })
+  const byPane = applyStatus(cards, next, ev({ paneKey: 'tab:leaf', state: 'done' }))!
+  assert.deepEqual(byPane.sessions['terminal:t2'], { state: 'idle', since: 99 })
+  // The same state keeps its time and reply; a terminal on no card, or an unknown state, changes nothing.
+  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 7, reply: 'Allow?' } })
+  assert.deepEqual(
+    applyStatus(cards, asking, ev({ terminalId: 't1', state: 'waiting' }))!.sessions['terminal:t1'],
+    {
+      state: 'needs-you',
+      since: 7,
+      reply: 'Allow?',
+    },
+  )
+  assert.equal(applyStatus(cards, next, ev({ terminalId: 't9' })), null)
+  assert.equal(applyStatus(cards, next, ev({ terminalId: 't1', state: 'odd' })), null)
+})
+
+test('a row and a tile carry the chip of a live session, and a needs-you one is marked', () => {
+  const c = card('web-1', [term(1)])
+  const working = live({ 'terminal:t1': { state: 'working', since: 1 } })
+  assert.match(
+    rowHtml([c], c, { live: working }),
+    /class="m-agent" data-state="working"[^>]*>.*Working</,
+  )
+  assert.ok(!rowHtml([c], c, { live: working }).includes('is-attn'))
+  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 1 } })
+  assert.match(rowHtml([c], c, { live: asking }), /class="row is-attn"/)
+  assert.match(cardHtml([c], c, { live: asking }), /class="card is-attn"/)
+  assert.ok(cardHtml([c], c, { live: asking }).includes('Needs you'))
+  assert.ok(
+    rowHtml([c], c, { live: live({ 'terminal:t1': { state: 'idle' } }) }).includes('>Idle<'),
+  )
+  // Closed, unknown, or no live state yet: no chip.
+  for (const l of [
+    live({ 'terminal:t1': { state: 'closed' } }),
+    live({ 'terminal:t1': { state: null } }),
+    undefined,
+  ])
+    assert.ok(!rowHtml([c], c, { live: l }).includes('m-agent'))
+})
+
+const base: DetailState = {
+  busy: false,
+  pending: null,
+  closing: false,
+  noteDraft: '',
+  verdictDraft: '',
+  mod: 'Ctrl',
+  surface: 'sidebar',
+  statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
+  canSend: true,
+  sending: null,
+  sent: null,
+}
+
+test('the Agent row: a live terminal with its state, time and Show; a chat has no Show', () => {
+  const now = Date.now()
+  const t = sessionsPropHtml(card('web-1', [term(1)]), {
+    live: live({ 'terminal:t1': { state: 'working', since: now - 4 * 60_000 } }),
+  })
+  assert.ok(t.includes('<dt>Agent</dt>'))
+  assert.ok(t.includes('Claude terminal in <span class="nw">web-app</span>'))
+  assert.ok(t.includes('for 4m'))
+  assert.ok(t.includes('data-action="show-session" data-terminal="t1"'))
+  const c = sessionsPropHtml(card('web-1', [chat(1)]), {
+    live: live({ 'chat:c1': { state: 'idle', since: now } }),
+  })
+  assert.ok(c.includes('Claude chat in'))
+  assert.ok(!c.includes('show-session'))
+  assert.equal(sessionsPropHtml(card('web-2'), { live: live({}) }), '')
+})
+
+test('the Agent row: needs you quotes the last reply; closed says when it took the card and offers Resume', () => {
+  const asking = sessionsPropHtml(card('web-1', [term(1)]), {
+    live: live({ 'terminal:t1': { state: 'needs-you', since: 1, reply: 'Allow <rm>?' } }),
+  })
+  assert.ok(asking.includes('<p class="agent-reply">Allow &lt;rm&gt;?</p>'))
+  const closed = sessionsPropHtml(card('web-1', [term(1)]), {
+    live: live({ 'terminal:t1': { state: 'closed' } }),
+  })
+  assert.match(closed, /Closed, took the card [^<]*10:00/)
+  assert.ok(closed.includes('data-action="resume-session" data-resume="r1"'))
+  assert.ok(!closed.includes('show-session'))
+  // While a Resume runs, every Resume is disabled.
+  const running = sessionsPropHtml(card('web-1', [term(1)]), {
+    live: live({ 'terminal:t1': { state: 'closed' } }),
+    resuming: 'r1',
+  })
+  assert.match(running, /data-resume="r1" disabled>/)
+  // Unknown: when it took the card, no state and no control.
+  const unknown = sessionsPropHtml(card('web-1', [term(1)]), { live: live({}) })
+  assert.match(unknown, /Took the card/)
+  assert.ok(!/resume-session|show-session|m-agent/.test(unknown))
+})
+
+test('the Agent row lists the earlier sessions newest first, short when they match the line above, then N more', () => {
+  const sessions = [
+    term(1),
+    term(2, { agent: 'codex', workspace: 'w-api' }),
+    chat(3),
+    term(4),
+    term(5),
+    term(6),
+  ]
+  const l = live({
+    'terminal:t6': { state: 'working', since: Date.now() },
+    'terminal:t5': { state: 'closed' },
+    'terminal:t4': { state: 'closed' },
+  })
+  const html = sessionsPropHtml(card('web-1', sessions), { live: l })
+  const lines = [...html.matchAll(/<div class="agent-hist[^"]*"[^>]*>(.*?)<\/div>/g)].map((m) =>
+    m[1].split(/<[^>]*>/).join(''),
+  )
+  assert.deepEqual(lines, [
+    `Terminal, ${friendlyDate(at(5))}Resume`,
+    `Terminal, ${friendlyDate(at(4))}Resume`,
+    `Chat, ${friendlyDate(at(3))}`,
+    '2 more',
+  ])
+  const all = sessionsPropHtml(card('web-1', sessions), { live: l, sessionsOpen: true })
+  const full = [...all.matchAll(/<div class="agent-hist[^"]*"[^>]*>(.*?)<\/div>/g)].map((m) =>
+    m[1].split(/<[^>]*>/).join(''),
+  )
+  assert.deepEqual(full.slice(3), [
+    `Codex terminal in api, ${friendlyDate(at(2))}`,
+    `Claude terminal in web-app, ${friendlyDate(at(1))}`,
+  ])
+  assert.ok(!all.includes('more-sessions'))
+})
+
+test('the Agent row is the last of the props', () => {
+  const c = card('web-1', [term(1)], { deps: ['web-2'] })
+  const html = detailHtml([c], c, { ...base, live: live({ 'terminal:t1': { state: 'idle' } }) })
+  assert.ok(html.indexOf('<dt>Agent</dt>') > html.indexOf('<dt>Deps'))
+  assert.ok(html.indexOf('<dt>Agent</dt>') < html.indexOf('</dl>'))
+})
+
+const target = (kind: 'agent' | 'chat', id: string): SendTarget =>
+  kind === 'agent'
+    ? { kind, key: `agent:${id}`, terminalId: id, workspaceId: 'w', workspace: 'web', label: id }
+    : {
+        kind,
+        key: `chat:${id}`,
+        sessionId: id,
+        state: 'idle',
+        workspaceId: 'w',
+        workspace: 'web',
+        label: id,
+      }
+
+test("the send box warns while the card's session is live, and its targets come first with a badge", () => {
+  const c = card('web-1', [term(1)])
+  const sending = {
+    id: 'web-1',
+    loading: false,
+    pending: false,
+    prompt: 'p',
+    targets: [target('agent', 't1')],
+    choice: 'agent:t1',
+    surface: 'chat' as const,
+    canChat: true,
+  }
+  const on = detailHtml([c], c, {
+    ...base,
+    sending,
+    live: live({ 'terminal:t1': { state: 'idle' } }),
+  })
+  assert.match(on, /class="send-guard" role="status">.*Claude is already on this card/)
+  assert.ok(on.indexOf('send-guard') < on.indexOf('Send to</div>'))
+  assert.match(on, /send-guard.*data-action="show-session" data-terminal="t1"/)
+  const off = detailHtml([c], c, {
+    ...base,
+    sending,
+    live: live({ 'terminal:t1': { state: 'closed' } }),
+  })
+  assert.ok(!off.includes('send-guard'))
+  // A chat on the card: the guard, without Show.
+  const ch = card('web-1', [chat(1)])
+  const chatOn = detailHtml([ch], ch, {
+    ...base,
+    sending,
+    live: live({ 'chat:c1': { state: 'working' } }),
+  })
+  assert.ok(chatOn.includes('send-guard'))
+  assert.ok(!chatOn.includes('show-session'))
+
+  const targets = [target('chat', 'c9'), target('agent', 't1'), target('chat', 'c1')]
+  const sessions = [term(1), chat(1)]
+  assert.deepEqual(
+    onCardFirst(targets, sessions).map((t) => t.key),
+    ['agent:t1', 'chat:c1', 'chat:c9'],
+  )
+  const items = sendMenuGroups(targets, 'chat', sessions)[0].items
+  assert.deepEqual(
+    items.map((i) => [i.value, i.badge]),
+    [
+      ['chat:c9', undefined],
+      ['agent:t1', 'On this card'],
+      ['chat:c1', 'On this card'],
+    ],
+  )
+})
+
+test('the sent box says when the card could not be updated', () => {
+  const html = sentHtml({
+    id: 'web-1',
+    target: target('agent', 't1'),
+    terminalId: 't1',
+    cardError: 'Sent, but the card could not be updated: <locked>',
+  })
+  assert.match(html, /class="sent is-warn"/)
+  assert.ok(html.includes('Sent, but the card could not be updated: &lt;locked&gt;'))
+  assert.ok(
+    !sentHtml({ id: 'web-1', target: target('agent', 't1'), terminalId: 't1' }).includes('is-warn'),
+  )
+})
+
+// The store against a stand-in worker.
+const B = { file: '/store/live.json', name: 'live', root: '/work', kind: 'docket' as const }
+const deferred = <T>() => {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+function worker(cards: Card[], answer: () => Promise<LiveSessions> | LiveSessions) {
+  const log: [string, unknown][] = []
+  const api: Api = {
+    request: async (name, input) => {
+      log.push([name, input])
+      if (name === 'docket.list') return { updated: 'u', mtime: 1, cards, board: B, statuses: [] }
+      if (name === 'docket.show')
+        return { card: cards.find((c) => c.id === (input as { id: string }).id) }
+      if (name === 'docket.sessions') return answer()
+      if (name === 'docket.showAgent') return { focused: true }
+      if (name === 'docket.resume') return { terminalId: 't-new', started: true }
+      if (name === 'docket.send')
+        return { target: target('agent', 't1'), terminalId: 't1', cardError: 'Sent, but no write' }
+      if (name === 'docket.sendPreview')
+        return {
+          prompt: 'p',
+          targets: [target('chat', 'c9'), target('agent', 't1')],
+          surface: 'chat',
+          canChat: true,
+        }
+      throw new Error(`unexpected ${name}`)
+    },
+  }
+  return { api, log, of: (name: string) => log.filter(([n]) => n === name) }
+}
+const settle = () => new Promise((r) => setTimeout(r, 0))
+
+test('the store reads the live state when the board loads, only when a card has sessions', async () => {
+  const w = worker([card('web-1', [term(1)])], () =>
+    live({ 'terminal:t1': { state: 'idle', since: 3 } }),
+  )
+  const store = createStore(w.api)
+  await store.load()
+  await settle()
+  assert.deepEqual(w.of('docket.sessions'), [['docket.sessions', { board: B.file }]])
+  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'idle', since: 3 })
+  assert.equal(store.needsLive, true)
+  const bare = worker([card('web-1')], () => live({}))
+  const quiet = createStore(bare.api)
+  await quiet.load()
+  await settle()
+  assert.deepEqual(bare.of('docket.sessions'), [])
+  assert.equal(quiet.needsLive, false)
+})
+
+test('one live read at a time: a change while one is out asks once more after it', async () => {
+  const replies: ReturnType<typeof deferred<LiveSessions>>[] = []
+  const w = worker([card('web-1', [term(1)])], () => {
+    const d = deferred<LiveSessions>()
+    replies.push(d)
+    return d.promise
+  })
+  const store = createStore(w.api)
+  await store.load()
+  void store.loadLive()
+  void store.loadLive()
+  assert.equal(replies.length, 1)
+  replies[0].resolve(live({ 'terminal:t1': { state: 'closed' } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  replies[1].resolve(live({ 'terminal:t1': { state: 'closed' } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  assert.equal(store.needsLive, false)
+})
+
+test('a failed live read keeps what is shown', async () => {
+  let fail = false
+  const w = worker([card('web-1', [term(1)])], () => {
+    if (fail) throw new Error('down')
+    return live({ 'terminal:t1': { state: 'working', since: 1 } })
+  })
+  const store = createStore(w.api)
+  await store.load()
+  await settle()
+  fail = true
+  await store.loadLive()
+  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'working', since: 1 })
+  assert.equal(store.state.error, '')
+})
+
+test('an agent event updates a terminal on the board at once', async () => {
+  const w = worker([card('web-1', [term(1)])], () =>
+    live({ 'terminal:t1': { state: 'working', since: 1 } }),
+  )
+  let renders = 0
+  const store = createStore(w.api, () => renders++)
+  await store.load()
+  await settle()
+  const before = renders
+  store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'waiting', receivedAt: 50 })
+  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'needs-you', since: 50 })
+  assert.equal(renders, before + 1)
+  store.agentStatus({ paneKey: 'x', terminalId: 't-other', state: 'done', receivedAt: 60 })
+  assert.equal(renders, before + 1)
+})
+
+test('Show and Resume name the board, the open card and the session; a failed Resume shows why', async () => {
+  const c = card('web-1', [term(1)])
+  const w = worker([c], () => live({ 'terminal:t1': { state: 'closed' } }))
+  const store = createStore(w.api)
+  await store.load()
+  await store.open('web-1')
+  await store.showSession('t1')
+  assert.deepEqual(w.of('docket.showAgent'), [
+    ['docket.showAgent', { terminalId: 't1', board: B.file, id: 'web-1' }],
+  ])
+  const running = store.resumeSession('r1')
+  assert.equal(store.state.resuming, 'r1')
+  // A second press while it runs sends nothing.
+  await store.resumeSession('r1')
+  await running
+  assert.equal(store.state.resuming, null)
+  assert.deepEqual(w.of('docket.resume'), [
+    ['docket.resume', { id: 'web-1', board: B.file, resume: 'r1' }],
+  ])
+  const refusing: Api = {
+    request: async (name, input) => {
+      if (name === 'docket.resume')
+        throw new Error('That session is not a terminal session recorded on web-1')
+      return w.api.request(name, input)
+    },
+  }
+  const other = createStore(refusing)
+  await other.load()
+  await other.open('web-1')
+  await other.resumeSession('r9')
+  assert.match(other.state.error, /not a terminal session recorded/)
+})
+
+test("the send preview puts the card's own sessions first and picks the first", async () => {
+  const w = worker([card('web-1', [term(1)])], () => live({}))
+  const store = createStore(w.api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  assert.deepEqual(
+    store.state.sending?.targets.map((t) => t.key),
+    ['agent:t1', 'chat:c9'],
+  )
+  assert.equal(store.state.sending?.choice, 'agent:t1')
+})
+
+test('a send whose card write failed keeps that on the sent box', async () => {
+  const w = worker([card('web-1', [term(1)])], () => live({}))
+  const store = createStore(w.api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  assert.equal(await store.send(), true)
+  assert.equal(store.state.sent?.cardError, 'Sent, but no write')
+})
+
+test('an agent event while a live read is out asks once more after it, so the older answer does not stand', async () => {
+  const replies: ReturnType<typeof deferred<LiveSessions>>[] = []
+  const w = worker([card('web-1', [term(1)])], () => {
+    const d = deferred<LiveSessions>()
+    replies.push(d)
+    return d.promise
+  })
+  const store = createStore(w.api)
+  await store.load()
+  assert.equal(replies.length, 1)
+  store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'waiting', receivedAt: 50 })
+  // An event that changes nothing asks for nothing more.
+  store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'blocked', receivedAt: 51 })
+  replies[0].resolve(live({ 'terminal:t1': { state: 'working', since: 1 } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  replies[1].resolve(live({ 'terminal:t1': { state: 'needs-you', since: 50 } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'needs-you', since: 50 })
+})
+
+test('a Resume that settles after another card was opened leaves that card without its error', async () => {
+  const gate = deferred<void>()
+  const cards = [card('web-1', [term(1)]), card('web-2')]
+  const w = worker(cards, () => live({}))
+  const api: Api = {
+    request: async (name, input) => {
+      if (name === 'docket.resume') {
+        await gate.promise
+        throw new Error('Orca cannot resume it')
+      }
+      return w.api.request(name, input)
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  const running = store.resumeSession('r1')
+  await store.open('web-2')
+  gate.resolve()
+  await running
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.resuming, null)
+})
+
+test('each Show and Resume has its own id, built from its session, the same on every redraw', () => {
+  const c = card('web-1', [term(1), term(2), term(3)])
+  const ids = (l: LiveSessions, sending: DetailState['sending'] = null) =>
+    [
+      ...detailHtml([c], c, { ...base, live: l, sending }).matchAll(
+        / id="((?:agent|guard)-[^"]+)"/g,
+      ),
+    ].map((m) => m[1])
+  const l = live({
+    'terminal:t3': { state: 'working', since: 1 },
+    'terminal:t2': { state: 'idle', since: 1 },
+    'terminal:t1': { state: 'closed' },
+  })
+  const sending = {
+    id: 'web-1',
+    loading: false,
+    pending: false,
+    prompt: 'p',
+    targets: [target('agent', 't3')],
+    choice: 'agent:t3',
+    surface: 'chat' as const,
+    canChat: true,
+  }
+  const first = ids(l, sending)
+  assert.deepEqual(first, [
+    'guard-show-terminal:t3',
+    'agent-show-terminal:t3',
+    'agent-show-terminal:t2',
+    'agent-resume-terminal:t1',
+  ])
+  assert.equal(new Set(first).size, first.length)
+  // A later redraw with other times keeps every id.
+  const later = live({
+    'terminal:t3': { state: 'needs-you', since: 9 },
+    'terminal:t2': { state: 'idle', since: 9 },
+    'terminal:t1': { state: 'closed' },
+  })
+  assert.deepEqual(ids(later, sending), first)
+})

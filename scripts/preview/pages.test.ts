@@ -189,3 +189,26 @@ test('the description pages draw the section, the fold and the toggle the app do
   assert.ok(!none.includes('Description'))
   assert.ok(none.includes('Stale PR label on build alerts'))
 })
+
+test('the agent pages draw each live state, in both themes', () => {
+  for (const p of pages.filter((x) => x.name.startsWith('agent-') && !x.name.endsWith('-light'))) {
+    const light = html(`${p.name}-light`)
+    assert.ok(light.includes('<html lang="en" class="light">'), p.name)
+    assert.equal(light.replace('class="light"', 'class="dark"'), p.html, p.name)
+  }
+  const list = html('agent-list')
+  for (const state of ['working', 'needs-you', 'idle'])
+    assert.ok(list.includes(`data-state="${state}"`), state)
+  assert.equal([...list.matchAll(/class="row is-attn"/g)].length, 1)
+  assert.ok(html('agent-tab').includes('class="card is-attn"'))
+  assert.ok(!html('agent-detail-chat').includes('show-session'))
+  assert.ok(html('agent-detail-terminal').includes('show-session'))
+  assert.ok(html('agent-detail-closed').includes('Closed, took the card'))
+  assert.ok(html('agent-detail-history').includes('Codex terminal in'))
+  assert.ok(!html('agent-detail-history').includes('more-sessions'))
+  assert.ok(html('agent-detail-more').includes('2 more'))
+  assert.ok(html('agent-send-guard-menu').includes('class="menu-badge">On this card'))
+  assert.ok(
+    !html('agent-send-guard-chat').includes('data-action="show-session" data-terminal="t3"'),
+  )
+})

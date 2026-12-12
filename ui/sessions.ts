@@ -1,0 +1,156 @@
+// The sessions recorded on a card as the pages show them: which one the card is on now, how its
+// live state reads, and the live state's updates from a poll or an `agent.status.changed` event.
+// Pure functions, so the tests run them in Node.
+import type {
+  Card,
+  LiveSessions,
+  LiveState,
+  SendTarget,
+  Session,
+  SessionLive,
+} from '../src/protocol'
+
+/** The key a session's live state goes under (src/live.ts sessionKey, the worker's side). */
+export const sessionKey = (s: Session): string =>
+  s.kind === 'chat' ? `chat:${s.chat ?? ''}` : `terminal:${s.terminal ?? ''}`
+
+/** Live: running in Orca now, working, waiting on the person or idle at its prompt. */
+export const isLive = (state: LiveState | null | undefined): boolean =>
+  state === 'working' || state === 'needs-you' || state === 'idle'
+
+/** A session with what Orca says of it now; `live` is null while that is unknown. */
+export type SessionRow = { session: Session; live: SessionLive | null }
+
+export const NO_LIVE: LiveSessions = { sessions: {}, workspaces: {} }
+
+/** A card's sessions, the one the card is on first (the newest live one, else the newest), then the
+ * others newest first. */
+export function cardSessions(c: Card, live: LiveSessions = NO_LIVE): SessionRow[] {
+  const rows = [...(c.sessions ?? [])]
+    .reverse()
+    .map((session) => ({ session, live: live.sessions[sessionKey(session)] ?? null }))
+  const i = rows.findIndex((r) => isLive(r.live?.state))
+  if (i > 0) rows.unshift(...rows.splice(i, 1))
+  return rows
+}
+
+/** The session the card is on now, when it is live. */
+export function liveSession(c: Card, live: LiveSessions = NO_LIVE): SessionRow | null {
+  const first = cardSessions(c, live)[0]
+  return first && isLive(first.live?.state) ? first : null
+}
+
+/** Whether some session on these cards is not known to be closed: the pages poll while one is. */
+export const needsLive = (cards: readonly Card[], live: LiveSessions): boolean =>
+  cards.some((c) => c.sessions?.some((s) => live.sessions[sessionKey(s)]?.state !== 'closed'))
+
+/** The workspace a session ran in, as Orca names it; '' when it names none Orca knows. */
+export const placeName = (s: Session, live: LiveSessions = NO_LIVE): string =>
+  (s.workspace && live.workspaces[s.workspace]) || (s.worktree && live.workspaces[s.worktree]) || ''
+
+/** The agent as a person reads it (`claude`, `Claude`); '' when the card does not name it. */
+export const agentName = (s: Session): string =>
+  s.agent ? s.agent.charAt(0).toUpperCase() + s.agent.slice(1) : ''
+
+/** `Claude terminal`, `Claude chat`, or `Terminal` when the agent is not named. */
+export const sessionName = (s: Session): string => {
+  const name = agentName(s)
+  return name ? `${name} ${s.kind}` : s.kind === 'chat' ? 'Chat' : 'Terminal'
+}
+
+/** How long a session has been in its state: `just now`, `for 4m`, `for 2h`, `for 3d`. */
+export function howLong(since: number, now: number = Date.now()): string {
+  const m = Math.floor((now - since) / 60_000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `for ${m}m`
+  const h = Math.floor(m / 60)
+  return h < 24 ? `for ${h}h` : `for ${Math.floor(h / 24)}d`
+}
+
+/** Resume is offered for a closed terminal session that names its agent session, its agent and
+ * its workspace: what host `agent.resume` takes. */
+export const canResume = (r: SessionRow): boolean =>
+  r.live?.state === 'closed' &&
+  r.session.kind === 'terminal' &&
+  !!r.session.resume &&
+  !!r.session.agent &&
+  !!(r.session.workspace || r.session.worktree)
+
+/** Whether a send target is a session recorded on the card. */
+export const onCard = (t: SendTarget, sessions: readonly Session[] = []): boolean =>
+  t.kind === 'agent'
+    ? sessions.some((s) => s.terminal === t.terminalId)
+    : t.kind === 'chat'
+      ? sessions.some((s) => s.chat === t.sessionId)
+      : false
+
+/** The targets with the card's own sessions first, each group in its order. */
+export const onCardFirst = (
+  targets: readonly SendTarget[],
+  sessions: readonly Session[] = [],
+): SendTarget[] => [
+  ...targets.filter((t) => onCard(t, sessions)),
+  ...targets.filter((t) => !onCard(t, sessions)),
+]
+
+/** A poll's answer over the state on screen: a chat still in the same state keeps the earlier time,
+ * since Orca gives a chat's last activity, which moves on while it works. A terminal takes the time
+ * the poll gives: when its state started. */
+export function mergeLive(prev: LiveSessions, got: LiveSessions): LiveSessions {
+  const sessions: Record<string, SessionLive> = {}
+  for (const [key, now] of Object.entries(got.sessions ?? {})) {
+    const was = prev.sessions[key]
+    sessions[key] =
+      key.startsWith('chat:') &&
+      was &&
+      was.state === now.state &&
+      was.since != null &&
+      now.since != null
+        ? { ...now, since: Math.min(was.since, now.since) }
+        : now
+  }
+  return { sessions, workspaces: got.workspaces ?? {} }
+}
+
+/** What `agent.status.changed` says of a terminal pane. */
+export type StatusEvent = {
+  paneKey: string
+  terminalId?: string
+  state: string
+  receivedAt: number
+}
+
+/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal or
+ * pane) take its state at once. Null when it names none of them, or its state is not one Orca lists. */
+export function applyStatus(
+  cards: readonly Card[],
+  live: LiveSessions,
+  e: StatusEvent,
+): LiveSessions | null {
+  const state: LiveState | null =
+    e.state === 'working'
+      ? 'working'
+      : e.state === 'blocked' || e.state === 'waiting'
+        ? 'needs-you'
+        : e.state === 'done'
+          ? 'idle'
+          : null
+  if (!state) return null
+  const keys = cards.flatMap((c) =>
+    (c.sessions ?? [])
+      .filter(
+        (s) =>
+          s.kind === 'terminal' &&
+          ((!!e.terminalId && s.terminal === e.terminalId) || (!!s.pane && s.pane === e.paneKey)),
+      )
+      .map(sessionKey),
+  )
+  if (!keys.length) return null
+  const sessions = { ...live.sessions }
+  for (const key of keys) {
+    const was = sessions[key]
+    // A new state has no reply yet: the next poll brings the agent's last one.
+    sessions[key] = was?.state === state ? was : { state, since: e.receivedAt }
+  }
+  return { ...live, sessions }
+}

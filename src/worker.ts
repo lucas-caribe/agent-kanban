@@ -1,7 +1,8 @@
 // The plugin's worker: finds the board of the focused workspace (or of the folder a tab is bound
 // to), runs the `docket` CLI for the pages (list, show, init, and the move, note and close writes),
-// sends a card to an agent in Orca (Send to agent) and records that session on the card, and posts
-// `docket.changed` after its own writes.
+// sends a card to an agent in Orca (Send to agent) and records that session on the card, reads the
+// live state of the sessions on a board's cards, shows and resumes them, and posts `docket.changed`
+// after its own writes.
 // Boards live in the CLI's central store; its registry maps each registered folder to its board.
 // It runs in Node with the user's access, which the sandboxed pages do not have.
 import { execFile } from 'node:child_process'
@@ -25,6 +26,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type {
   BoardRef,
   Card,
+  LiveSessions,
   Phase,
   ProjectPhases,
   SendChoice,
@@ -35,6 +37,7 @@ import type {
   Where,
 } from './protocol'
 import { mapDocket, type DocketJson } from './docket'
+import { listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameOf } from './repo'
 import {
   defaultSkillsDir,
@@ -965,7 +968,7 @@ export default function activate(
       // The card moves to progress only when the prompt is known to be going: a send Orca accepted,
       // or a host launch that types it once the agent is ready. Either way the session is recorded.
       const going = !started || started.delivery === 'delivered' || started.delivery === 'pending'
-      cardError = await recordSend(b, card.id, link, going)
+      cardError = await recordSession(b, card.id, link, going, 'Sent')
     } finally {
       // The gate stays shut for the cooldown whatever happened, a timeout included.
       busyUntil.set(t.key, Date.now() + SEND_COOLDOWN.ms)
@@ -978,13 +981,15 @@ export default function activate(
     }
   })
 
-  /** Records the session a send reached on the card, and with `progress` moves the card to progress,
-   * in one CLI write; answers why it failed, or null. The send has happened whatever this answers. */
-  async function recordSend(
+  /** Records a session on the card (a send's, or a resumed one's new terminal), and with `progress`
+   * moves the card to progress, in one CLI write; answers why it failed, or null. What `done` names
+   * (`Sent`, `Resumed`) has happened whatever this answers. */
+  async function recordSession(
     b: unknown,
     id: string,
     link: Link,
     progress: boolean,
+    done: string,
   ): Promise<string | null> {
     const args = sessionArgs(id, link, progress)
     if (!args) return null
@@ -995,15 +1000,108 @@ export default function activate(
       return null
     } catch (raw) {
       const message = String((raw as Failure)?.message ?? raw)
-      orca.log(`sent ${id}, but the card was not updated: ${message}`)
-      return `Sent, but the card could not be updated: ${message}`
+      orca.log(`${done.toLowerCase()} ${id}, but the card was not updated: ${message}`)
+      return `${done}, but the card could not be updated: ${message}`
     }
   }
 
-  orca.panels.handle('docket.showAgent', async ({ terminalId }) => {
-    if (typeof terminalId !== 'string' || !sentTo.has(terminalId))
+  /** Card `id` of docket board `b`, read by the worker, for a request about its sessions. */
+  async function sessionCard(b: unknown, id: unknown): Promise<Card> {
+    const board = trusted(b)
+    if (board.kind !== 'docket') throw new Error('Only a docket board card records sessions')
+    if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
+    return showOf(board, id)
+  }
+
+  // Show: a terminal this worker sent a card to, or one recorded on the card the page names.
+  orca.panels.handle('docket.showAgent', async ({ terminalId, board: b, id }) => {
+    if (typeof terminalId !== 'string' || !terminalId)
+      throw new Error('Only an agent a card was sent to opens from here')
+    if (b !== undefined || id !== undefined) {
+      const card = await sessionCard(b, id)
+      if (!card.sessions?.some((s) => s.kind === 'terminal' && s.terminal === terminalId))
+        throw new Error(`That terminal is not one of the sessions recorded on ${card.id}`)
+    } else if (!sentTo.has(terminalId))
       throw new Error('Only an agent a card was sent to opens from here')
     return { focused: (await orca.host.call('terminal.focus', { terminalId })).focused }
+  })
+
+  // The live state of every session on a board's cards: one `orca agent list --json` run for the
+  // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
+  // host `agents.list` once for each workspace a terminal session names.
+  orca.panels.handle('docket.sessions', async ({ board: b }): Promise<LiveSessions> => {
+    const board = trusted(b)
+    if (board.kind !== 'docket') return { sessions: {}, workspaces: {} }
+    const sessions = (await listOf(board)).cards.flatMap((c) => c.sessions ?? [])
+    if (!sessions.length) return { sessions: {}, workspaces: {} }
+    const failed = (what: string) => (raw: unknown) => {
+      orca.log(`sessions: ${what}: ${(raw as Failure)?.message ?? raw}`)
+      return null
+    }
+    // Without agent:read nothing is read of Orca's agents: every session is unknown. The workspace
+    // list still names their workspaces.
+    const read = granted('agent:read')
+    const [chats, listed] = await Promise.all([
+      read && sessions.some((s) => s.kind === 'chat' || s.pane)
+        ? chatsNow().catch(failed('orca agent list'))
+        : Promise.resolve(null),
+      orca.host.call('workspace.list').catch(failed('workspace.list')),
+    ])
+    const workspaces: Ws[] | null =
+      listed?.workspaces.map((w) => ({ id: w.id, name: w.name, path: w.path })) ?? null
+    const ids = new Set(
+      sessions
+        .filter((s) => s.kind === 'terminal')
+        .map((s) => listIdOf(s, workspaces))
+        .filter((id): id is string => !!id),
+    )
+    const agents = new Map<string, HostAgent[] | null>()
+    if (read)
+      await Promise.all(
+        [...ids].map(async (workspaceId) =>
+          agents.set(
+            workspaceId,
+            await orca.host
+              .call('agents.list', { workspaceId })
+              .then((r) => r.agents)
+              .catch(failed(`agents.list for ${workspaceId}`)),
+          ),
+        ),
+      )
+    return liveOf(sessions, { workspaces, complete: read && !listed?.truncated, chats, agents })
+  })
+
+  // Resume: a closed terminal session recorded on the card, by its agent session id, in its own
+  // workspace. The new terminal is recorded on the same entry; nothing else on the card changes.
+  orca.panels.handle('docket.resume', async ({ id, board: b, resume }) => {
+    const card = await sessionCard(b, id)
+    const s =
+      typeof resume === 'string' && resume
+        ? card.sessions?.find((x) => x.kind === 'terminal' && x.resume === resume)
+        : undefined
+    if (!s) throw new Error(`That session is not a terminal session recorded on ${card.id}`)
+    if (!resumable(s.agent))
+      throw new Error(
+        `Orca cannot resume ${s.agent ? `${s.agent} sessions` : 'a session of an agent the card does not name'}`,
+      )
+    const workspaceId = s.workspace ?? s.worktree
+    if (!workspaceId) throw new Error('The card does not say which workspace that session ran in')
+    const { terminalId, started } = await orca.host.call('agent.resume', {
+      workspaceId,
+      agent: s.agent,
+      sessionId: s.resume!,
+    })
+    orca.log(
+      `resumed a session of ${card.id} in ${workspaceId}${started ? '' : ' (already running)'}`,
+    )
+    const cardError = await recordSession(
+      b,
+      card.id,
+      { terminal: terminalId, resume: s.resume },
+      false,
+      'Resumed',
+    )
+    return { terminalId, started, ...(cardError ? { cardError } : {}) }
   })
 
   orca.panels.handle('docket.agents', () => agents())

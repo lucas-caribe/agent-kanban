@@ -3,6 +3,7 @@
 // renders them without a browser, so a markup change the fixtures no longer match fails CI.
 import { readFileSync } from 'node:fs'
 import { TABS, matches, type Card, type Status, type Tab } from '../../ui/model'
+import type { LiveSessions, Session, SessionLive } from '../../src/protocol'
 import { menuFooterHtml, menuListHtml } from '../../ui/menu'
 import * as v from '../../ui/view'
 
@@ -130,6 +131,116 @@ const sending: NonNullable<v.DetailState['sending']> = {
 }
 const newAgent: NonNullable<v.DetailState['sending']> = { ...sending, choice: 'n' }
 
+// Cards that recorded agent sessions, and what Orca says of each now (the agent-* states).
+const MIN = 60_000
+const ago = (m: number) => Date.now() - m * MIN
+const term = (n: number, at: string, extra: Partial<Session> = {}): Session => ({
+  kind: 'terminal',
+  at,
+  via: 'sent',
+  agent: 'claude',
+  workspace: 'w-web',
+  terminal: `t${n}`,
+  resume: `r${n}`,
+  ...extra,
+})
+const chatOf = (n: number, at: string, extra: Partial<Session> = {}): Session => ({
+  kind: 'chat',
+  at,
+  via: 'sent',
+  agent: 'claude',
+  workspace: 'w-web',
+  chat: `c${n}`,
+  ...extra,
+})
+const states: Record<string, SessionLive> = {
+  'chat:c1': { state: 'working', since: ago(4) },
+  'terminal:t2': {
+    state: 'needs-you',
+    since: ago(6),
+    reply:
+      'The reset link can expire after 1 hour or after 24 hours. Which one should it be? The mailer template says 24 hours, the security notes say 1.',
+  },
+  'terminal:t3': { state: 'idle', since: ago(12) },
+  'terminal:t6': { state: 'working', since: ago(1) },
+  'chat:c9': { state: 'idle', since: ago(120) },
+  'terminal:t7': { state: 'closed' },
+  'terminal:t10': { state: 'working', since: ago(4) },
+  'terminal:t11': { state: 'closed' },
+  'chat:c12': { state: 'closed' },
+  'terminal:t13': { state: 'closed' },
+  'terminal:t14': { state: 'closed' },
+  'terminal:t15': { state: 'closed' },
+}
+const live: LiveSessions = {
+  sessions: states,
+  workspaces: { 'w-web': 'web-app', 'w-api': 'api · main' },
+}
+const agentCards: Card[] = [
+  card('web-1', 'progress', { title: 'Sign-in page', sessions: [chatOf(1, '2026-12-12 10:02')] }),
+  card('web-2', 'progress', {
+    title: 'Password reset email',
+    sessions: [term(2, '2026-12-12 09:40', { via: 'picked-up' })],
+  }),
+  card('web-3', 'review', {
+    title: 'Rate limit the login endpoint',
+    sessions: [term(3, '2026-12-11 17:20')],
+  }),
+  card('web-5', 'pending', { title: 'Profile avatar upload' }),
+  card('web-6', 'progress', {
+    title: 'Audit log export',
+    sessions: [term(6, '2026-12-12 11:01', { via: 'picked-up' })],
+  }),
+  card('web-9', 'blocked', {
+    title: 'Invite teammates by email',
+    sessions: [chatOf(9, '2026-12-10 15:12')],
+  }),
+  card('web-7', 'done', {
+    title: 'Session cookie flags',
+    sessions: [term(7, '2026-12-09 14:05')],
+  }),
+]
+const agentDetail = (sessions: Session[]): Card => ({
+  ...detailCard,
+  status: 'progress',
+  sessions,
+})
+/** Earlier sessions, oldest first as a card keeps them: Claude in web-app (terminals and a chat)
+ * and Codex in api. */
+const earlier = [
+  term(15, '2026-12-08 10:02'),
+  term(13, '2026-12-08 17:30'),
+  chatOf(12, '2026-12-09 09:12'),
+  term(14, '2026-12-09 11:05', { workspace: 'w-api', agent: 'codex', resume: undefined }),
+  term(11, '2026-12-10 16:40'),
+]
+const guardTargets = [
+  {
+    kind: 'chat',
+    key: 'c-other',
+    sessionId: 'c-other',
+    state: 'idle',
+    workspaceId: 'w',
+    workspace: 'web-app',
+    label: 'Claude chat',
+  },
+  {
+    kind: 'agent',
+    key: 'a3',
+    terminalId: 't3',
+    workspaceId: 'w',
+    workspace: 'web-app',
+    label: 'Claude',
+  },
+  { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web-app', label: 'New Claude agent' },
+] as const
+/** The preview as the store orders it: the card's own session first, and picked. */
+const guardSending: NonNullable<v.DetailState['sending']> = {
+  ...sending,
+  targets: [guardTargets[1], guardTargets[0], guardTargets[2]],
+  choice: 'a3',
+}
+
 const boardInfo = { name: 'web-app', file: '/demo/web-app/.orca-docket/board.json' }
 const agents = { on: true, problem: null }
 const opts = { showAll: false, project: false }
@@ -210,8 +321,16 @@ export function renderPages(cssUrl: string): Page[] {
     search = false,
     detail = '',
     focus,
+    live: liveOn,
     ...load
-  }: Load & { tab?: Tab; query?: string; search?: boolean; detail?: string; focus?: Focus }) => {
+  }: Load & {
+    tab?: Tab
+    query?: string
+    search?: boolean
+    detail?: string
+    focus?: Focus
+    live?: LiveSessions
+  }) => {
     const { cards: all = cards, board = true } = load
     const noBoard = all !== null && !board
     let h = header(shell('sidebar'), load)
@@ -238,7 +357,7 @@ export function renderPages(cssUrl: string): Page[] {
       const groups = TABS.find((t) => t.id === tab)!
         .statuses.map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
-        .map(([s, l]) => v.groupHtml(all, s, l, opts))
+        .map(([s, l]) => v.groupHtml(all, s, l, { ...opts, live: liveOn }))
       listed = groups.length > 0
       list = listed ? groups.join('') : v.emptyHtml(all.length ? tab : null, query)
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
@@ -262,6 +381,7 @@ export function renderPages(cssUrl: string): Page[] {
     open = '',
     detail = '',
     focus,
+    live: liveOn,
     ...load
   }: Load & {
     asking?: string
@@ -269,6 +389,7 @@ export function renderPages(cssUrl: string): Page[] {
     open?: string
     detail?: string
     focus?: Focus
+    live?: LiveSessions
   }) => {
     const all = load.cards === undefined ? cards : load.cards
     let h = header(shell('docket'), load)
@@ -287,6 +408,7 @@ export function renderPages(cssUrl: string): Page[] {
             all.filter((c) => (c.id === asking ? s === 'done' : c.status === s)),
             {
               ...opts,
+              live: liveOn,
               openId: open || null,
               askingId: asking || null,
               collapsed: folded.includes(s),
@@ -320,8 +442,9 @@ export function renderPages(cssUrl: string): Page[] {
     html: string,
     sending: NonNullable<v.DetailState['sending']>,
     at: { left: number; top: number; width: number },
+    recorded: readonly Session[] = [],
   ) => {
-    const groups = v.sendMenuGroups(sending.targets, sending.surface)
+    const groups = v.sendMenuGroups(sending.targets, sending.surface, recorded)
     const footer = v.sendMenuFooter(sending.targets, sending.surface, () => {}, sending.canChat)
     const active = sending.targets.findIndex((t) => t.key === sending.choice)
     const spec = { label: 'Send to', groups, current: sending.choice }
@@ -336,7 +459,134 @@ export function renderPages(cssUrl: string): Page[] {
     key,
     html,
   })
+  /** A page and the same page in Orca's light theme (`<name>-light`). */
+  const themed = (p: Page): Page[] => [
+    p,
+    { ...p, name: `${p.name}-light`, html: swap(p.html, 'class="dark"', 'class="light"') },
+  ]
+  /** The sidebar detail of a card with `sessions`, over the live state above. */
+  const agentD = (sessions: Session[], s: Partial<v.DetailState> = {}) =>
+    v.detailHtml(agentCards, agentDetail(sessions), { ...base, live, ...s })
+  const ON = term(3, '2026-12-11 17:20')
   return [
+    // The sessions on a card and their live state.
+    ...[
+      page(
+        'agent-list',
+        360,
+        620,
+        'class="m-agent"',
+        sidebar({ cards: agentCards, tab: 'active', live }),
+      ),
+      page('agent-tab', 1500, 800, 'class="m-agent"', tab({ cards: agentCards, live })),
+      page(
+        'agent-detail-terminal',
+        360,
+        900,
+        'data-action="show-session"',
+        sidebar({ detail: agentD([term(6, '2026-12-12 11:01', { via: 'picked-up' })]) }),
+      ),
+      page(
+        'agent-detail-chat',
+        360,
+        900,
+        'class="agent-cur"',
+        sidebar({ detail: agentD([chatOf(1, '2026-12-12 10:02')]) }),
+      ),
+      page(
+        'agent-detail-needs-you',
+        360,
+        900,
+        'class="agent-reply"',
+        sidebar({ detail: agentD([term(2, '2026-12-12 09:40', { via: 'picked-up' })]) }),
+      ),
+      page(
+        'agent-detail-closed',
+        360,
+        900,
+        'data-action="resume-session"',
+        sidebar({ detail: agentD([term(7, '2026-12-09 14:05')]) }),
+      ),
+      page(
+        'agent-detail-history',
+        360,
+        1000,
+        'agent-hist',
+        sidebar({
+          detail: agentD([...earlier.slice(2), term(10, '2026-12-12 10:30')]),
+        }),
+      ),
+      page(
+        'agent-detail-more',
+        360,
+        1000,
+        'data-action="more-sessions"',
+        sidebar({ detail: agentD([...earlier, term(10, '2026-12-12 10:30')]) }),
+      ),
+      page(
+        'agent-send-guard',
+        360,
+        1000,
+        'class="send-guard"',
+        sidebar({ detail: agentD([ON], { sending: guardSending }) }),
+      ),
+      page(
+        'agent-send-guard-menu',
+        360,
+        1000,
+        'On this card',
+        menuOpen(
+          sidebar({ detail: agentD([ON], { sending: guardSending }) }),
+          guardSending,
+          { left: 21, top: 196, width: 318 },
+          [ON],
+        ),
+      ),
+      page(
+        'agent-send-guard-chat',
+        360,
+        1000,
+        'class="send-guard"',
+        sidebar({ detail: agentD([chatOf(1, '2026-12-12 10:02')], { sending: guardSending }) }),
+      ),
+      page(
+        'agent-sent-card-error',
+        360,
+        900,
+        'could not be updated',
+        sidebar({
+          detail: agentD([], {
+            sent: {
+              id: 'web-4',
+              target: guardTargets[1],
+              terminalId: 't3',
+              cardError:
+                'Sent, but the card could not be updated: docket: another write held the board for 30s',
+            },
+          }),
+        }),
+      ),
+      page(
+        'agent-tab-detail',
+        1500,
+        800,
+        'class="agent-val"',
+        tab({
+          cards: agentCards,
+          live,
+          open: 'web-4',
+          detail: v.detailHtml(
+            agentCards,
+            agentDetail([...earlier.slice(3), term(2, '2026-12-12 09:40')]),
+            {
+              ...base,
+              live,
+              surface: 'tab',
+            },
+          ),
+        }),
+      ),
+    ].flatMap(themed),
     // Sidebar list and search.
     page('sidebar-list', 360, 900, 'class="group', sidebar({})),
     page(

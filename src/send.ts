@@ -75,6 +75,10 @@ export type CliAgent = {
   title: string | null
   agent: string | null
   updatedAt: number | null
+  /** A terminal agent's pane (`<tabId>:<leafId>`), the `pane` a card's session records. */
+  paneKey?: string | null
+  /** The agent's last reply, as Orca shortens it. */
+  lastAssistantMessage?: string | null
 }
 
 /** An Orca session id: a UUID, or `claude_<hex>_…` and the like. It goes to the CLI after the
@@ -104,6 +108,8 @@ export function parseAgentList(stdout: string): CliAgent[] {
       title: text(a.title),
       agent: text(a.agent),
       updatedAt: typeof a.updatedAt === 'number' ? a.updatedAt : null,
+      paneKey: text(a.paneKey),
+      lastAssistantMessage: text(a.lastAssistantMessage),
     }))
 }
 

@@ -1,0 +1,132 @@
+// The live state of the sessions recorded on a board's cards: what Orca lists now (its chats and
+// terminal agents) matched to each card's entries. Pure functions of what Orca answered, so the
+// tests drive them directly; src/worker.ts makes the calls.
+import { basename } from 'node:path'
+import type { LiveSessions, LiveState, Session, SessionLive } from './protocol'
+import { inWorkspace, wsLabel, type CliAgent, type Ws } from './send'
+
+/** The key a session's live state goes under: its terminal handle, or its chat's session id. */
+export const sessionKey = (s: Session): string =>
+  s.kind === 'chat' ? `chat:${s.chat ?? ''}` : `terminal:${s.terminal ?? ''}`
+
+/** A row of host `agents.list`. */
+export type HostAgent = {
+  terminalId: string | null
+  state: string
+  stateStartedAt: number
+  sessionId?: string | null
+}
+
+/** Orca's agent state as a card shows it: needs you for blocked or waiting; null for one it does not name. */
+export function liveState(state: string): LiveState | null {
+  if (state === 'working') return 'working'
+  if (state === 'blocked' || state === 'waiting') return 'needs-you'
+  if (state === 'done') return 'idle'
+  return null
+}
+
+/** The longest last reply passed to the pages: they show two lines of it. */
+const REPLY_MAX = 500
+
+/** The workspace a session runs in, as `workspace.list` lists it: by its workspace id, else by its
+ * worktree id (the same id, or a `<repo-uuid>::<path>` on the workspace's path). */
+export function workspaceOf(s: Session, workspaces: readonly Ws[]): Ws | null {
+  return (
+    workspaces.find((w) => w.id === s.workspace) ??
+    (s.worktree ? workspaces.find((w) => inWorkspace(s.worktree!, w)) : undefined) ??
+    null
+  )
+}
+
+/** The id host `agents.list` takes for a terminal session's workspace: the listed workspace's own
+ * id, else the id the session carries (`agents.list` takes a worktree id too). Null when it names none. */
+export const listIdOf = (s: Session, workspaces: readonly Ws[] | null): string | null =>
+  (workspaces && workspaceOf(s, workspaces)?.id) ?? s.workspace ?? s.worktree ?? null
+
+/** Orca's answers for one board: `workspaces` from `workspace.list` (`complete` when it was not
+ * truncated), `chats` from `orca agent list --json`, and the `agents.list` rows of each workspace id
+ * asked (listIdOf). Null for a listing that failed. */
+export type Listings = {
+  workspaces: readonly Ws[] | null
+  complete: boolean
+  chats: readonly CliAgent[] | null
+  agents: ReadonlyMap<string, readonly HostAgent[] | null>
+}
+
+/** The live state of each session, and the display name of each workspace they name. A session a
+ * listing that succeeded does not hold is closed, as is one whose workspace `workspace.list` no
+ * longer has in a complete list; one whose listing failed, or whose workspace a truncated list
+ * leaves out, is unknown (state null). */
+export function liveOf(sessions: readonly Session[], got: Listings): LiveSessions {
+  const out: LiveSessions = { sessions: {}, workspaces: {} }
+  const reply = (r: CliAgent | undefined, state: LiveState | null) =>
+    state === 'needs-you' && r?.lastAssistantMessage
+      ? { reply: r.lastAssistantMessage.slice(0, REPLY_MAX) }
+      : {}
+  for (const s of sessions) {
+    const ws = got.workspaces ? workspaceOf(s, got.workspaces) : null
+    for (const id of [s.workspace, s.worktree]) {
+      if (!id) continue
+      if (ws) out.workspaces[id] = wsLabel(ws)
+      else if (id.includes('::')) out.workspaces[id] = basename(id.slice(id.indexOf('::') + 2))
+    }
+    let live: SessionLive
+    if (got.workspaces && !ws && (s.workspace || s.worktree)) {
+      live = { state: got.complete ? 'closed' : null }
+    } else if (s.kind === 'chat') {
+      const row = got.chats?.find((a) => !!s.chat && a.orcaSessionId === s.chat)
+      const state = !got.chats ? null : row ? liveState(row.state) : 'closed'
+      live = {
+        state,
+        ...(row?.updatedAt != null && state !== 'closed' ? { since: row.updatedAt } : {}),
+        ...reply(row, state),
+      }
+    } else {
+      const id = listIdOf(s, got.workspaces)
+      const rows = id ? got.agents.get(id) : null
+      const row = rows?.find((a) => !!s.terminal && a.terminalId === s.terminal)
+      const state = !rows ? null : row ? liveState(row.state) : 'closed'
+      const pane = s.pane ? got.chats?.find((a) => a.paneKey === s.pane) : undefined
+      live = {
+        state,
+        ...(row && state !== 'closed' ? { since: row.stateStartedAt } : {}),
+        ...reply(pane, state),
+      }
+    }
+    out.sessions[sessionKey(s)] = live
+  }
+  return out
+}
+
+/** The agents host `agent.resume` takes, as its parameter type names them. */
+export const RESUMABLE = [
+  'claude',
+  'codebuddy',
+  'codex',
+  'qoder',
+  'qoder-cn',
+  'qwen-code',
+  'gemini',
+  'antigravity',
+  'opencode',
+  'opencode2',
+  'pi',
+  'mimo-code',
+  'droid',
+  'grok',
+  'devin',
+  'omp',
+  'prime-agent',
+  'copilot',
+  'cursor',
+  'kimi',
+  'muse',
+  'zcode',
+  'dsh',
+  'jcode',
+  'kiro',
+  'hermes',
+] as const
+export type ResumableAgent = (typeof RESUMABLE)[number]
+export const resumable = (agent: string | undefined): agent is ResumableAgent =>
+  (RESUMABLE as readonly string[]).includes(agent ?? '')

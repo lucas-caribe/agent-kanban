@@ -61,6 +61,8 @@ import {
 export type Surface = 'sidebar' | 'tab'
 
 const POLL_MS = 5000
+/** How often the live state of the board's sessions is read while one may be running. */
+const LIVE_POLL_MS = 15_000
 /** A press on a card that moves less than this many pixels is a click: it opens the card. */
 const DRAG_START = 5
 /** How near the board's edges a drag scrolls it, and how fast at the very edge, in px per frame. */
@@ -221,7 +223,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (s.targets.length < 2 && !s.targets.some((t) => t.kind === 'new')) return null
     return {
       label: 'Send to',
-      groups: sendMenuGroups(s.targets, s.surface),
+      groups: sendMenuGroups(s.targets, s.surface, state.detail?.sessions),
       current: s.choice,
       pick: (value) => store.pickTarget(value),
       footer: sendMenuFooter(s.targets, s.surface, (v) => store.pickSurface(v), s.canChat),
@@ -248,6 +250,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const tags = () => ({
     project: projectsOf(state.cards ?? []).length > 1 && !project(),
     phases: phase() === 'all' ? inView().phases : undefined,
+    live: state.live,
   })
   function pickPhase(choice: PhaseChoice) {
     if (!state.board) return
@@ -430,6 +433,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The open card's description: whether it is taller than the fold, measured once drawn, and
    * whether it is shown in full. Neither is saved: both reset when the detail closes. */
   const desc = { id: '', long: false, open: false }
+  /** The open card's earlier sessions are all listed ("N more" pressed), until the detail closes. */
+  const history = { id: '', open: false }
 
   /** Re-measures the drawn description; redraws when it changed whether the card needs the fold. */
   function fitDesc(): boolean {
@@ -455,6 +460,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (!open || desc.id !== state.openId) {
       Object.assign(desc, { id: state.openId ?? '', long: false, open: false })
     }
+    if (!open || history.id !== state.openId)
+      Object.assign(history, { id: state.openId ?? '', open: false })
     if (!open) {
       paint(view, '')
       return
@@ -496,6 +503,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
           find: find ? { query: find.query } : null,
           descLong: desc.long,
           descOpen: desc.open,
+          live: state.live,
+          sessionsOpen: history.open,
+          resuming: state.resuming,
         })
       : detailSkeletonHtml(state.openId!, surface)
     if (paint(view, html)) {
@@ -792,6 +802,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return void sendCard()
       case 'show-agent':
         return void store.showAgent()
+      case 'show-session':
+        return void store.showSession(t.dataset.terminal ?? '')
+      case 'resume-session':
+        return void store.resumeSession(t.dataset.resume ?? '')
+      case 'more-sessions':
+        history.open = true
+        return render()
       case 'dismiss-sent':
         wantControl = '[data-action="start-send"]'
         return store.dismissSent()
@@ -1190,9 +1207,20 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   setInterval(() => {
     if (!document.hidden) poll()
   }, POLL_MS)
+  // The live state of the board's sessions: read when the board loads or changes (ui/store.ts), and
+  // while the page is visible and a session may be running. Between reads, a terminal agent's state
+  // change shows at once.
+  const pollLive = () => {
+    if (!document.hidden && store.needsLive) void store.loadLive()
+  }
+  setInterval(pollLive, LIVE_POLL_MS)
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) poll()
+    pollLive()
   })
+  try {
+    orca.on('agent.status.changed', (e) => store.agentStatus(e))
+  } catch {}
 
   // The card that was open comes back with the first paint of the board, not after it, when the
   // same board is still in focus.

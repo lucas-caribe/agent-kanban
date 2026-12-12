@@ -8,6 +8,8 @@ export type MenuItem = {
   value: string
   label: string
   detail?: string
+  /** A small tag after the label. */
+  badge?: string
   icon?: string
   disabled?: boolean
   /** Read after the label and detail by a screen reader (`aria-describedby`). */
@@ -144,7 +146,7 @@ export function menuListHtml(
             ? `<span class="menu-sr" id="${optionId(menu, n)}-desc">${esc(it.describe)}</span>`
             : ''
           const by = it.describe ? ` aria-describedby="${optionId(menu, n)}-desc"` : ''
-          return `<div class="${cls}" role="option" id="${optionId(menu, n)}" data-index="${n}" aria-selected="${on}"${by}${it.disabled ? ' aria-disabled="true"' : ''}>${it.icon ? `<span class="menu-icon">${it.icon}</span>` : ''}<span class="menu-text"><span class="menu-label">${esc(it.label)}</span>${detail}</span><span class="menu-check">${on ? CHECK : ''}</span>${desc}</div>`
+          return `<div class="${cls}" role="option" id="${optionId(menu, n)}" data-index="${n}" aria-selected="${on}"${by}${it.disabled ? ' aria-disabled="true"' : ''}>${it.icon ? `<span class="menu-icon">${it.icon}</span>` : ''}<span class="menu-text"><span class="menu-label">${esc(it.label)}${it.badge ? `<span class="menu-badge">${esc(it.badge)}</span>` : ''}</span>${detail}</span><span class="menu-check">${on ? CHECK : ''}</span>${desc}</div>`
         })
         .join('')
       return g.label
