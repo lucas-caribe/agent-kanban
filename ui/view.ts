@@ -28,6 +28,7 @@ import {
   agentName,
   canResume,
   cardSessions,
+  displayName,
   howLong,
   isLive,
   liveSession,
@@ -687,14 +688,27 @@ const inPlace = (s: Session, live?: LiveSessions) => {
   return place ? ` in <span class="nw">${esc(place)}</span>` : ''
 }
 
-/** Above the target picker while the card's session is live: who is on it, its state and where,
- * and Show for a terminal. */
+/** On hover over a session's name: Orca's title, if any, then the agent, kind and workspace
+ * (`Claude chat in web-app`). */
+const nameHover = (r: SessionRow, live?: LiveSessions) => {
+  const place = placeName(r.session, live)
+  const what = `${sessionName(r.session)}${place ? ` in ${place}` : ''}`
+  return r.live?.title ? `${r.live.title}\n${what}` : what
+}
+
+/** A session's name on one line, then `after` (where it runs, when it took the card): the name gives
+ * way first, with an ellipsis, so what follows stays in view. Both are plain text. */
+const nameLine = (r: SessionRow, name: string, after: string, live?: LiveSessions, cls = '') =>
+  `<span class="agent-name${cls}" title="${esc(nameHover(r, live))}"><span class="agent-title">${esc(name)}</span>${after ? `<span class="agent-after">${esc(after)}</span>` : ''}</span>`
+
+/** Above the target picker while the card's session is live: who is on it (Orca's title for it, else
+ * the agent), its state and where, and Show for a terminal. */
 export function sendGuardHtml(r: SessionRow | null, live?: LiveSessions): string {
   if (!r || !isLive(r.live?.state)) return ''
   const s = r.session
   const show =
     s.kind === 'terminal' && s.terminal ? showBtn(s.terminal, `guard-show-${sessionKey(s)}`) : ''
-  return `<div class="send-guard" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">${esc(agentName(s) || 'An agent')} is already on this card</span><span class="send-guard-place">${agentChip(r)}${inPlace(s, live).trim()}</span></span>${show}</div>`
+  return `<div class="send-guard" role="status">${ICON.warn}<span class="send-guard-text">${nameLine(r, r.live?.title || agentName(s) || 'An agent', ' is already on this card', live, ' send-guard-name')}<span class="send-guard-place">${agentChip(r)}${inPlace(s, live).trim()}</span></span>${show}</div>`
 }
 
 /** How many earlier sessions the Agent row lists before "N more". */
@@ -726,28 +740,36 @@ export function sessionsPropHtml(
   const h = head.session
   const headLive = isLive(head.live?.state)
   const closed = head.live?.state === 'closed'
-  const state = headLive
-    ? `${agentChip(head)}${head.live?.since != null ? `<span class="agent-since">${esc(howLong(head.live.since))}</span>` : ''}`
-    : `<span class="agent-since">${closed ? 'Closed, took' : 'Took'} the card ${esc(friendlyDate(h.at))}</span>`
+  const place = placeName(h, s.live)
+  // Line 2: the state and how long (or when it took the card), then where it runs.
+  const state = `${
+    headLive
+      ? `${agentChip(head)}${head.live?.since != null ? `<span class="agent-since">${esc(howLong(head.live.since))}</span>` : ''}`
+      : `<span class="agent-since">${closed ? 'Closed, took' : 'Took'} the card ${esc(friendlyDate(h.at))}</span>`
+  }${place ? `<span class="agent-since agent-where">in ${esc(place)}</span>` : ''}`
   const reply =
     head.live?.state === 'needs-you' && head.live.reply
       ? `<p class="agent-reply">${esc(head.live.reply)}</p>`
       : ''
-  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}<span class="m-text">${esc(sessionName(h))}${inPlace(h, s.live)}</span></span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
+  const where = (x: Session) => (placeName(x, s.live) ? ` in ${placeName(x, s.live)}` : '')
+  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}${nameLine(head, displayName(head), '', s.live)}</span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
 
   const shown = s.sessionsOpen ? rest : rest.slice(0, SESSIONS_SHOWN)
   const lines = shown.map((r, i) => {
     const x = r.session
     const above = i ? shown[i - 1].session : h
-    const name =
-      (x.agent ?? '') === (above.agent ?? '')
+    const name = r.live?.title
+      ? r.live.title
+      : (x.agent ?? '') === (above.agent ?? '')
         ? x.kind === 'chat'
           ? 'Chat'
           : 'Terminal'
         : sessionName(x)
-    const place = placeName(x, s.live) === placeName(above, s.live) ? '' : inPlace(x, s.live)
+    const place = placeName(x, s.live) === placeName(above, s.live) ? '' : where(x)
     const live = isLive(r.live?.state)
-    return `<div class="agent-hist${live ? '' : ' is-closed'}" title="${via(x)}"><span class="m-item">${icon(x)}<span class="m-text">${esc(name)}${place}, <span class="nw">${esc(friendlyDate(x.at))}</span></span></span>${live ? `<span class="agent-state">${agentChip(r)}</span>${show(r)}` : resume(r)}</div>`
+    // A live line has its chip: the date gives the title its room.
+    const after = live ? place : `${place}, ${friendlyDate(x.at)}`
+    return `<div class="agent-hist${live ? '' : ' is-closed'}" title="${via(x)}"><span class="m-item">${icon(x)}${nameLine(r, name, after, s.live)}</span>${live ? `<span class="agent-state">${agentChip(r)}</span>${show(r)}` : resume(r)}</div>`
   })
   const more =
     rest.length > shown.length

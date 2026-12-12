@@ -154,19 +154,34 @@ const chatOf = (n: number, at: string, extra: Partial<Session> = {}): Session =>
   ...extra,
 })
 const states: Record<string, SessionLive> = {
-  'chat:c1': { state: 'working', since: ago(4) },
+  'chat:c1': {
+    state: 'working',
+    since: ago(4),
+    title:
+      'Look into https://example.com/issues/42?tab=activity&filter=errors#comment-918273 and fix the sign-in redirect loop',
+  },
   'terminal:t2': {
     state: 'needs-you',
     since: ago(6),
+    title:
+      'The password reset email never arrives for people who sign in with SSO, and the link in it expires too soon',
     reply:
       'The reset link can expire after 1 hour or after 24 hours. Which one should it be? The mailer template says 24 hours, the security notes say 1.',
   },
-  'terminal:t3': { state: 'idle', since: ago(12) },
-  'terminal:t6': { state: 'working', since: ago(1) },
-  'chat:c9': { state: 'idle', since: ago(120) },
+  'terminal:t3': {
+    state: 'idle',
+    since: ago(12),
+    title: 'Rate limit `/login` and **lock** the account after 5 failed tries',
+  },
+  'terminal:t6': { state: 'working', since: ago(1), title: '**Export** the audit log as `csv`' },
+  'chat:c9': { state: 'idle', since: ago(120), title: 'Invite flow' },
   'terminal:t7': { state: 'closed' },
-  'terminal:t10': { state: 'working', since: ago(4) },
-  'terminal:t11': { state: 'closed' },
+  'terminal:t10': {
+    state: 'working',
+    since: ago(4),
+    title: 'Settings page: save the display name and show it again after a reload',
+  },
+  'terminal:t11': { state: 'idle', since: ago(30), title: 'Review the **rate limiter** PR `#481`' },
   'chat:c12': { state: 'closed' },
   'terminal:t13': { state: 'closed' },
   'terminal:t14': { state: 'closed' },

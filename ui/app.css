@@ -3199,6 +3199,7 @@ body.is-dragging * {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
   min-width: 0;
 }
 
@@ -3233,6 +3234,23 @@ body.is-dragging * {
 
 .agent-since {
   color: var(--fg-3);
+}
+
+/* Where the current session runs, last on its state line: it gives way when the line is full. */
+.agent-line > .agent-state {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.agent-state > * {
+  flex: none;
+}
+
+.agent-state > .agent-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-act {
@@ -3274,18 +3292,29 @@ body.is-dragging * {
   color: var(--fg-3);
 }
 
-/* A line that wraps keeps its icon on the first line. */
-.agent-hist .m-item {
-  align-items: flex-start;
-  white-space: normal;
-}
-
-.agent-hist .m-item svg.i {
-  height: 18px;
-}
-
-.agent-hist .m-text {
+/* A session's name and what follows it, on one line: the name (Orca's title, which can be long)
+   gives way with an ellipsis; what follows keeps its width, up to 70% of the line. */
+.agent-name {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
   line-height: 18px;
+}
+
+.agent-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-after {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 
 .prop .agent-val .m-item {
@@ -3321,12 +3350,9 @@ body.is-dragging * {
 }
 
 .send-guard-name {
-  overflow: hidden;
   color: var(--fg);
   font-size: 12.5px;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .send-guard-place {

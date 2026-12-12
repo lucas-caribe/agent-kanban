@@ -212,13 +212,15 @@ test('the Agent row: a live terminal with its state, time and Show; a chat has n
     live: live({ 'terminal:t1': { state: 'working', since: now - 4 * 60_000 } }),
   })
   assert.ok(t.includes('<dt>Agent</dt>'))
-  assert.ok(t.includes('Claude terminal in <span class="nw">web-app</span>'))
+  assert.ok(t.includes('<span class="agent-title">Claude terminal</span></span>'))
   assert.ok(t.includes('for 4m'))
+  // Where it runs follows the time, on the state line.
+  assert.match(t, /for 4m<\/span><span class="agent-since agent-where">in web-app<\/span>/)
   assert.ok(t.includes('data-action="show-session" data-terminal="t1"'))
   const c = sessionsPropHtml(card('web-1', [chat(1)]), {
     live: live({ 'chat:c1': { state: 'idle', since: now } }),
   })
-  assert.ok(c.includes('Claude chat in'))
+  assert.ok(c.includes('title="Claude chat in web-app"'))
   assert.ok(!c.includes('show-session'))
   assert.equal(sessionsPropHtml(card('web-2'), { live: live({}) }), '')
 })
@@ -318,7 +320,10 @@ test("the send box warns while the card's session is live, and its targets come 
     sending,
     live: live({ 'terminal:t1': { state: 'idle' } }),
   })
-  assert.match(on, /class="send-guard" role="status">.*Claude is already on this card/)
+  assert.match(
+    on,
+    /class="send-guard" role="status">.*>Claude<\/span><span class="agent-after"> is already on this card/,
+  )
   assert.ok(on.indexOf('send-guard') < on.indexOf('Send to</div>'))
   assert.match(on, /send-guard.*data-action="show-session" data-terminal="t1"/)
   const off = detailHtml([c], c, {
@@ -612,4 +617,87 @@ test('each Show and Resume has its own id, built from its session, the same on e
     'terminal:t1': { state: 'closed' },
   })
   assert.deepEqual(ids(later, sending), first)
+})
+
+test("a live session is named by Orca's title, escaped, on one line, with the agent and workspace on hover", () => {
+  const c = card('web-1', [term(1), chat(2)])
+  const l = live({
+    'chat:c2': { state: 'working', since: 1, title: 'Fix <b>"x"</b> & **y**' },
+    'terminal:t1': { state: 'idle', since: 1, title: 'Review `#481`' },
+  })
+  const row = sessionsPropHtml(c, { live: l })
+  assert.ok(
+    row.includes(
+      '<span class="agent-name" title="Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**\nClaude chat in web-app"><span class="agent-title">Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**</span></span>',
+    ),
+  )
+  // An earlier session Orca still lists is named by its title too, without the date its chip replaces.
+  assert.ok(row.includes('<span class="agent-title">Review `#481`</span></span>'))
+  const guard = detailHtml([c], c, {
+    ...base,
+    live: l,
+    sending: {
+      id: 'web-1',
+      loading: false,
+      pending: false,
+      prompt: 'p',
+      targets: [target('chat', 'c2')],
+      choice: 'chat:c2',
+      surface: 'chat',
+      canChat: true,
+    },
+  })
+  assert.match(
+    guard,
+    /class="agent-name send-guard-name" title="[^"]*"><span class="agent-title">Fix &lt;b&gt;&quot;x&quot;&lt;\/b&gt; &amp; \*\*y\*\*<\/span><span class="agent-after"> is already on this card</,
+  )
+})
+
+test('without a title a session keeps its name: closed, unknown, or untitled', () => {
+  const c = card('web-1', [term(1)])
+  for (const l of [
+    live({ 'terminal:t1': { state: 'closed' } }),
+    live({}),
+    live({ 'terminal:t1': { state: 'idle', since: 1 } }),
+  ]) {
+    const row = sessionsPropHtml(c, { live: l })
+    assert.ok(row.includes('<span class="agent-title">Claude terminal</span>'))
+    assert.ok(row.includes('title="Claude terminal in web-app"'))
+  }
+  // The guard names the agent.
+  const html = detailHtml([c], c, {
+    ...base,
+    live: live({ 'terminal:t1': { state: 'idle', since: 1 } }),
+    sending: {
+      id: 'web-1',
+      loading: false,
+      pending: false,
+      prompt: 'p',
+      targets: [target('agent', 't1')],
+      choice: 'agent:t1',
+      surface: 'chat',
+      canChat: true,
+    },
+  })
+  assert.ok(
+    html.includes(
+      '<span class="agent-title">Claude</span><span class="agent-after"> is already on this card',
+    ),
+  )
+})
+
+test("an agent event's title names its terminal at once, as one line; the title outlasts a state change", () => {
+  const cards = [card('web-1', [term(1)])]
+  const l = live({ 'terminal:t1': { state: 'working', since: 1, title: 'Old' } })
+  const ev = { paneKey: 'x', terminalId: 't1', receivedAt: 9 }
+  const renamed = applyStatus(cards, l, { ...ev, state: 'working', title: 'New\nname ' })!
+  assert.deepEqual(renamed.sessions['terminal:t1'], {
+    state: 'working',
+    since: 1,
+    title: 'New name',
+  })
+  const moved = applyStatus(cards, l, { ...ev, state: 'done' })!
+  assert.deepEqual(moved.sessions['terminal:t1'], { state: 'idle', since: 9, title: 'Old' })
+  const blank = applyStatus(cards, l, { ...ev, state: 'working', title: '  ' })!
+  assert.equal(blank.sessions['terminal:t1'], l.sessions['terminal:t1'])
 })

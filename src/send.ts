@@ -7,7 +7,7 @@ import type { SendTarget, Started, Surface } from './protocol'
 /** The agent a new target starts. Orca's host API names no default agent, so the label says which. */
 export const NEW_AGENT = { id: 'claude', name: 'Claude' }
 /** One line: a terminal takes a newline as Enter, and a control character as a key. */
-const oneLine = (s: string): string =>
+export const oneLine = (s: string): string =>
   s
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/ {2,}/g, ' ')
