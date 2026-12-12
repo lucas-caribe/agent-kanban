@@ -1038,15 +1038,17 @@ export default function activate(
       orca.log(`sessions: ${what}: ${(raw as Failure)?.message ?? raw}`)
       return null
     }
-    const [chats, workspaces] = await Promise.all([
-      sessions.some((s) => s.kind === 'chat' || s.pane)
+    // Without agent:read nothing is read of Orca's agents: every session is unknown. The workspace
+    // list still names their workspaces.
+    const read = granted('agent:read')
+    const [chats, listed] = await Promise.all([
+      read && sessions.some((s) => s.kind === 'chat' || s.pane)
         ? chatsNow().catch(failed('orca agent list'))
         : Promise.resolve(null),
-      orca.host
-        .call('workspace.list')
-        .then((r): Ws[] => r.workspaces.map((w) => ({ id: w.id, name: w.name, path: w.path })))
-        .catch(failed('workspace.list')),
+      orca.host.call('workspace.list').catch(failed('workspace.list')),
     ])
+    const workspaces: Ws[] | null =
+      listed?.workspaces.map((w) => ({ id: w.id, name: w.name, path: w.path })) ?? null
     const ids = new Set(
       sessions
         .filter((s) => s.kind === 'terminal')
@@ -1054,7 +1056,7 @@ export default function activate(
         .filter((id): id is string => !!id),
     )
     const agents = new Map<string, HostAgent[] | null>()
-    if (granted('agent:read'))
+    if (read)
       await Promise.all(
         [...ids].map(async (workspaceId) =>
           agents.set(
@@ -1066,7 +1068,7 @@ export default function activate(
           ),
         ),
       )
-    return liveOf(sessions, { workspaces, chats, agents })
+    return liveOf(sessions, { workspaces, complete: read && !listed?.truncated, chats, agents })
   })
 
   // Resume: a closed terminal session recorded on the card, by its agent session id, in its own

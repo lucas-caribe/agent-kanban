@@ -683,10 +683,16 @@ export function createStore(
     get needsLive(): boolean {
       return state.board?.kind === 'docket' && needsLive(state.cards ?? [], state.live)
     },
-    /** `agent.status.changed`: a terminal session on the board takes its new state at once. */
+    /** `agent.status.changed`: a terminal session on the board takes its new state at once. A read
+     * out now may answer from before the change, so one more read follows it. */
     agentStatus(e: StatusEvent): void {
       const next = applyStatus(state.cards ?? [], state.live, e)
       if (!next) return
+      if (
+        liveOut &&
+        Object.keys(next.sessions).some((k) => next.sessions[k] !== state.live.sessions[k])
+      )
+        liveAgain = true
       state.live = next
       emit()
     },
@@ -706,11 +712,13 @@ export function createStore(
       state.resuming = resume
       state.error = ''
       emit()
+      // Its error belongs to the card it was pressed on: shown only while that card is still open.
+      const here = () => state.openId === c.id && state.board?.file === board
       try {
         const answer = await api.request('docket.resume', { id: c.id, board, resume })
-        if (answer?.cardError) state.error = String(answer.cardError)
+        if (answer?.cardError && here()) state.error = String(answer.cardError)
       } catch (e) {
-        state.error = message(e)
+        if (here()) state.error = message(e)
       } finally {
         state.resuming = null
         emit()

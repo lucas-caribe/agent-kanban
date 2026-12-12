@@ -69,6 +69,7 @@ test('a session finds its workspace by id, or by a worktree id on the workspace 
 test('live state: a listed session takes its state and time; one a listing that succeeded lacks is closed', () => {
   const got: Listings = {
     workspaces: WS,
+    complete: true,
     chats: [
       row({ orcaSessionId: 'c1', state: 'working', updatedAt: 11 }),
       row({ orcaSessionId: 'c2', state: 'waiting', lastAssistantMessage: 'Which one?' }),
@@ -100,6 +101,7 @@ test('live state: a session whose listing failed is unknown, never closed', () =
   const sessions = [chat(1), term(1), term(2, { workspace: 'identity:api' })]
   const out = liveOf(sessions, {
     workspaces: WS,
+    complete: true,
     chats: null,
     agents: new Map([
       ['w-web', null],
@@ -112,9 +114,12 @@ test('live state: a session whose listing failed is unknown, never closed', () =
     'terminal:t2': { state: 'working', since: 3 },
   })
   // A workspace not asked (agents:read not granted) is unknown too.
-  assert.deepEqual(liveOf([term(1)], { workspaces: WS, chats: [], agents: new Map() }).sessions, {
-    'terminal:t1': { state: null },
-  })
+  assert.deepEqual(
+    liveOf([term(1)], { workspaces: WS, complete: true, chats: [], agents: new Map() }).sessions,
+    {
+      'terminal:t1': { state: null },
+    },
+  )
 })
 
 test('live state: a session whose workspace Orca no longer lists is closed; names come from the list', () => {
@@ -123,6 +128,7 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
   const known = term(3, { workspace: undefined, worktree: 'uuid::/w/api' })
   const out = liveOf([gone, picked, known], {
     workspaces: WS,
+    complete: true,
     chats: [],
     agents: new Map([['identity:api', []]]),
   })
@@ -138,8 +144,23 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
   })
   // Without the workspace list, nothing is closed for its workspace alone.
   assert.deepEqual(
-    liveOf([gone], { workspaces: null, chats: [], agents: new Map([['w-gone', null]]) }).sessions,
+    liveOf([gone], {
+      workspaces: null,
+      complete: true,
+      chats: [],
+      agents: new Map([['w-gone', null]]),
+    }).sessions,
     { 'terminal:t1': { state: null } },
+  )
+  // A truncated list may only have left the workspace out: unknown, not closed.
+  assert.deepEqual(
+    liveOf([gone, known], {
+      workspaces: WS,
+      complete: false,
+      chats: [],
+      agents: new Map([['identity:api', []]]),
+    }).sessions,
+    { 'terminal:t1': { state: null }, 'terminal:t3': { state: 'closed' } },
   )
 })
 
@@ -147,6 +168,7 @@ test('only a session that needs you carries the last reply, cut to a few lines',
   const long = 'x'.repeat(2000)
   const out = liveOf([chat(1), chat(2)], {
     workspaces: WS,
+    complete: true,
     chats: [
       row({ orcaSessionId: 'c1', state: 'done', lastAssistantMessage: 'Done.' }),
       row({ orcaSessionId: 'c2', state: 'blocked', lastAssistantMessage: long }),
@@ -252,10 +274,16 @@ type Agents = Record<
   string,
   { terminalId: string; state: string; stateStartedAt: number }[] | 'fail'
 >
-function host(
-  agents: Agents = {},
-  capabilities = ['agent:read', 'agent:launch', 'workspace:read', 'workspace:write'],
-) {
+/** The grants the send tests use (src/send.test.ts GRANTED). */
+const GRANTED = [
+  'storage:own',
+  'workspace:write',
+  'workspace:read',
+  'agent:launch',
+  'agent:read',
+  'terminal:send',
+]
+function host(agents: Agents = {}, capabilities = GRANTED, truncated = false) {
   return mockHost({
     capabilities,
     results: {
@@ -265,7 +293,7 @@ function host(
         displayName: 'web-app',
         terminals: [],
       }),
-      'workspace.list': () => ({ workspaces: WORKSPACES, truncated: false }),
+      'workspace.list': () => ({ workspaces: WORKSPACES, truncated }),
       'agents.list': (p: { workspaceId: string }) => {
         const a = agents[p.workspaceId]
         if (a === 'fail') throw new Error('no such workspace')
@@ -349,24 +377,61 @@ test('docket.sessions: a failed listing leaves its sessions unknown; the others 
   }
 })
 
-test('docket.sessions: without agent:read no terminal is listed; a board with no sessions asks Orca nothing', async () => {
-  world([card('web-1', [term(1)])])
-  const h = host({ 'w-web': [] }, ['workspace:read'])
+test('docket.sessions: without agent:read nothing is read of Orca and every session is unknown', async () => {
+  world(
+    [card('web-1', [term(1), term(2, { workspace: 'w-gone', pane: 'p2' }), chat(3)])],
+    [row({ orcaSessionId: 'c3', state: 'working' })],
+  )
+  const h = host(
+    { 'w-web': [{ terminalId: 't1', state: 'working', stateStartedAt: 1 }] },
+    GRANTED.filter((g) => g !== 'agent:read'),
+  )
   const w = await worker(h)
   try {
     const out = await w.request('docket.sessions', { board: FILE })
-    assert.deepEqual(out.sessions, { 'terminal:t1': { state: null } })
+    assert.deepEqual(out.sessions, {
+      'terminal:t1': { state: null },
+      'terminal:t2': { state: null },
+      'chat:c3': { state: null },
+    })
+    assert.deepEqual(out.workspaces, { 'w-web': WEB })
     assert.deepEqual(h.callsOf('agents.list'), [])
-    world([card('web-1')])
+    assert.equal(orcaRuns(), 0)
+    assert.deepEqual(h.refusals, [])
+  } finally {
+    await w.deactivate()
+  }
+})
+
+test('docket.sessions: a board with no sessions asks Orca nothing; another board is refused', async () => {
+  world([card('web-1')])
+  const h = host()
+  const w = await worker(h)
+  try {
     assert.deepEqual(await w.request('docket.sessions', { board: FILE }), {
       sessions: {},
       workspaces: {},
     })
     assert.equal(orcaRuns(), 0)
+    assert.deepEqual(h.callsOf('agents.list'), [])
     await assert.rejects(
       w.request('docket.sessions', { board: '/elsewhere.json' }),
       /Unknown board/,
     )
+  } finally {
+    await w.deactivate()
+  }
+})
+
+test('docket.sessions: a truncated workspace list closes no session for its workspace alone', async () => {
+  world([card('web-1', [term(1), term(2, { workspace: 'w-gone' })])])
+  const w = await worker(host({ 'w-web': [] }, GRANTED, true))
+  try {
+    const out = await w.request('docket.sessions', { board: FILE })
+    assert.deepEqual(out.sessions, {
+      'terminal:t1': { state: 'closed' },
+      'terminal:t2': { state: null },
+    })
   } finally {
     await w.deactivate()
   }

@@ -33,6 +33,7 @@ import {
   liveSession,
   onCard,
   placeName,
+  sessionKey,
   sessionName,
   type SessionRow,
 } from './sessions'
@@ -675,8 +676,10 @@ export function targetDetail(t: SendTarget, surface: Surface = 'chat'): string {
 const targetIcon = (t: SendTarget): string =>
   t.kind === 'chat' ? ICON.chat : t.kind === 'agent' ? ICON.agent : ICON.plus
 
-const showBtn = (terminal: string, cls = '') =>
-  `<button class="link-btn${cls}" type="button" data-action="show-session" data-terminal="${esc(terminal)}">Show</button>`
+/** Show for a terminal session. `id` is unique on the page and stable across redraws (built from
+ * the session key), so focus stays on it. */
+const showBtn = (terminal: string, id: string, cls = '') =>
+  `<button class="link-btn${cls}" type="button" id="${esc(id)}" data-action="show-session" data-terminal="${esc(terminal)}">Show</button>`
 
 /** `in <workspace>`, or '' when the session names no workspace Orca knows. */
 const inPlace = (s: Session, live?: LiveSessions) => {
@@ -689,7 +692,8 @@ const inPlace = (s: Session, live?: LiveSessions) => {
 export function sendGuardHtml(r: SessionRow | null, live?: LiveSessions): string {
   if (!r || !isLive(r.live?.state)) return ''
   const s = r.session
-  const show = s.kind === 'terminal' && s.terminal ? showBtn(s.terminal) : ''
+  const show =
+    s.kind === 'terminal' && s.terminal ? showBtn(s.terminal, `guard-show-${sessionKey(s)}`) : ''
   return `<div class="send-guard" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">${esc(agentName(s) || 'An agent')} is already on this card</span><span class="send-guard-place">${agentChip(r)}${inPlace(s, live).trim()}</span></span>${show}</div>`
 }
 
@@ -710,12 +714,12 @@ export function sessionsPropHtml(
     esc(`${x.via === 'sent' ? 'Sent from the board' : 'Picked up by the agent'}, ${x.at}`)
   const resume = (r: SessionRow) =>
     canResume(r)
-      ? `<button class="link-btn agent-act" type="button" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}>${s.resuming === r.session.resume ? spinner : ''}Resume</button>`
+      ? `<button class="link-btn agent-act" type="button" id="${esc(`agent-resume-${sessionKey(r.session)}`)}" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}>${s.resuming === r.session.resume ? spinner : ''}Resume</button>`
       : ''
   const icon = (x: Session) => (x.kind === 'terminal' ? ICON.terminal : ICON.chat)
   const show = (r: SessionRow) =>
     r.session.kind === 'terminal' && r.session.terminal && isLive(r.live?.state)
-      ? showBtn(r.session.terminal, ' agent-act')
+      ? showBtn(r.session.terminal, `agent-show-${sessionKey(r.session)}`, ' agent-act')
       : ''
 
   const [head, ...rest] = rows

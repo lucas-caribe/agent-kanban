@@ -93,14 +93,19 @@ export const onCardFirst = (
   ...targets.filter((t) => !onCard(t, sessions)),
 ]
 
-/** A poll's answer over the state on screen: a session still in the same state keeps the earlier
- * time (a chat's time is its last activity, which moves on while it works). */
+/** A poll's answer over the state on screen: a chat still in the same state keeps the earlier time,
+ * since Orca gives a chat's last activity, which moves on while it works. A terminal takes the time
+ * the poll gives: when its state started. */
 export function mergeLive(prev: LiveSessions, got: LiveSessions): LiveSessions {
   const sessions: Record<string, SessionLive> = {}
   for (const [key, now] of Object.entries(got.sessions ?? {})) {
     const was = prev.sessions[key]
     sessions[key] =
-      was && was.state === now.state && was.since != null && now.since != null
+      key.startsWith('chat:') &&
+      was &&
+      was.state === now.state &&
+      was.since != null &&
+      now.since != null
         ? { ...now, since: Math.min(was.since, now.since) }
         : now
   }

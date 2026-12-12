@@ -43,18 +43,20 @@ export function workspaceOf(s: Session, workspaces: readonly Ws[]): Ws | null {
 export const listIdOf = (s: Session, workspaces: readonly Ws[] | null): string | null =>
   (workspaces && workspaceOf(s, workspaces)?.id) ?? s.workspace ?? s.worktree ?? null
 
-/** Orca's answers for one board: `workspaces` from `workspace.list`, `chats` from `orca agent list
- * --json`, and the `agents.list` rows of each workspace id asked (listIdOf). Null for a listing
- * that failed. */
+/** Orca's answers for one board: `workspaces` from `workspace.list` (`complete` when it was not
+ * truncated), `chats` from `orca agent list --json`, and the `agents.list` rows of each workspace id
+ * asked (listIdOf). Null for a listing that failed. */
 export type Listings = {
   workspaces: readonly Ws[] | null
+  complete: boolean
   chats: readonly CliAgent[] | null
   agents: ReadonlyMap<string, readonly HostAgent[] | null>
 }
 
 /** The live state of each session, and the display name of each workspace they name. A session a
  * listing that succeeded does not hold is closed, as is one whose workspace `workspace.list` no
- * longer has; one whose listing failed is unknown (state null). */
+ * longer has in a complete list; one whose listing failed, or whose workspace a truncated list
+ * leaves out, is unknown (state null). */
 export function liveOf(sessions: readonly Session[], got: Listings): LiveSessions {
   const out: LiveSessions = { sessions: {}, workspaces: {} }
   const reply = (r: CliAgent | undefined, state: LiveState | null) =>
@@ -70,7 +72,7 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
     }
     let live: SessionLive
     if (got.workspaces && !ws && (s.workspace || s.worktree)) {
-      live = { state: 'closed' }
+      live = { state: got.complete ? 'closed' : null }
     } else if (s.kind === 'chat') {
       const row = got.chats?.find((a) => !!s.chat && a.orcaSessionId === s.chat)
       const state = !got.chats ? null : row ? liveState(row.state) : 'closed'

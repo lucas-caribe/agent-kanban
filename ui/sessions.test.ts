@@ -23,10 +23,19 @@ import {
   type DetailState,
 } from './view'
 import { createStore, type Api } from './store'
+import { friendlyDate } from './model'
 
+/** When session `n` took the card: `10 - n` days before today at 10:00 (local time), so a higher
+ * `n` is newer, whatever today is. */
+const at = (n: number): string => {
+  const d = new Date()
+  d.setDate(d.getDate() - (10 - n))
+  const p = (v: number) => String(v).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 10:00`
+}
 const term = (n: number, extra: Partial<Session> = {}): Session => ({
   kind: 'terminal',
-  at: `2026-12-0${n} 10:00`,
+  at: at(n),
   via: 'sent',
   agent: 'claude',
   workspace: 'w-web',
@@ -36,7 +45,7 @@ const term = (n: number, extra: Partial<Session> = {}): Session => ({
 })
 const chat = (n: number, extra: Partial<Session> = {}): Session => ({
   kind: 'chat',
-  at: `2026-12-0${n} 10:00`,
+  at: at(n),
   via: 'sent',
   agent: 'claude',
   workspace: 'w-web',
@@ -68,8 +77,8 @@ test('the card is on its newest live session, else its newest; the others follow
   const c = card('web-1', [term(1), term(2), chat(3)])
   const none = live({})
   assert.deepEqual(
-    cardSessions(c, none).map((r) => r.session.at.slice(-8, -6)),
-    ['03', '02', '01'],
+    cardSessions(c, none).map((r) => r.session.at),
+    [at(3), at(2), at(1)],
   )
   const two = live({ 'terminal:t2': { state: 'idle' }, 'chat:c3': { state: 'closed' } })
   assert.deepEqual(
@@ -111,21 +120,28 @@ test('names, times and Resume', () => {
   assert.equal(canResume({ session: chat(1, { resume: 'r' }), live: closed }), false)
 })
 
-test("a poll keeps a session's earlier time while its state holds; an event sets state and time at once", () => {
+test("a poll keeps a chat's earlier time while its state holds, a terminal takes the poll's; an event sets state and time at once", () => {
   const prev = live({
     'chat:c1': { state: 'working', since: 10 },
+    'chat:c2': { state: 'idle', since: 10 },
     'terminal:t1': { state: 'idle', since: 5 },
+    'terminal:t3': { state: 'working', since: 5 },
   })
   const next = mergeLive(
     prev,
     live({
       'chat:c1': { state: 'working', since: 40 },
+      'chat:c2': { state: 'working', since: 40 },
       'terminal:t1': { state: 'working', since: 50 },
+      // Working again since 30: it went idle and back between two polls.
+      'terminal:t3': { state: 'working', since: 30 },
     }),
   )
   assert.deepEqual(next.sessions, {
     'chat:c1': { state: 'working', since: 10 },
+    'chat:c2': { state: 'working', since: 40 },
     'terminal:t1': { state: 'working', since: 50 },
+    'terminal:t3': { state: 'working', since: 30 },
   })
   const cards = [card('web-1', [term(1), term(2, { pane: 'tab:leaf' })]), card('web-2', [chat(1)])]
   const ev = (e: Partial<Parameters<typeof applyStatus>[2]>) => ({
@@ -249,9 +265,9 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
     m[1].replace(/<[^>]+>/g, ''),
   )
   assert.deepEqual(lines, [
-    'Terminal, Dec 5 10:00Resume',
-    'Terminal, Dec 4 10:00Resume',
-    'Chat, Dec 3 10:00',
+    `Terminal, ${friendlyDate(at(5))}Resume`,
+    `Terminal, ${friendlyDate(at(4))}Resume`,
+    `Chat, ${friendlyDate(at(3))}`,
     '2 more',
   ])
   const all = sessionsPropHtml(card('web-1', sessions), { live: l, sessionsOpen: true })
@@ -259,8 +275,8 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
     m[1].replace(/<[^>]+>/g, ''),
   )
   assert.deepEqual(full.slice(3), [
-    'Codex terminal in api, Dec 2 10:00',
-    'Claude terminal in web-app, Dec 1 10:00',
+    `Codex terminal in api, ${friendlyDate(at(2))}`,
+    `Claude terminal in web-app, ${friendlyDate(at(1))}`,
   ])
   assert.ok(!all.includes('more-sessions'))
 })
@@ -510,4 +526,90 @@ test('a send whose card write failed keeps that on the sent box', async () => {
   await store.startSend()
   assert.equal(await store.send(), true)
   assert.equal(store.state.sent?.cardError, 'Sent, but no write')
+})
+
+test('an agent event while a live read is out asks once more after it, so the older answer does not stand', async () => {
+  const replies: ReturnType<typeof deferred<LiveSessions>>[] = []
+  const w = worker([card('web-1', [term(1)])], () => {
+    const d = deferred<LiveSessions>()
+    replies.push(d)
+    return d.promise
+  })
+  const store = createStore(w.api)
+  await store.load()
+  assert.equal(replies.length, 1)
+  store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'waiting', receivedAt: 50 })
+  // An event that changes nothing asks for nothing more.
+  store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'blocked', receivedAt: 51 })
+  replies[0].resolve(live({ 'terminal:t1': { state: 'working', since: 1 } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  replies[1].resolve(live({ 'terminal:t1': { state: 'needs-you', since: 50 } }))
+  await settle()
+  assert.equal(replies.length, 2)
+  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'needs-you', since: 50 })
+})
+
+test('a Resume that settles after another card was opened leaves that card without its error', async () => {
+  const gate = deferred<void>()
+  const cards = [card('web-1', [term(1)]), card('web-2')]
+  const w = worker(cards, () => live({}))
+  const api: Api = {
+    request: async (name, input) => {
+      if (name === 'docket.resume') {
+        await gate.promise
+        throw new Error('Orca cannot resume it')
+      }
+      return w.api.request(name, input)
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  const running = store.resumeSession('r1')
+  await store.open('web-2')
+  gate.resolve()
+  await running
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.resuming, null)
+})
+
+test('each Show and Resume has its own id, built from its session, the same on every redraw', () => {
+  const c = card('web-1', [term(1), term(2), term(3)])
+  const ids = (l: LiveSessions, sending: DetailState['sending'] = null) =>
+    [
+      ...detailHtml([c], c, { ...base, live: l, sending }).matchAll(
+        / id="((?:agent|guard)-[^"]+)"/g,
+      ),
+    ].map((m) => m[1])
+  const l = live({
+    'terminal:t3': { state: 'working', since: 1 },
+    'terminal:t2': { state: 'idle', since: 1 },
+    'terminal:t1': { state: 'closed' },
+  })
+  const sending = {
+    id: 'web-1',
+    loading: false,
+    pending: false,
+    prompt: 'p',
+    targets: [target('agent', 't3')],
+    choice: 'agent:t3',
+    surface: 'chat' as const,
+    canChat: true,
+  }
+  const first = ids(l, sending)
+  assert.deepEqual(first, [
+    'guard-show-terminal:t3',
+    'agent-show-terminal:t3',
+    'agent-show-terminal:t2',
+    'agent-resume-terminal:t1',
+  ])
+  assert.equal(new Set(first).size, first.length)
+  // A later redraw with other times keeps every id.
+  const later = live({
+    'terminal:t3': { state: 'needs-you', since: 9 },
+    'terminal:t2': { state: 'idle', since: 9 },
+    'terminal:t1': { state: 'closed' },
+  })
+  assert.deepEqual(ids(later, sending), first)
 })
