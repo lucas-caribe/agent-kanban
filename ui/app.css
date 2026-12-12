@@ -3113,3 +3113,246 @@ body.is-dragging * {
   min-width: 5em;
   overflow-wrap: anywhere;
 }
+
+/* Live state of the agent session on a card: a neutral chip whose dot carries the state. */
+.m-agent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg-2);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.a-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fg-3);
+}
+
+.m-agent[data-state='working'] {
+  color: var(--fg);
+}
+
+.m-agent[data-state='working'] .a-dot {
+  background: var(--st-progress);
+  animation: a-pulse 1.6s ease-in-out infinite;
+}
+
+.m-agent[data-state='needs-you'] {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: color-mix(in srgb, var(--danger) 85%, var(--fg));
+}
+
+.m-agent[data-state='needs-you'] .a-dot {
+  background: var(--danger);
+}
+
+@keyframes a-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-agent[data-state='working'] .a-dot {
+    animation: none;
+  }
+}
+
+.nw {
+  white-space: nowrap;
+}
+
+/* The needs-you stripe is painted on the element's own border box, so it follows its radius and
+   takes no room: the same 3px in a sidebar row and a tab tile. */
+.row.is-attn,
+.row.is-attn:hover,
+.row.is-attn:active,
+.card.is-attn {
+  background-image: linear-gradient(var(--danger), var(--danger));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
+}
+
+.card.is-attn {
+  border-left-color: transparent;
+}
+
+/* The Agent prop: every line is 28px like a prop row; Show and Resume share the right edge, and the
+   earlier sessions take the same two columns. */
+.agent-val {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.agent-cur {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.agent-hist {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.agent-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+
+.agent-line > * {
+  min-height: 28px;
+}
+
+.agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.agent-since {
+  color: var(--fg-3);
+}
+
+.agent-act {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin: 2px -8px 0 0;
+}
+
+.agent-hist .agent-act {
+  flex: none;
+  margin: 0 -8px 0 0;
+  color: var(--fg-2);
+}
+
+.agent-more {
+  grid-column: 1;
+  margin-left: -8px;
+  color: var(--fg-3);
+}
+
+.agent-reply {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  margin: 0 0 4px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fg-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.agent-hist.is-closed,
+.agent-hist.is-closed .m-item,
+.agent-hist.is-closed svg.i,
+.prop .agent-hist.is-closed .m-item,
+.prop .agent-cur.is-closed .m-item {
+  color: var(--fg-3);
+}
+
+/* A line that wraps keeps its icon on the first line. */
+.agent-hist .m-item {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.agent-hist .m-item svg.i {
+  height: 18px;
+}
+
+.agent-hist .m-text {
+  line-height: 18px;
+}
+
+.prop .agent-val .m-item {
+  color: var(--fg);
+}
+
+/* The send guard: the field's columns (icon at 8px, Show at the chevron's edge). */
+.send-guard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 16px);
+  min-height: 40px;
+  margin: 0 8px 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--st-progress) 10%, transparent);
+  font-size: 12px;
+}
+
+.send-guard > svg.i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--st-progress);
+}
+
+.send-guard-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.send-guard-name {
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.send-guard-place {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg-3);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.send-guard .link-btn {
+  flex: none;
+  margin-right: -8px;
+}
+
+.menu-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg-2);
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 16px;
+  vertical-align: 0.5px;
+}

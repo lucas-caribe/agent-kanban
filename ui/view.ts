@@ -24,9 +24,21 @@ import {
   type Tab,
 } from './model'
 import { markdownCache } from './markdown'
+import {
+  agentName,
+  canResume,
+  cardSessions,
+  howLong,
+  isLive,
+  liveSession,
+  onCard,
+  placeName,
+  sessionName,
+  type SessionRow,
+} from './sessions'
 import type { Sending, Sent } from './store'
 import type { MenuGroup, MenuItem } from './menu'
-import type { AgentsState, SendTarget, Surface } from '../src/protocol'
+import type { AgentsState, LiveSessions, SendTarget, Session, Surface } from '../src/protocol'
 import type { MenuFooter } from './menu'
 
 const ESC: Record<string, string> = {
@@ -128,6 +140,20 @@ export function modelTag(model: string | null): string {
   return `<span class="m-model" title="Agent model">${esc(model)}</span>`
 }
 
+const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
+
+/** A live session's state: a dot and a word. Nothing for a closed session, or one whose state is
+ * unknown. */
+export function agentChip(r: SessionRow | null): string {
+  const st = r?.live?.state
+  if (!r || !st || !isLive(st)) return ''
+  const label = STATE_LABEL[st as keyof typeof STATE_LABEL]
+  return `<span class="m-agent" data-state="${st}" title="${esc(`${sessionName(r.session)} ${st === 'needs-you' ? 'needs you' : `is ${label.toLowerCase()}`}`)}"><i class="a-dot" aria-hidden="true"></i>${label}</span>`
+}
+
+/** A card whose live session asks the person something. */
+const needsYou = (c: Card, live?: LiveSessions) => liveSession(c, live)?.live?.state === 'needs-you'
+
 export function depsChip(all: readonly Card[], c: Card): string {
   const open = unmetDeps(all, c)
   if (!open.length) return ''
@@ -135,12 +161,13 @@ export function depsChip(all: readonly Card[], c: Card): string {
   return `<span class="m-deps" title="Waiting on ${esc(open.join(', '))}">${ICON.link}deps ${done}/${c.deps.length}</span>`
 }
 
-/** The line under a title: project, ref, model, a red deps chip while a dependency is not done, and the repo. */
-export function metaHtml(
-  all: readonly Card[],
-  c: Card,
-  opts: { project?: boolean; phases?: readonly Phase[] } = {},
-): string {
+/** What a card's line shows besides its own fields: its project, its phase in the all-phases view,
+ * and the live state of its sessions. */
+export type MetaOpts = { project?: boolean; phases?: readonly Phase[]; live?: LiveSessions }
+
+/** The line under a title: project, ref, model, the live state of the session the card is on, a
+ * red deps chip while a dependency is not done, and the repo. */
+export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
   // The repo goes last: it is the one item that gives way (ellipsis) when the line is full.
   const items = [
     opts.project !== false ? projectTag(c.project) : '',
@@ -149,6 +176,7 @@ export function metaHtml(
       ? `<span class="m-item m-ref" title="Ref">${refIcon(c.ref)}<span class="m-text">${esc(c.ref)}</span></span>`
       : '',
     modelTag(c.model),
+    agentChip(liveSession(c, opts.live)),
     depsChip(all, c),
     c.repo
       ? `<span class="m-item m-repo" title="Repo ${esc(c.repo)}">${ICON.repo}<span class="m-text">${esc(c.repo)}</span></span>`
@@ -160,25 +188,22 @@ export function metaHtml(
 const finished = (s: Status) => s === 'done' || s === 'archived'
 
 /** A sidebar row: the whole row opens the card. */
-export function rowHtml(
-  all: readonly Card[],
-  c: Card,
-  opts: { project?: boolean; phases?: readonly Phase[] } = {},
-): string {
-  return `<button class="row${finished(c.status) ? ' is-done' : ''}" type="button" data-open="${esc(c.id)}" title="${esc(c.title)}">${statusIcon(c.status)}<span class="row-main"><span class="row-top"><span class="row-title">${esc(c.title)}</span><span class="row-id">${esc(c.id)}</span></span>${metaHtml(all, c, opts)}</span></button>`
+export function rowHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
+  return `<button class="row${finished(c.status) ? ' is-done' : ''}${needsYou(c, opts.live) ? ' is-attn' : ''}" type="button" data-open="${esc(c.id)}" title="${esc(c.title)}">${statusIcon(c.status)}<span class="row-main"><span class="row-top"><span class="row-title">${esc(c.title)}</span><span class="row-id">${esc(c.id)}</span></span>${metaHtml(all, c, opts)}</span></button>`
 }
 
 /** A board card: the whole card opens it. */
 export function cardHtml(
   all: readonly Card[],
   c: Card,
-  opts: { project?: boolean; phases?: readonly Phase[]; open?: boolean; pending?: boolean } = {},
+  opts: MetaOpts & { open?: boolean; pending?: boolean } = {},
 ): string {
   const cls = [
     'card',
     finished(c.status) ? 'is-done' : '',
     opts.open ? 'is-open' : '',
     opts.pending ? 'is-pending' : '',
+    needsYou(c, opts.live) ? 'is-attn' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -202,7 +227,7 @@ export function groupHtml(
   all: readonly Card[],
   status: Status,
   list: readonly Card[],
-  opts: { showAll: boolean; project: boolean; phases?: readonly Phase[]; collapsed?: boolean },
+  opts: MetaOpts & { showAll: boolean; project: boolean; collapsed?: boolean },
 ): string {
   const open = !opts.collapsed
   const head = `<h3 class="group-title"><button class="group-head" type="button" data-group="${status}" aria-expanded="${open}"><span class="chev">${ICON.chevron}</span>${dot(status)}<span>${STATUS_LABEL[status]}</span><span class="n">${list.length}</span></button></h3>`
@@ -222,6 +247,7 @@ export type ColumnOpts = {
   project: boolean
   /** Set in the all-phases view: each card shows its phase. */
   phases?: readonly Phase[]
+  live?: LiveSessions
   openId: string | null
   /** A dropped card whose write is running, shown first. */
   pendingId?: string | null
@@ -259,12 +285,18 @@ export function columnHtml(
         : cardHtml(all, c, {
             project: opts.project,
             phases: opts.phases,
+            live: opts.live,
             open: c.id === opts.openId,
             pending: true,
           }),
     ),
     ...shown.map((c) =>
-      cardHtml(all, c, { project: opts.project, phases: opts.phases, open: c.id === opts.openId }),
+      cardHtml(all, c, {
+        project: opts.project,
+        phases: opts.phases,
+        live: opts.live,
+        open: c.id === opts.openId,
+      }),
     ),
   ]
   return `<section class="column" data-status="${status}" aria-label="${label}">${head}<div class="column-items">${items.length ? items.join('') : '<p class="column-empty">No cards</p>'}</div>${moreButton(status, hidden, list.length - lead.length, opts.showAll)}</section>`
@@ -541,6 +573,12 @@ export type DetailState = {
   descLong?: boolean
   /** A long description shown in full, until the card's detail closes. */
   descOpen?: boolean
+  /** The live state of the board's sessions (`docket.sessions`). */
+  live?: LiveSessions
+  /** Every earlier session listed, not only the newest SESSIONS_SHOWN, until the detail closes. */
+  sessionsOpen?: boolean
+  /** The agent session id of a Resume in flight. */
+  resuming?: string | null
 }
 
 /** The height a long description folds to, in px (ui/app.css, .d-desc-body.is-folded). */
@@ -559,16 +597,19 @@ function depHtml(all: readonly Card[], id: string): string {
 const placeOf = (t: SendTarget) => `in ${t.workspace}`
 
 /** The send menu: the sessions in the focused workspace, then a new agent there, each under its
- * header. The items come from the targets alone, so the list can change without the menu. */
+ * header. The items come from the targets and the card's `sessions`, so the list can change without
+ * the menu. A session recorded on the card carries an On this card badge. */
 export function sendMenuGroups(
   targets: readonly SendTarget[],
   surface: Surface = 'chat',
+  recorded: readonly Session[] = [],
 ): MenuGroup[] {
   const item = (t: SendTarget): MenuItem => ({
     value: t.key,
     label: t.label,
     detail: targetDetail(t, surface),
     icon: targetIcon(t),
+    ...(onCard(t, recorded) ? { badge: 'On this card' } : {}),
     ...(t.kind === 'new'
       ? { describe: `Opens in ${surfaceName(surface)}. Left and Right switch it.` }
       : {}),
@@ -634,8 +675,86 @@ export function targetDetail(t: SendTarget, surface: Surface = 'chat'): string {
 const targetIcon = (t: SendTarget): string =>
   t.kind === 'chat' ? ICON.chat : t.kind === 'agent' ? ICON.agent : ICON.plus
 
-/** The send preview: the target picker, the prompt exactly as it goes, Cancel and Send. */
-export function sendBoxHtml(s: Sending, mod: string): string {
+const showBtn = (terminal: string, cls = '') =>
+  `<button class="link-btn${cls}" type="button" data-action="show-session" data-terminal="${esc(terminal)}">Show</button>`
+
+/** `in <workspace>`, or '' when the session names no workspace Orca knows. */
+const inPlace = (s: Session, live?: LiveSessions) => {
+  const place = placeName(s, live)
+  return place ? ` in <span class="nw">${esc(place)}</span>` : ''
+}
+
+/** Above the target picker while the card's session is live: who is on it, its state and where,
+ * and Show for a terminal. */
+export function sendGuardHtml(r: SessionRow | null, live?: LiveSessions): string {
+  if (!r || !isLive(r.live?.state)) return ''
+  const s = r.session
+  const show = s.kind === 'terminal' && s.terminal ? showBtn(s.terminal) : ''
+  return `<div class="send-guard" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">${esc(agentName(s) || 'An agent')} is already on this card</span><span class="send-guard-place">${agentChip(r)}${inPlace(s, live).trim()}</span></span>${show}</div>`
+}
+
+/** How many earlier sessions the Agent row lists before "N more". */
+export const SESSIONS_SHOWN = 3
+
+/** The Agent row of the card detail: the session the card is on (its state and how long it has
+ * been in it, Show for a live terminal, the last reply of one that needs you; closed, when it took
+ * the card and Resume for a closed terminal), then the earlier sessions, newest first. An earlier
+ * line leaves out the agent and the workspace when they are those of the line above. */
+export function sessionsPropHtml(
+  c: Card,
+  s: Pick<DetailState, 'live' | 'sessionsOpen' | 'resuming'>,
+): string {
+  const rows = cardSessions(c, s.live)
+  if (!rows.length) return ''
+  const via = (x: Session) =>
+    esc(`${x.via === 'sent' ? 'Sent from the board' : 'Picked up by the agent'}, ${x.at}`)
+  const resume = (r: SessionRow) =>
+    canResume(r)
+      ? `<button class="link-btn agent-act" type="button" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}>${s.resuming === r.session.resume ? spinner : ''}Resume</button>`
+      : ''
+  const icon = (x: Session) => (x.kind === 'terminal' ? ICON.terminal : ICON.chat)
+  const show = (r: SessionRow) =>
+    r.session.kind === 'terminal' && r.session.terminal && isLive(r.live?.state)
+      ? showBtn(r.session.terminal, ' agent-act')
+      : ''
+
+  const [head, ...rest] = rows
+  const h = head.session
+  const headLive = isLive(head.live?.state)
+  const closed = head.live?.state === 'closed'
+  const state = headLive
+    ? `${agentChip(head)}${head.live?.since != null ? `<span class="agent-since">${esc(howLong(head.live.since))}</span>` : ''}`
+    : `<span class="agent-since">${closed ? 'Closed, took' : 'Took'} the card ${esc(friendlyDate(h.at))}</span>`
+  const reply =
+    head.live?.state === 'needs-you' && head.live.reply
+      ? `<p class="agent-reply">${esc(head.live.reply)}</p>`
+      : ''
+  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}<span class="m-text">${esc(sessionName(h))}${inPlace(h, s.live)}</span></span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
+
+  const shown = s.sessionsOpen ? rest : rest.slice(0, SESSIONS_SHOWN)
+  const lines = shown.map((r, i) => {
+    const x = r.session
+    const above = i ? shown[i - 1].session : h
+    const name =
+      (x.agent ?? '') === (above.agent ?? '')
+        ? x.kind === 'chat'
+          ? 'Chat'
+          : 'Terminal'
+        : sessionName(x)
+    const place = placeName(x, s.live) === placeName(above, s.live) ? '' : inPlace(x, s.live)
+    const live = isLive(r.live?.state)
+    return `<div class="agent-hist${live ? '' : ' is-closed'}" title="${via(x)}"><span class="m-item">${icon(x)}<span class="m-text">${esc(name)}${place}, <span class="nw">${esc(friendlyDate(x.at))}</span></span></span>${live ? `<span class="agent-state">${agentChip(r)}</span>${show(r)}` : resume(r)}</div>`
+  })
+  const more =
+    rest.length > shown.length
+      ? `<div class="agent-hist"><button class="link-btn agent-more" type="button" data-action="more-sessions">${rest.length - shown.length} more</button></div>`
+      : ''
+  return prop('Agent', `<div class="agent-val">${headHtml}${lines.join('')}${more}</div>`, true)
+}
+
+/** The send preview: the target picker, the prompt exactly as it goes, Cancel and Send. `guard`:
+ * the card's live session, said above the picker (sendGuardHtml). */
+export function sendBoxHtml(s: Sending, mod: string, guard = ''): string {
   const t = s.targets.find((x) => x.key === s.choice)
   const field = s.loading
     ? `<div class="send-target is-loading"><span class="sk sk-line" data-w="60"></span></div>`
@@ -649,7 +768,7 @@ export function sendBoxHtml(s: Sending, mod: string): string {
     ? '<div class="send-prompt"><span class="sk sk-line"></span><span class="sk sk-line sk-short"></span></div>'
     : `<p class="send-prompt" id="send-prompt">${esc(s.prompt)}</p>`
   const ready = !s.loading && !s.pending && !!t
-  return `<div class="send-box" id="send-box" role="group" aria-label="Send to agent"><div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}<div class="composer-foot"><span class="hint"><kbd>${esc(mod)}</kbd><kbd>Enter</kbd> to send</span><button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button></div></div>`
+  return `<div class="send-box" id="send-box" role="group" aria-label="Send to agent">${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}<div class="composer-foot"><span class="hint"><kbd>${esc(mod)}</kbd><kbd>Enter</kbd> to send</span><button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button></div></div>`
 }
 
 /** After a send: where the card went, with a way to look at that terminal. A new agent says what
@@ -685,6 +804,11 @@ export function sentHtml(s: Sent): string {
     }
     if (st.why) after += line(`Orca opened a terminal instead of a chat: ${esc(st.why)}`)
     if (st.warning) after += line(esc(st.warning))
+  }
+  // The prompt went out, but the card shows neither the session nor the move.
+  if (s.cardError) {
+    warn = true
+    after += `<span class="sent-why">${esc(s.cardError)}</span>`
   }
   const show = s.terminalId
     ? '<button class="link-btn" type="button" data-action="show-agent">Show</button>'
@@ -722,7 +846,9 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       ? `<div class="d-bar"><button class="back" type="button" data-action="back" title="Back to the board (Esc)">${ICON.back}Board</button><span class="d-bar-end"><span class="d-id">${esc(c.id)}</span>${sendBtn}</span></div>`
       : `<div class="d-bar"><span class="d-id">${esc(c.id)}</span><span class="d-bar-end">${sendBtn}<button class="icon-btn" type="button" data-action="back" title="Close (Esc)" aria-label="Close detail">${ICON.close}</button></span></div>`
   const sent = s.sent && s.sent.id === c.id ? sentHtml(s.sent) : ''
-  const sendArea = sending ? sendBoxHtml(sending, s.mod) : sent
+  const sendArea = sending
+    ? sendBoxHtml(sending, s.mod, sendGuardHtml(liveSession(c, s.live), s.live))
+    : sent
 
   const status = `<div class="d-status" role="radiogroup" aria-label="Status">${s.statuses
     .map((st) => {
@@ -761,6 +887,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
           true,
         )
       : '',
+    sessionsPropHtml(c, s),
   ].join('')
 
   const what = c.what

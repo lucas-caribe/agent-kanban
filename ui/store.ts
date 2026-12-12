@@ -3,10 +3,19 @@
 // No DOM here, so the tests drive it in Node.
 import { oneAtATime } from './gate'
 import { byId, STATUSES, type Card, type Phase, type ProjectPhases, type Status } from './model'
+import {
+  applyStatus,
+  mergeLive,
+  needsLive,
+  NO_LIVE,
+  onCardFirst,
+  type StatusEvent,
+} from './sessions'
 import type {
   AgentsState,
   BoardRef,
   Bound,
+  LiveSessions,
   SendChoice,
   SendTarget,
   Started,
@@ -71,6 +80,10 @@ export type State = {
   agentsBusy: boolean
   /** Why the last Add or Remove, or the read of the state, failed. */
   agentsError: string
+  /** What Orca says of the sessions on the board's cards now (`docket.sessions`). */
+  live: LiveSessions
+  /** The agent session id of a Resume in flight. */
+  resuming: string | null
 }
 
 /** Send to agent on the open card: the prompt the worker built, its targets in order and the one
@@ -95,6 +108,8 @@ export type Sent = {
   terminalId: string | null
   /** What a new agent became, and Orca's reason when a chat fell back to a terminal. */
   started?: Started
+  /** The prompt went out, but the card write that records the session failed: why. */
+  cardError?: string
 }
 
 /** What the page sends for a target: only its id, never its label or the prompt as the target. */
@@ -147,6 +162,8 @@ export function createStore(
     agents: null,
     agentsBusy: false,
     agentsError: '',
+    live: NO_LIVE,
+    resuming: null,
   }
   const emit = () => onChange()
   /** Sends still out, by board and card: they outlive the preview that started them. */
@@ -188,6 +205,7 @@ export function createStore(
       if (state.cards && file !== (state.board?.file ?? null)) {
         resetDetail()
         resetDrop()
+        state.live = NO_LIVE
         onSwitch()
       }
       state.board = answer.board ?? null
@@ -212,12 +230,42 @@ export function createStore(
         }
         void read(fresh.id, false)
       }
+      void loadLive()
     } catch (e) {
       if (seq === loads) await dropIfSwitched(seq)
       throw e
     } finally {
       if (seq === loads) state.loading = false
       emit()
+    }
+  }
+
+  /** A live-state read is out; `again`: the board changed meanwhile, so one more follows it. */
+  let liveOut = false
+  let liveAgain = false
+  /** The live state of the sessions on the board's cards, one request at a time. A failed read
+   * leaves what is on screen; the next poll asks again. */
+  async function loadLive(): Promise<void> {
+    const board = state.board
+    if (!board || board.kind !== 'docket' || !state.cards?.some((c) => c.sessions?.length)) return
+    if (liveOut) {
+      liveAgain = true
+      return
+    }
+    liveOut = true
+    try {
+      const got = (await api.request('docket.sessions', { board: board.file })) as LiveSessions
+      if (state.board?.file !== board.file) return
+      state.live = mergeLive(state.live, got)
+      emit()
+    } catch {
+      // Kept as it is: the poll asks again.
+    } finally {
+      liveOut = false
+      if (liveAgain) {
+        liveAgain = false
+        void loadLive()
+      }
     }
   }
 
@@ -231,6 +279,7 @@ export function createStore(
     resetDrop()
     state.board = w?.board ?? null
     state.workspace = w?.workspace ?? null
+    state.live = NO_LIVE
     state.cards = null
     state.updated = ''
     state.phases = []
@@ -510,7 +559,7 @@ export function createStore(
         const answer = await api.request('docket.sendPreview', { id: c.id, board })
         if (state.sending !== sending) return
         sending.prompt = String(answer.prompt ?? '')
-        sending.targets = answer.targets ?? []
+        sending.targets = onCardFirst(answer.targets ?? [], state.detail?.sessions)
         sending.choice = sending.targets[0]?.key ?? ''
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
@@ -581,6 +630,7 @@ export function createStore(
             target: answer.target ?? target,
             terminalId: answer.terminalId ?? null,
             ...(answer.started ? { started: answer.started } : {}),
+            ...(answer.cardError ? { cardError: String(answer.cardError) } : {}),
           }
         }
         return true
@@ -599,7 +649,7 @@ export function createStore(
           const fresh = await api.request('docket.sendPreview', { id: s.id, board })
           if (state.sending === s) {
             s.prompt = String(fresh.prompt ?? '')
-            s.targets = fresh.targets ?? []
+            s.targets = onCardFirst(fresh.targets ?? [], state.detail?.sessions)
             if (!s.targets.some((t) => t.key === s.choice)) s.choice = s.targets[0]?.key ?? ''
             // Availability follows Orca now. Without a chat the screen shows Terminal (unsaved);
             // otherwise the pick on screen stays, never the stored one.
@@ -626,6 +676,45 @@ export function createStore(
     showAgent(): Promise<void> {
       const t = state.sent?.terminalId
       return t ? guard(() => api.request('docket.showAgent', { terminalId: t })) : Promise.resolve()
+    },
+    /** Reads the live state of the board's sessions again (the page's poll). */
+    loadLive,
+    /** Whether the page polls the live state: some session on the board is not known to be closed. */
+    get needsLive(): boolean {
+      return state.board?.kind === 'docket' && needsLive(state.cards ?? [], state.live)
+    },
+    /** `agent.status.changed`: a terminal session on the board takes its new state at once. */
+    agentStatus(e: StatusEvent): void {
+      const next = applyStatus(state.cards ?? [], state.live, e)
+      if (!next) return
+      state.live = next
+      emit()
+    },
+    /** Shows the terminal of a session recorded on the open card. */
+    showSession(terminalId: string): Promise<void> {
+      const c = state.detail
+      const board = state.board?.file
+      if (!c || !board || !terminalId) return Promise.resolve()
+      return guard(() => api.request('docket.showAgent', { terminalId, board, id: c.id }))
+    },
+    /** Resumes the open card's closed terminal session whose agent session id is `resume`; one at a
+     * time. The worker records the new terminal on the card and posts `docket.changed`. */
+    async resumeSession(resume: string): Promise<void> {
+      const c = state.detail
+      const board = state.board?.file
+      if (!c || !board || !resume || state.resuming) return
+      state.resuming = resume
+      state.error = ''
+      emit()
+      try {
+        const answer = await api.request('docket.resume', { id: c.id, board, resume })
+        if (answer?.cardError) state.error = String(answer.cardError)
+      } catch (e) {
+        state.error = message(e)
+      } finally {
+        state.resuming = null
+        emit()
+      }
     },
     dismissSent(): void {
       state.sent = null
