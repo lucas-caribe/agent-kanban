@@ -1179,14 +1179,24 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         void store.changed(-1)
       })
   } catch {}
-  // The request also keeps the worker alive; it stops when idle.
-  setInterval(() => {
-    if (document.hidden) return
+  // The one place the board file is checked. A bound tab names its root; an unbound page names the
+  // board it shows, so the worker answers without resolving focus, or nothing when it shows none (the
+  // focused workspace's board may then have appeared). `fresh`: ask without the board, which also
+  // catches a focus change missed while hidden.
+  const poll = (fresh = false) => {
+    const board = state.board?.file
+    const input = store.bound ? { root: store.bound } : board && !fresh ? { board } : undefined
     orca.plugin
-      .request('docket.mtime', store.bound ? { root: store.bound } : undefined)
+      .request('docket.mtime', input)
       .then((a) => store.changed(a.mtime, a.board, true))
       .catch(() => {})
+  }
+  setInterval(() => {
+    if (!document.hidden) poll()
   }, POLL_MS)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll(true)
+  })
 
   // The card that was open comes back with the first paint of the board, not after it, when the
   // same board is still in focus.

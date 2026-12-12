@@ -9,7 +9,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 |---|---|
 | `cli/docket` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
 | `cli/docket_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, board files, lock, tab placeholder), `model.py` (statuses, cards, phases), `views.py` (list and show output), `texts.py` (help and PRIME texts). |
-| `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, watches the board file. It runs in Node with the user's access. |
+| `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `docket.changed` after its own writes. It runs in Node with the user's access. |
 | `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`docket.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
