@@ -1,8 +1,7 @@
 // The plugin's worker: finds the board of the focused workspace (or of the folder a tab is bound
 // to), runs the `docket` CLI for the pages (list, show, init, and the move, note and close writes),
-// sends a card to an agent in Orca (Send to agent)
-// and watches the board file. Boards live in the CLI's central store; its registry maps each
-// registered folder to its board.
+// sends a card to an agent in Orca (Send to agent) and posts `docket.changed` after its own writes.
+// Boards live in the CLI's central store; its registry maps each registered folder to its board.
 // It runs in Node with the user's access, which the sandboxed pages do not have.
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -110,11 +109,8 @@ type Failure = Error & {
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 const MAX_TEXT = 4000
-const POLL_MS = 5000
 /** The CLI waits up to 30 s for the board lock; allow for that and its page rebuild. */
 export const CLI_TIMEOUT_MS = 45_000
-/** The worker stops watching when no panel has asked for this long. */
-const IDLE_MS = 30_000
 /** After a send, the same target takes no other for this long (tests shorten it). */
 export const SEND_COOLDOWN = { ms: 5000 }
 /** How long the Orca CLI may take to list agents, to hand a chat a prompt, and to start a new chat
@@ -508,49 +504,14 @@ export default function activate(
     return existsSync(b.file) ? Math.floor(statSync(b.file).mtimeMs) : 0
   }
 
-  let last = 0
-  let lastBoard: string | null = null
-  let seen = 0
-  let timer: ReturnType<typeof setInterval> | null = null
-  async function tick() {
-    if (Date.now() - seen > IDLE_MS) {
-      if (timer) clearInterval(timer)
-      timer = null
-      return
-    }
-    try {
-      const b = (await focusedBoard()).board
-      const file = b?.file ?? null
-      const m = mtimeOf(b)
-      if (file !== lastBoard) {
-        orca.log(`board is now ${file ?? 'none'}; posting docket.changed`)
-        orca.panels.post('docket.changed', { mtime: m, board: file })
-      } else if (last && m !== last) {
-        orca.log(`board file changed (mtime ${m}); posting docket.changed`)
-        orca.panels.post('docket.changed', { mtime: m, board: file })
-      }
-      last = m
-      lastBoard = file
-    } catch (raw) {
-      const e = raw as Failure
-      orca.log(`poll: ${e.message}`)
-    }
-  }
-  function touch() {
-    seen = Date.now()
-    if (!timer) timer = setInterval(() => void tick(), POLL_MS)
-  }
-
   const rootOf = (input: unknown): unknown =>
     input && typeof input === 'object' ? (input as { root?: unknown }).root : undefined
 
   orca.panels.handle('docket.where', async (input) => {
-    touch()
     return where(rootOf(input))
   })
 
   orca.panels.handle('docket.list', async (input) => {
-    touch()
     const root = rootOf(input)
     const w = await where(root)
     const b = resolvedOf(w)
@@ -558,11 +519,6 @@ export default function activate(
       return { updated: '', cards: [], mtime: 0, board: null, workspace: w.workspace, statuses: [] }
     const m = mtimeOf(b)
     const out = await listOf(b)
-    // The poll follows the focused workspace's board; a bound tab polls its own.
-    if (root === undefined || root === null) {
-      last = m
-      lastBoard = b.file
-    }
     // The list carries no long text (Orca caps an answer at 1 MiB); docket.show answers the full card.
     const cards = out.cards.map((c) => {
       const {
@@ -585,7 +541,6 @@ export default function activate(
   })
 
   orca.panels.handle('docket.show', async ({ id, board: b }) => {
-    touch()
     if (!ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     const board = b === undefined ? (await focusedBoard()).board : trusted(b)
     if (!board) throw new Error('This workspace has no board')
@@ -596,7 +551,6 @@ export default function activate(
   // worker resolved; checks the card against what the CLI lists there now, runs the CLI with an
   // argument array, then tells every open surface to reload.
   async function write(b: unknown, id: string, kind: 'move' | 'note' | 'close', value: string) {
-    touch()
     const board = trusted(b)
     const file = board.file
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
@@ -612,10 +566,9 @@ export default function activate(
     // A note or verdict goes after --, so one that reads as an option (-h, --help, --board) is saved as typed.
     else await boardRaw(file, kind === 'move' ? [kind, id, value] : [kind, id, '--', value])
     // The write has happened. Whatever fails from here on must not read as a failed write, or a retry
-    // would append the note twice; the panels reload on their own from the event or the next poll.
+    // would append the note twice; the panels reload on their own from the event or their next poll.
     try {
       const m = mtimeOf(board)
-      if (file === lastBoard) last = m
       orca.panels.post('docket.changed', { mtime: m, board: file })
       return { card: await showOf(board, id), mtime: m }
     } catch (raw) {
@@ -642,8 +595,8 @@ export default function activate(
     write(b, id, 'close', text(verdict, 'Verdict', true)),
   )
 
+  // The panel's poll: the board is resolved each time, then its file is checked.
   orca.panels.handle('docket.mtime', async (input) => {
-    touch()
     const b = resolvedOf(await where(rootOf(input)))
     return { mtime: mtimeOf(b), board: b?.file ?? null }
   })
@@ -651,16 +604,13 @@ export default function activate(
   // Create the board: `docket init` in the given workspace's folder, which the caller resolved from
   // focus once. The board is read back from that same folder, never from focus.
   async function createBoard(workspace: Where['workspace']): Promise<Resolved> {
-    touch()
     if (!workspace) throw new Error('No workspace is focused')
     if (!workspace.local)
       throw new Error('Boards are local only: this workspace is on another host')
     await boardRaw(null, ['init'], workspace.root)
     const board = remember(boardOf(home(), workspace.root))
     if (!board) throw new Error('docket init ran but no board was found')
-    lastBoard = board.file
-    last = mtimeOf(board)
-    orca.panels.post('docket.changed', { mtime: last, board: board.file })
+    orca.panels.post('docket.changed', { mtime: mtimeOf(board), board: board.file })
     return board
   }
   // Create board here: only when no board sits at or above the focused workspace's folder. The folder
@@ -836,7 +786,6 @@ export default function activate(
   }
 
   orca.panels.handle('docket.sendPreview', async ({ id, board: b }) => {
-    touch()
     const { prompt } = await sendable(id, b)
     return {
       prompt,
@@ -854,7 +803,6 @@ export default function activate(
   })
 
   orca.panels.handle('docket.send', async ({ id, board: b, target, prompt: seen, surface: sf }) => {
-    touch()
     const { card, prompt } = await sendable(id, b)
     if (seen !== prompt)
       throw new Error('The card changed since the preview: look at the prompt again before sending')

@@ -198,11 +198,14 @@ declare module 'orca' {
     'docket.agents': { input: undefined; output: AgentsState }
     /** Add (`on: true`) or Remove the Claude skill; Remove is kept, so a restart does not add it back. */
     'docket.setAgents': { input: { on: boolean }; output: AgentsState }
-    /** The board file's mtime in ms and which board that is; also keeps the worker running while a page is open. */
-    'docket.mtime': { input: Bound | undefined; output: { mtime: number; board: string | null } }
+    /** The board file's mtime in ms and which board that is, resolved on each call. */
+    'docket.mtime': {
+      input: Bound | undefined
+      output: { mtime: number; board: string | null }
+    }
   }
   interface PluginPanelEvents {
-    /** Posted when the board file's mtime moves or the focused workspace's board changes. */
+    /** Posted after the worker's own writes and when it creates a board. */
     'docket.changed': { mtime: number; board: string | null }
   }
 }

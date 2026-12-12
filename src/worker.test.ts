@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -89,7 +90,7 @@ const hostAt = (dir: string, results: Record<string, (params: any) => unknown> =
     results,
   )
 
-test('lists cards, shows one, refuses a bad id and posts when the file moves', async () => {
+test('lists cards, shows one, refuses a bad id and reads the mtime when the file moves', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-'))
   const file = register(dir)
   const bin = CLI
@@ -126,6 +127,29 @@ test('lists cards, shows one, refuses a bad id and posts when the file moves', a
   utimesSync(file, new Date(), new Date(Date.now() + 5000))
   assert.notEqual(((await worker.request('docket.mtime')) as any).mtime, list.mtime)
   assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+/** A stub CLI and a host focused on a fresh folder with a registered board. */
+async function pollSetup() {
+  const dir = mkdtempSync(join(tmpdir(), 'board-'))
+  const file = register(dir)
+  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
+  chmodSync(CLI, 0o755)
+  const host = hostAt(dir)
+  const worker = await mountWorker(stubbed, { host })
+  return { dir, file, host, worker }
+}
+const focusCalls = (host: ReturnType<typeof mockHost>) =>
+  host.callsOf('workspace.readContext').length + host.callsOf('workspace.list').length
+
+test('docket.mtime with no input answers for the focused workspace', async () => {
+  const { file, host, worker } = await pollSetup()
+  const before = focusCalls(host)
+  const a: any = await worker.request('docket.mtime')
+  assert.equal(a.board, file)
+  assert.equal(a.mtime, Math.floor(statSync(file).mtimeMs))
+  assert.ok(focusCalls(host) > before)
   await worker.deactivate()
 })
 

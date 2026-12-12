@@ -1174,19 +1174,25 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (!store.bound)
       orca.on('workspace.changed', (e) => {
         const id = e.context?.workspaceId
-        if (id === workspaceId) return
+        if (id !== undefined && id === workspaceId) return
         workspaceId = id
         void store.changed(-1)
       })
   } catch {}
-  // The request also keeps the worker alive; it stops when idle.
-  setInterval(() => {
-    if (document.hidden) return
+  // The one place the board file is checked: each poll resolves the board again (a bound tab by its
+  // root, else the focused workspace's), so a change of which board a folder belongs to shows too.
+  const poll = () => {
     orca.plugin
       .request('docket.mtime', store.bound ? { root: store.bound } : undefined)
       .then((a) => store.changed(a.mtime, a.board, true))
       .catch(() => {})
+  }
+  setInterval(() => {
+    if (!document.hidden) poll()
   }, POLL_MS)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) poll()
+  })
 
   // The card that was open comes back with the first paint of the board, not after it, when the
   // same board is still in focus.

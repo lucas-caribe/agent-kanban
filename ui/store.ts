@@ -153,6 +153,9 @@ export function createStore(
   const inFlight = new Set<string>()
   const sendKey = (board: string, id: string) => `${board}\n${id}`
 
+  /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
+  let retry = false
+
   const resetDetail = () => {
     state.openId = null
     state.detail = null
@@ -161,6 +164,7 @@ export function createStore(
     state.verdictDraft = ''
     state.sending = null
     state.sent = null
+    retry = false
   }
 
   const resetDrop = () => {
@@ -206,7 +210,7 @@ export function createStore(
           check: fresh.check ?? prev?.check ?? null,
           description: fresh.description ?? prev?.description ?? null,
         }
-        void refresh(fresh.id)
+        void read(fresh.id, false)
       }
     } catch (e) {
       if (seq === loads) await dropIfSwitched(seq)
@@ -235,16 +239,24 @@ export function createStore(
     state.mtime = 0
   }
 
-  /** The open card again, in full (`docket.show`), after a reload; a failure keeps what shows. */
-  async function refresh(id: string): Promise<void> {
+  let reads = 0
+  /** The open card in full (`docket.show`), for `open` (`report`: show a failure) and after a reload
+   * (silent). Reads may overlap; only the newest one's reply, for the card and board still open, counts. */
+  async function read(id: string, report: boolean): Promise<void> {
+    const seq = ++reads
+    retry = false
     const board = state.board?.file
-    if (!board) return
+    const current = () => seq === reads && state.openId === id && state.board?.file === board
     try {
-      const card = (await api.request('docket.show', { id, board }))?.card as Card | undefined
-      if (!card || state.openId !== id || state.board?.file !== board) return
+      const card = (await api.request('docket.show', board ? { id, board } : { id })).card as Card
+      if (!current()) return
       state.detail = card
-      emit()
-    } catch {}
+    } catch (e) {
+      if (!current()) return
+      retry = true
+      if (report) state.error = message(e)
+    }
+    emit()
   }
 
   /** Runs a read and shows its error; a failed read leaves what is on screen. */
@@ -265,22 +277,12 @@ export function createStore(
       state.closing = false
       state.sending = null
       state.sent = null
-    }
-    state.openId = id
-    state.detail = (state.cards && byId(state.cards, id)) ?? null
-    emit()
-    const board = state.board?.file
-    // A slow answer for a card the person has since left, or from a board no longer shown, is dropped.
-    const stale = () => state.openId !== id || state.board?.file !== board
-    try {
-      const card = (await api.request('docket.show', board ? { id, board } : { id })).card as Card
-      if (stale()) return
-      state.detail = card
-    } catch (e) {
-      if (stale()) return
-      state.error = message(e)
+      retry = false
+      state.openId = id
+      state.detail = (state.cards && byId(state.cards, id)) ?? null
     }
     emit()
+    await read(id, true)
   }
 
   function closeDetail(): void {
@@ -304,8 +306,10 @@ export function createStore(
         done.wrote = true
         // A null card means only the read-back failed: the reload below fills it in. A card from a
         // board no longer shown is dropped.
-        if (answer.card && state.openId === answer.card.id && state.board?.file === input.board)
+        if (answer.card && state.openId === answer.card.id && state.board?.file === input.board) {
+          reads++ // a full read still out predates this card: its reply is dropped
           state.detail = answer.card
+        }
         after()
       } catch (e) {
         state.error = message(e)
@@ -402,7 +406,8 @@ export function createStore(
         return Promise.resolve()
       const moved =
         mtime !== state.mtime || (board !== undefined && board !== (state.board?.file ?? null))
-      return moved ? guard(() => load({ quiet: true })) : Promise.resolve()
+      if (moved) return guard(() => load({ quiet: true }))
+      return retry && state.openId ? read(state.openId, false) : Promise.resolve()
     },
     /** Whether agents know about the boards, from the worker. */
     async loadAgents(): Promise<void> {
