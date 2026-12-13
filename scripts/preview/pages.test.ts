@@ -59,7 +59,7 @@ test('each tab detail page marks the card its detail shows', () => {
   for (const [name, id] of [
     ['tab-detail-focus', 'web-4'],
     ['tab-detail-done', 'web-8'],
-    ['tab-detail-close-box', 'web-4'],
+    ['tab-dialog-close', 'web-4'],
     ['tab-detail-error', 'web-4'],
     ['tab-detail-long-desc', 'web-4'],
     ['tab-detail-scrolled', 'web-4'],
@@ -149,33 +149,56 @@ test('the find states carry the query as a data attribute, never in the script',
 test('the new-agent states show the surface on the closed field and the Open in footer in the open menu', () => {
   const pressed = (name: string, surface: string) =>
     new RegExp(`data-foot="${surface}" aria-pressed="true"`).test(html(name))
-  for (const name of ['detail-send-menu-chat', 'tab-detail-send-menu-chat'])
+  for (const name of ['dialog-send-menu-chat', 'tab-dialog-send-menu-chat'])
     assert.ok(pressed(name, 'chat'), name)
-  for (const name of ['detail-send-menu-terminal', 'tab-detail-send-menu-terminal'])
-    assert.ok(pressed(name, 'terminal'), name)
-  assert.ok(html('detail-send-menu-chat').includes('Chat, in web'))
-  assert.ok(html('detail-send-menu-terminal').includes('Terminal, in web'))
+  assert.ok(pressed('dialog-send-menu-terminal', 'terminal'))
+  assert.ok(html('dialog-send-menu-chat').includes('Chat, in web'))
+  assert.ok(html('dialog-send-menu-terminal').includes('Terminal, in web'))
   // With no Orca command line, Chat is disabled and Terminal is the pick.
   assert.match(
-    html('detail-send-menu-no-chat'),
+    html('dialog-send-menu-no-chat'),
     /data-foot="chat" aria-pressed="false"[^>]* disabled>/,
   )
-  assert.ok(html('detail-send-menu-no-chat').includes('data-foot="terminal" aria-pressed="true"'))
-  assert.ok(html('detail-send-menu-session').includes('Sessions'))
-  assert.ok(html('detail-send-menu-session').includes('>New<'))
-  for (const name of ['detail-send-new-chat', 'tab-detail-send-new-chat'])
+  assert.ok(html('dialog-send-menu-no-chat').includes('data-foot="terminal" aria-pressed="true"'))
+  assert.ok(html('dialog-send-menu-session').includes('Sessions'))
+  assert.ok(html('dialog-send-menu-session').includes('>New<'))
+  for (const name of ['dialog-send-new-chat', 'tab-dialog-send-new-chat'])
     assert.ok(html(name).includes('class="send-surface"'), name)
-  assert.ok(!html('detail-send').includes('send-surface'))
-  assert.ok(!html('detail-send-new-chat').includes('menu-foot'))
-  assert.ok(html('detail-sent-new-chat').includes('Sent to a new Claude chat'))
-  assert.ok(html('detail-sent-new-fallback').includes('Orca opened a terminal instead of a chat'))
-  assert.ok(html('detail-sent-new-unconfirmed').includes('could not confirm the prompt arrived'))
-  assert.ok(html('detail-sent-new-unconfirmed').includes('class="sent is-warn"'))
-  assert.ok(html('detail-sent-new-terminal').includes('Orca types the prompt once it is ready.'))
-  assert.ok(!html('detail-sent-new-terminal').includes('is-warn'))
-  assert.ok(html('detail-sent-new-warning').includes('Setup scripts are still running.'))
-  assert.ok(html('detail-sent-new-not-delivered').includes('The prompt did not reach it'))
-  assert.ok(html('tab-detail-sent-new-chat').includes('Sent to a new Claude chat'))
+  assert.ok(!html('dialog-send').includes('send-surface'))
+  assert.ok(!html('dialog-send-new-chat').includes('menu-foot'))
+  assert.ok(html('dialog-sent-new-chat').includes('Sent to a new Claude chat'))
+  assert.ok(html('dialog-sent-new-fallback').includes('Orca opened a terminal instead of a chat'))
+  assert.ok(html('dialog-sent-new-unconfirmed').includes('could not confirm the prompt arrived'))
+  assert.ok(html('dialog-sent-new-unconfirmed').includes('class="sent is-warn"'))
+  assert.ok(html('dialog-sent-new-terminal').includes('Orca types the prompt once it is ready.'))
+  assert.ok(!html('dialog-sent-new-terminal').includes('is-warn'))
+  assert.ok(html('dialog-sent-new-warning').includes('Setup scripts are still running.'))
+  assert.ok(html('dialog-sent-new-not-delivered').includes('The prompt did not reach it'))
+  assert.ok(html('tab-dialog-sent-new-chat').includes('Sent to a new Claude chat'))
+})
+
+test('every dialog page opens the dialog over its page, in both themes, with an open menu inside it', () => {
+  const dialogs = pages.filter((p) => /^(tab-)?dialog-/.test(p.name))
+  assert.ok(dialogs.length >= 40)
+  for (const p of dialogs) {
+    assert.ok(/id="card-dialog"[^>]*aria-modal="true"[^>]*>/.test(p.html), p.name)
+    assert.ok(!/id="card-dialog"[^>]* hidden/.test(p.html), `${p.name}: the dialog shows`)
+    assert.ok(p.html.includes('id="dialog-title"'), p.name)
+    if (!p.name.endsWith('-light')) assert.ok(html(`${p.name}-light`).includes('class="light"'))
+    if (p.html.includes('class="menu-pop"'))
+      assert.ok(
+        p.html.indexOf('class="menu-pop"') > p.html.indexOf('id="card-dialog"'),
+        `${p.name}: the menu sits in the dialog`,
+      )
+  }
+  // A drop on Done asks over the board, with no card modal open.
+  assert.ok(/id="detail-modal"[^>]*\n\s*hidden/.test(html('tab-dialog-close-drop')))
+  assert.ok(!/id="detail-modal"[^>]*\n\s*hidden/.test(html('tab-dialog-close')))
+  // The detail under a dialog keeps its own layout: no box of the dialog's in it.
+  for (const name of ['dialog-send', 'dialog-close', 'tab-dialog-send', 'tab-dialog-close']) {
+    const detail = html(name).split('id="card-dialog"')[0]
+    assert.ok(!detail.includes('id="send-target"') && !detail.includes('id="verdict-draft"'), name)
+  }
 })
 
 test('the description pages draw the section, the fold and the toggle the app does', () => {
@@ -211,8 +234,10 @@ test('the agent pages draw each live state, in both themes', () => {
   assert.ok(html('agent-detail-history').includes('Codex terminal in'))
   assert.ok(!html('agent-detail-history').includes('more-sessions'))
   assert.ok(html('agent-detail-more').includes('2 more'))
-  assert.ok(html('agent-send-guard-menu').includes('class="menu-badge">On this card'))
+  assert.ok(html('dialog-send-guard-menu').includes('class="menu-badge">On this card'))
   assert.ok(
-    !html('agent-send-guard-chat').includes('data-action="show-session" data-terminal="t3"'),
+    !html('dialog-send-guard-chat')
+      .split('id="card-dialog"')[1]
+      .includes('data-action="show-session" data-terminal="t3"'),
   )
 })

@@ -41,7 +41,7 @@ export const SEND_TIMEOUT_MS = 120_000
 export type WriteKind = 'move' | 'note' | 'close'
 
 /** What a drop did: nothing (`same` column, or `refused`: no such card or column, or a write already
- * running), asked for the verdict first (`ask`, a drop on Done), or wrote (`moved`, `failed`). */
+ * running), opened the Close card dialog (`ask`, a drop on Done), or wrote (`moved`, `failed`). */
 export type DropResult = 'same' | 'refused' | 'ask' | 'moved' | 'failed'
 
 export type State = {
@@ -62,16 +62,14 @@ export type State = {
   openId: string | null
   detail: Card | null
   pending: WriteKind | null
-  closing: boolean
+  /** The Close card dialog, opened by every way to Done: the detail's Close card, its status row's
+   * Done, a card dropped (or moved from the keyboard) onto the Done column. */
+  closing: Closing | null
   noteDraft: string
-  verdictDraft: string
   /** The statuses this board takes, in column order (a roadmap has no blocked). */
   statuses: Status[]
-  /** A dropped card shown in its new column while the write runs. */
+  /** A dropped card, or one being closed, shown in its new column while the write runs. */
   moving: { id: string; to: Status } | null
-  /** A card dropped on Done, waiting for its verdict. */
-  asking: { id: string; from: Status } | null
-  dropVerdict: string
   sending: Sending | null
   sent: Sent | null
   /** Whether agents know about the boards (Agent Kanban's Claude skill); null until the worker answers. */
@@ -85,6 +83,9 @@ export type State = {
   /** The agent session id of a Resume in flight. */
   resuming: string | null
 }
+
+/** The card the Close card dialog closes, and the verdict typed for it, which may stay blank. */
+export type Closing = { id: string; verdict: string }
 
 /** Send to agent on the open card: the prompt the worker built, its targets in order and the one
  * picked (`choice`, a target's key); `loading` until the preview answers, `pending` while it sends.
@@ -150,13 +151,10 @@ export function createStore(
     openId: null,
     detail: null,
     pending: null,
-    closing: false,
+    closing: null,
     noteDraft: '',
-    verdictDraft: '',
     statuses: STATUSES,
     moving: null,
-    asking: null,
-    dropVerdict: '',
     sending: null,
     sent: null,
     agents: null,
@@ -176,17 +174,11 @@ export function createStore(
   const resetDetail = () => {
     state.openId = null
     state.detail = null
-    state.closing = false
+    state.closing = null
     state.noteDraft = ''
-    state.verdictDraft = ''
     state.sending = null
     state.sent = null
     retry = false
-  }
-
-  const resetDrop = () => {
-    state.asking = null
-    state.dropVerdict = ''
   }
 
   let loads = 0
@@ -204,7 +196,6 @@ export function createStore(
       // The focused workspace now shows another board: the open card belonged to the last one.
       if (state.cards && file !== (state.board?.file ?? null)) {
         resetDetail()
-        resetDrop()
         state.live = NO_LIVE
         onSwitch()
       }
@@ -276,7 +267,6 @@ export function createStore(
     if (seq !== loads || (w && (w.board?.file ?? null) === (state.board?.file ?? null))) return
     if (state.cards) onSwitch()
     resetDetail()
-    resetDrop()
     state.board = w?.board ?? null
     state.workspace = w?.workspace ?? null
     state.live = NO_LIVE
@@ -322,8 +312,7 @@ export function createStore(
   async function open(id: string): Promise<void> {
     if (state.openId !== id) {
       state.noteDraft = ''
-      state.verdictDraft = ''
-      state.closing = false
+      state.closing = null
       state.sending = null
       state.sent = null
       retry = false
@@ -391,17 +380,19 @@ export function createStore(
     return done.wrote
   }
 
-  /** A dropped card shows in its new column while the write runs, through the same gate as the
-   * detail's writes; a failed write puts it back, with the error. */
+  /** A dropped or closed card shows in its new column while the write runs, through the same gate
+   * as the detail's writes; a failed write puts it back, with the error. `after` runs once the
+   * write went through, before the reload. */
   async function settle(
     c: Card,
     to: Status,
     kind: 'move' | 'close',
     input: Input,
+    after?: () => void,
   ): Promise<DropResult> {
     state.moving = { id: c.id, to }
     emit()
-    const ok = await write(kind, kind === 'move' ? 'kanban.move' : 'kanban.close', input)
+    const ok = await write(kind, kind === 'move' ? 'kanban.move' : 'kanban.close', input, after)
     state.moving = null
     // Saved, but the reload after it failed: show the card where the write put it.
     if (ok && state.cards && state.board?.file === input.board)
@@ -412,8 +403,24 @@ export function createStore(
     return ok ? 'moved' : 'failed'
   }
 
-  /** A card dropped on column `to`; `columns` are the ones on screen. A drop on Done first asks
-   * for a verdict, which may be left blank. */
+  /** The card `id` on the board, or the open card when the list does not hold it. */
+  const cardOf = (id: string): Card | undefined =>
+    (state.cards && byId(state.cards, id)) ?? (state.detail?.id === id ? state.detail : undefined)
+
+  /** Opens the Close card dialog on card `id`, which is not done yet: not while a write runs or
+   * another dialog is up. Nothing is written until the dialog's Close card. */
+  function startClose(id: string): boolean {
+    const c = cardOf(id)
+    if (!c || !state.board || c.status === 'done' || gate.busy || state.moving) return false
+    if (state.closing || state.sending || state.sent) return false
+    state.closing = { id, verdict: '' }
+    state.error = ''
+    emit()
+    return true
+  }
+
+  /** A card dropped on column `to`; `columns` are the ones on screen. A drop on Done opens the
+   * Close card dialog, and the card stays where it was until the dialog closes it. */
   function drop(id: string, to: Status, columns: readonly Status[]): Promise<DropResult> {
     const c = state.cards ? byId(state.cards, id) : undefined
     const board = state.board?.file
@@ -424,15 +431,10 @@ export function createStore(
       !state.statuses.includes(to) ||
       gate.busy ||
       state.moving ||
-      state.asking
+      state.closing
     )
       return Promise.resolve('refused')
-    if (to === 'done') {
-      state.asking = { id, from: c.status }
-      state.dropVerdict = ''
-      emit()
-      return Promise.resolve('ask')
-    }
+    if (to === 'done') return Promise.resolve(startClose(id) ? 'ask' : 'refused')
     return settle(c, to, 'move', { id, status: to, board })
   }
 
@@ -502,11 +504,17 @@ export function createStore(
         await load({ quiet: true })
       })
     },
+    /** The status row: moves the open card at once, except onto Done, which opens the Close card
+     * dialog (resolves false: nothing written yet). */
     move(status: Status): Promise<boolean> {
       const c = state.detail
       const b = state.board?.file
       if (!c || !b || c.status === status || !state.statuses.includes(status) || gate.busy)
         return Promise.resolve(false)
+      if (status === 'done') {
+        startClose(c.id)
+        return Promise.resolve(false)
+      }
       return write('move', 'kanban.move', { id: c.id, status, board: b })
     },
     note(): Promise<boolean> {
@@ -520,28 +528,40 @@ export function createStore(
         () => (state.noteDraft = ''),
       )
     },
-    close(): Promise<boolean> {
-      const c = state.detail
-      const b = state.board?.file
-      if (!c || !b || gate.busy) return Promise.resolve(false)
-      return write(
-        'close',
-        'kanban.close',
-        { id: c.id, verdict: state.verdictDraft, board: b },
-        () => {
-          state.verdictDraft = ''
-          state.closing = false
-        },
+    startClose,
+    /** The Close card dialog's Close card: closes its card with the verdict typed, which may be
+     * blank. The card shows in Done while the write runs; the dialog shuts once the write went
+     * through, and stays open with the error when it failed. */
+    async close(): Promise<boolean> {
+      const k = state.closing
+      const board = state.board?.file
+      const c = k ? cardOf(k.id) : undefined
+      if (!k || !board || !c || c.status === 'done' || gate.busy || state.moving) return false
+      const done = () => {
+        if (state.closing === k) state.closing = null
+      }
+      return (
+        (await settle(c, 'done', 'close', { id: c.id, verdict: k.verdict, board }, done)) ===
+        'moved'
       )
     },
+    /** Shuts the Close card dialog, writing nothing, and the error it showed; not while its write
+     * is in flight. */
+    cancelClose(): boolean {
+      if (!state.closing || state.pending === 'close') return false
+      state.closing = null
+      state.error = ''
+      emit()
+      return true
+    },
     drop,
-    /** Send to agent: opens the preview of the open card (the worker's prompt and targets). A card
-     * whose send is still out opens it pending, so it cannot go out twice. */
+    /** Send to agent: opens the send dialog on the open card's preview (the worker's prompt and
+     * targets). A card whose send is still out opens it pending, so it cannot go out twice. */
     async startSend(): Promise<void> {
       const c = state.detail
       const board = state.board?.file
-      if (!c || !board || state.sending) return
-      state.closing = false
+      if (!c || !board || state.sending || state.closing) return
+      state.sent = null
       state.error = ''
       const sending: Sending = {
         id: c.id,
@@ -589,10 +609,12 @@ export function createStore(
       emit()
       api.request('kanban.setSurface', { surface }).catch(() => {})
     },
-    /** Closes the preview; not while its send is in flight, so the card cannot go out twice. */
+    /** Shuts the send dialog, and the error it showed; not while its send is in flight, so the card
+     * cannot go out twice. */
     cancelSend(): boolean {
       if (state.sending?.pending) return false
       state.sending = null
+      state.error = ''
       emit()
       return true
     },
@@ -724,24 +746,10 @@ export function createStore(
         emit()
       }
     },
+    /** Shuts the send dialog's receipt. */
     dismissSent(): void {
       state.sent = null
-      emit()
-    },
-    /** Closes the card waiting on Done with the verdict typed for it, if any. */
-    confirmDrop(): Promise<DropResult> {
-      const a = state.asking
-      const board = state.board?.file
-      const c = a && state.cards ? byId(state.cards, a.id) : undefined
-      if (!a || !board || gate.busy) return Promise.resolve('refused')
-      const verdict = state.dropVerdict
-      resetDrop()
-      if (!c || c.status === 'done') return Promise.resolve('refused')
-      return settle(c, 'done', 'close', { id: c.id, verdict, board })
-    },
-    /** Esc on the verdict: the card stays where it was. */
-    cancelDrop(): void {
-      resetDrop()
+      state.error = ''
       emit()
     },
   }

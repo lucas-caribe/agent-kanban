@@ -4,6 +4,7 @@ import type { Card, Status } from './model'
 import { phaseSteps } from './model'
 import {
   cardHtml,
+  closeDialogHtml,
   columnHtml,
   detailHtml,
   esc,
@@ -43,15 +44,11 @@ const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
 const detail: DetailState = {
   busy: false,
   pending: null,
-  closing: false,
   noteDraft: '',
-  verdictDraft: '',
   mod: 'Ctrl',
   surface: 'sidebar',
   statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
   canSend: true,
-  sending: null,
-  sent: null,
 }
 
 test('the title stays plain text; the check and notes render as Markdown, escaped first', () => {
@@ -197,21 +194,51 @@ test('while a write runs every write control is disabled', () => {
   assert.ok(/data-action="note" disabled/.test(html))
   assert.ok(/data-move="review"[^>]* disabled/.test(html))
   assert.ok(/data-draft="note"[^>]* disabled/.test(html))
-  assert.ok(/data-action="start-close" disabled/.test(html))
+  assert.ok(/data-action="start-close"[^>]* disabled/.test(html))
 })
 
-test('closing opens an optional verdict field; an empty verdict can be sent, a note cannot', () => {
+test('Close card opens a dialog: the detail holds only its button, which says so', () => {
   const c = card('web-1', 'review')
-  const open = detailHtml([c], c, { ...detail, closing: true })
-  assert.ok(open.includes('data-draft="verdict"'))
-  assert.ok(open.includes('Verdict <span class="n">optional</span></label>'))
+  const html = detailHtml([c], c, detail)
+  assert.match(
+    html,
+    /<div class="d-foot"><button class="btn outline close-card" type="button" data-action="start-close" aria-haspopup="dialog">/,
+  )
+  assert.equal(html.includes('verdict-draft'), false)
+  assert.ok(/data-action="note" disabled/.test(html))
+})
+
+test('the Close card dialog: a title for its label, the card, an optional verdict, Cancel and Close card', () => {
+  const c = card('web-1', 'review', { title: '<img src=x onerror=alert(1)>' })
+  const base = { verdict: '', writing: false, busy: false, error: '' }
+  const open = closeDialogHtml(c, base)
+  assert.match(
+    open,
+    /^<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">Close card<\/h2>/,
+  )
+  assert.ok(open.includes('<span class="card-id">web-1</span>'))
+  assert.equal(open.includes('<img'), false)
+  assert.ok(
+    open.includes(
+      '<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label>',
+    ),
+  )
+  assert.match(open, /<textarea class="input" id="verdict-draft"[^>]*><\/textarea>/)
+  // An empty verdict closes the card: nothing waits on it.
   assert.equal(/data-action="close" disabled/.test(open), false)
-  const busy = detailHtml([c], c, { ...detail, closing: true, busy: true })
-  assert.ok(/data-action="close" disabled/.test(busy))
-  assert.ok(/data-action="note" disabled/.test(open))
-  const ready = detailHtml([c], c, { ...detail, closing: true, verdictDraft: 'ok', noteDraft: 'n' })
-  assert.equal(/data-action="close" disabled/.test(ready), false)
-  assert.equal(/data-action="note" disabled/.test(ready), false)
+  assert.ok(open.includes('<kbd>Enter</kbd> to close'))
+  assert.ok(open.includes('data-action="cancel-close"'))
+  const typed = closeDialogHtml(c, { ...base, verdict: 'Checked <b>' })
+  assert.ok(typed.includes('>Checked &lt;b&gt;</textarea>'))
+  // While the close is written every control waits and Close card spins.
+  const writing = closeDialogHtml(c, { ...base, writing: true, busy: true })
+  assert.match(writing, /id="verdict-draft"[^>]* disabled>/)
+  assert.match(writing, /data-action="cancel-close" disabled>/)
+  assert.match(writing, /data-action="close" disabled><span class="spinner"/)
+  // A failed close shows why, inside the dialog.
+  const failed = closeDialogHtml(c, { ...base, error: 'board <locked>' })
+  assert.match(failed, /<div class="error" role="alert">.*board &lt;locked&gt;/)
+  assert.equal(open.includes('class="error"'), false)
 })
 
 test('the tab detail closes with a button, the sidebar one goes back', () => {
@@ -264,17 +291,14 @@ test('every card field reaches the page escaped, the status included', () => {
   const state: DetailState = {
     busy: false,
     pending: null,
-    closing: false,
     noteDraft: evil,
-    verdictDraft: evil,
     mod: 'Ctrl',
     surface: 'tab',
     statuses: ['pending', 'done'],
     canSend: true,
-    sending: null,
-    sent: null,
   }
-  for (const html of [rowHtml([c], c), cardHtml([c], c), detailHtml([c], c, state)])
+  const dialog = closeDialogHtml(c, { verdict: evil, writing: false, busy: false, error: evil })
+  for (const html of [rowHtml([c], c), cardHtml([c], c), detailHtml([c], c, state), dialog])
     assert.equal(html.includes('<img'), false)
 })
 
@@ -328,7 +352,7 @@ test('the column header folds it; folded, it keeps its header, hides its cards b
   )
 })
 
-test('a dropped card leads its new column: pending while it writes, or asking for the verdict on Done', () => {
+test('a dropped or closed card leads its new column, pending while it writes', () => {
   const cards = Array.from({ length: 25 }, (_, i) => card(`web-${i}`, 'done'))
   const pending = columnHtml(cards, 'done', cards, {
     showAll: false,
@@ -339,20 +363,6 @@ test('a dropped card leads its new column: pending while it writes, or asking fo
   // First, even past the newest-20 cap of Done.
   assert.equal(pending.match(/data-open="([^"]+)"/)?.[1], 'web-24')
   assert.ok(pending.includes('is-pending') && pending.includes('aria-busy="true"'))
-  const evil = { ...card('web-9', 'review'), title: '<img src=x onerror=alert(1)>' }
-  const asking = columnHtml([evil], 'done', [evil], {
-    showAll: false,
-    project: true,
-    openId: null,
-    askingId: 'web-9',
-  })
-  assert.ok(
-    asking.includes('data-asking="web-9"') &&
-      asking.includes('id="drop-verdict"') &&
-      asking.includes('data-action="drop-confirm"') &&
-      asking.includes('Verdict to close the card <span class="n">optional</span>'),
-  )
-  assert.equal(asking.includes('<img'), false)
 })
 
 test("the status control offers only the board's own statuses: a roadmap shows no Blocked", () => {

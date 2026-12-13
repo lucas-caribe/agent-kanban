@@ -17,10 +17,12 @@ import {
   cardHtml,
   detailHtml,
   rowHtml,
+  sendDialogHtml,
   sendMenuGroups,
   sentHtml,
   sessionsPropHtml,
   type DetailState,
+  type SendDialog,
 } from './view'
 import { createStore, type Api } from './store'
 import { friendlyDate } from './model'
@@ -195,16 +197,15 @@ test('a row and a tile carry the chip of a live session, and a needs-you one is 
 const base: DetailState = {
   busy: false,
   pending: null,
-  closing: false,
   noteDraft: '',
-  verdictDraft: '',
   mod: 'Ctrl',
   surface: 'sidebar',
   statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
   canSend: true,
-  sending: null,
-  sent: null,
 }
+/** The send dialog on card `c` showing `sending`, over the live state `l`. */
+const sendDialog = (c: Card, sending: SendDialog['sending'], l?: LiveSessions) =>
+  sendDialogHtml(c, { sending, sent: null, mod: 'Ctrl', error: '', live: l })
 
 test('the Agent row: a live terminal with its state, time and Show; a chat has no Show', () => {
   const now = Date.now()
@@ -303,7 +304,7 @@ const target = (kind: 'agent' | 'chat', id: string): SendTarget =>
         label: id,
       }
 
-test("the send box warns while the card's session is live, and its targets come first with a badge", () => {
+test("the send dialog warns while the card's session is live, and its targets come first with a badge", () => {
   const c = card('web-1', [term(1)])
   const sending = {
     id: 'web-1',
@@ -315,30 +316,18 @@ test("the send box warns while the card's session is live, and its targets come 
     surface: 'chat' as const,
     canChat: true,
   }
-  const on = detailHtml([c], c, {
-    ...base,
-    sending,
-    live: live({ 'terminal:t1': { state: 'idle' } }),
-  })
+  const on = sendDialog(c, sending, live({ 'terminal:t1': { state: 'idle' } }))
   assert.match(
     on,
     /class="send-guard" role="status">.*>Claude<\/span><span class="agent-after"> is already on this card/,
   )
   assert.ok(on.indexOf('send-guard') < on.indexOf('Send to</div>'))
   assert.match(on, /send-guard.*data-action="show-session" data-terminal="t1"/)
-  const off = detailHtml([c], c, {
-    ...base,
-    sending,
-    live: live({ 'terminal:t1': { state: 'closed' } }),
-  })
+  const off = sendDialog(c, sending, live({ 'terminal:t1': { state: 'closed' } }))
   assert.ok(!off.includes('send-guard'))
   // A chat on the card: the guard, without Show.
   const ch = card('web-1', [chat(1)])
-  const chatOn = detailHtml([ch], ch, {
-    ...base,
-    sending,
-    live: live({ 'chat:c1': { state: 'working' } }),
-  })
+  const chatOn = sendDialog(ch, sending, live({ 'chat:c1': { state: 'working' } }))
   assert.ok(chatOn.includes('send-guard'))
   assert.ok(!chatOn.includes('show-session'))
 
@@ -359,7 +348,7 @@ test("the send box warns while the card's session is live, and its targets come 
   )
 })
 
-test('the sent box says when the card could not be updated', () => {
+test('the receipt says when the card could not be updated', () => {
   const html = sentHtml({
     id: 'web-1',
     target: target('agent', 't1'),
@@ -581,9 +570,10 @@ test('a Resume that settles after another card was opened leaves that card witho
 
 test('each Show and Resume has its own id, built from its session, the same on every redraw', () => {
   const c = card('web-1', [term(1), term(2), term(3)])
-  const ids = (l: LiveSessions, sending: DetailState['sending'] = null) =>
+  // The detail and the send dialog over it are on the page together.
+  const ids = (l: LiveSessions, sending: SendDialog['sending'] = null) =>
     [
-      ...detailHtml([c], c, { ...base, live: l, sending }).matchAll(
+      ...(detailHtml([c], c, { ...base, live: l }) + sendDialog(c, sending, l)).matchAll(
         / id="((?:agent|guard)-[^"]+)"/g,
       ),
     ].map((m) => m[1])
@@ -604,10 +594,10 @@ test('each Show and Resume has its own id, built from its session, the same on e
   }
   const first = ids(l, sending)
   assert.deepEqual(first, [
-    'guard-show-terminal:t3',
     'agent-show-terminal:t3',
     'agent-show-terminal:t2',
     'agent-resume-terminal:t1',
+    'guard-show-terminal:t3',
   ])
   assert.equal(new Set(first).size, first.length)
   // A later redraw with other times keeps every id.
@@ -633,10 +623,9 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
   )
   // An earlier session Orca still lists is named by its title too, without the date its chip replaces.
   assert.ok(row.includes('<span class="agent-title">Review `#481`</span></span>'))
-  const guard = detailHtml([c], c, {
-    ...base,
-    live: l,
-    sending: {
+  const guard = sendDialog(
+    c,
+    {
       id: 'web-1',
       loading: false,
       pending: false,
@@ -646,7 +635,8 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
       surface: 'chat',
       canChat: true,
     },
-  })
+    l,
+  )
   assert.match(
     guard,
     /class="agent-name send-guard-name" title="[^"]*"><span class="agent-title">Fix &lt;b&gt;&quot;x&quot;&lt;\/b&gt; &amp; \*\*y\*\*<\/span><span class="agent-after"> is already on this card</,
@@ -665,10 +655,9 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
     assert.ok(row.includes('title="Claude terminal in web-app"'))
   }
   // The guard names the agent.
-  const html = detailHtml([c], c, {
-    ...base,
-    live: live({ 'terminal:t1': { state: 'idle', since: 1 } }),
-    sending: {
+  const html = sendDialog(
+    c,
+    {
       id: 'web-1',
       loading: false,
       pending: false,
@@ -678,7 +667,8 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
       surface: 'chat',
       canChat: true,
     },
-  })
+    live({ 'terminal:t1': { state: 'idle', since: 1 } }),
+  )
   assert.ok(
     html.includes(
       '<span class="agent-title">Claude</span><span class="agent-after"> is already on this card',

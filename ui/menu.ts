@@ -257,8 +257,8 @@ export function createMenus(doc: Document = document) {
     const pop = doc.createElement('div')
     pop.className = 'menu-pop'
     pop.innerHTML = '<div class="menu-sr" role="status" aria-live="polite" data-live></div>'
-    // Inside the tab's modal the list and its announcements stay in the dialog.
-    ;(t.closest('#detail-modal') ?? doc.body).appendChild(pop)
+    // Inside the tab's modal or a dialog the list and its announcements stay in it.
+    ;(t.closest('#card-dialog, #detail-modal') ?? doc.body).appendChild(pop)
     open = { id, spec, items, active: startIndex(items, spec.current), pop }
     t.setAttribute('aria-expanded', 'true')
     draw()

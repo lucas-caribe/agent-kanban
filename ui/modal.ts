@@ -1,5 +1,6 @@
-// The tab's card detail is a modal over the board. The page's own handlers use these small rules
-// for what the modal does with the keyboard and the pointer, so each can be tested on its own.
+// The tab's card detail is a modal over the board, and the Send to agent and Close card dialogs sit
+// over the card (or the board) in both surfaces. The page's own handlers use these small rules for
+// what the modal and the dialogs do with the keyboard and the pointer, so each can be tested on its own.
 
 /** What a key does while the modal is open and the focus is on `inside` or outside the modal:
  * `tab` is kept within the modal, `pass` goes on to the page's own handlers, `ignore` is the
@@ -22,11 +23,41 @@ export function trapTab(count: number, index: number, backwards: boolean): numbe
   return null
 }
 
-/** Whether a click closes the modal: its target is the backdrop element (a click's target is the
- * nearest common ancestor of the press and the release, so both landed there), and no send is in
- * flight, so the send's receipt or warning is not lost. */
-export function backdropCloses(onBackdrop: boolean, sending: boolean): boolean {
-  return onBackdrop && !sending
+/** Whether a click closes the modal or the dialog: its target is the backdrop element (a click's
+ * target is the nearest common ancestor of the press and the release, so both landed there), and no
+ * write or send is in flight, so its result (a receipt, a warning, an error) is not lost. */
+export function backdropCloses(onBackdrop: boolean, busy: boolean): boolean {
+  return onBackdrop && !busy
+}
+
+export type DialogKind = 'close' | 'send'
+
+/** What a key does while a dialog is up, with focus on a `button`, the verdict `field` or anything
+ * else in it: `tab` stays in the dialog, `cancel` shuts it (Esc), `confirm` is its action (Close card,
+ * Send), `pass` leaves the key to the control. The page's own shortcuts wait either way. Ctrl+Enter
+ * (Cmd+Enter) confirms from anywhere. In Close card, Enter confirms too, except on a button, which
+ * takes it as its own press, and Shift+Enter breaks a line in the verdict. */
+export function dialogKey(
+  kind: DialogKind,
+  key: string,
+  mods: { shift: boolean; chord: boolean },
+  on: 'button' | 'field' | 'other',
+): 'tab' | 'cancel' | 'confirm' | 'pass' {
+  if (key === 'Tab') return 'tab'
+  if (key === 'Escape') return 'cancel'
+  if (key !== 'Enter') return 'pass'
+  if (mods.chord) return 'confirm'
+  return kind === 'close' && !mods.shift && on !== 'button' ? 'confirm' : 'pass'
+}
+
+/** The status row's Done in the open card. */
+export const DONE_RADIO = '#detail-view [data-move="done"]'
+
+/** Where focus goes when a dialog shuts: back to what opened it (`opener`, a selector), except
+ * after a close written from the card detail, whose Close card button is gone with it: then the
+ * status row's Done, now checked. A card dropped on Done keeps its own: it is in Done now. */
+export function dialogReturn(opener: string, written: boolean, inDetail: boolean): string {
+  return written && inDetail ? DONE_RADIO : opener
 }
 
 /** The card that gets focus back when the modal closes: the one it was opened from, even after a

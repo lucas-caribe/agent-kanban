@@ -238,12 +238,6 @@ export function groupHtml(
   return `<section class="group" data-status="${status}">${head}<div class="group-items">${shown.map((c) => rowHtml(all, c, opts)).join('')}</div>${moreButton(status, hidden, list.length, opts.showAll)}</section>`
 }
 
-/** A card dropped on Done, asking for the verdict that closes it. The input's text lives in the
- * page, not in this markup, so a redraw while typing does not reset it. */
-export function askHtml(c: Card): string {
-  return `<div class="card is-asking" data-asking="${esc(c.id)}"><span class="card-head">${statusIcon('done')}<span class="card-title">${esc(c.title)}</span><span class="card-id">${esc(c.id)}</span></span><label class="ask-label" for="drop-verdict">Verdict to close the card <span class="n">optional</span></label><input class="input ask-input" id="drop-verdict" type="text" autocomplete="off" spellcheck="true" maxlength="4000" placeholder="What was checked, and how"><div class="ask-foot"><span class="hint"><kbd>Enter</kbd> close<span class="sep" aria-hidden="true">·</span><kbd>Esc</kbd> cancel</span><span class="ask-actions"><button class="btn ghost" type="button" data-action="drop-cancel">Cancel</button><button class="btn success" type="button" data-action="drop-confirm">Close card</button></span></div></div>`
-}
-
 export type ColumnOpts = {
   showAll: boolean
   project: boolean
@@ -253,8 +247,6 @@ export type ColumnOpts = {
   openId: string | null
   /** A dropped card whose write is running, shown first. */
   pendingId?: string | null
-  /** A card dropped on Done, waiting for its verdict, shown first. */
-  askingId?: string | null
   collapsed?: boolean
 }
 
@@ -274,7 +266,7 @@ export function columnHtml(
     const n = list.length
     return `<section class="column is-collapsed" data-status="${status}" aria-label="${label}, folded">${head}<div class="column-items"><button class="column-empty column-folded" type="button" data-fold="${status}" aria-label="Unfold ${label}">${n} ${n === 1 ? 'card' : 'cards'} hidden</button></div></section>`
   }
-  const lead = list.filter((c) => c.id === opts.pendingId || c.id === opts.askingId)
+  const lead = list.filter((c) => c.id === opts.pendingId)
   const { shown, hidden } = capped(
     status,
     list.filter((c) => !lead.includes(c)),
@@ -282,15 +274,13 @@ export function columnHtml(
   )
   const items = [
     ...lead.map((c) =>
-      c.id === opts.askingId
-        ? askHtml(c)
-        : cardHtml(all, c, {
-            project: opts.project,
-            phases: opts.phases,
-            live: opts.live,
-            open: c.id === opts.openId,
-            pending: true,
-          }),
+      cardHtml(all, c, {
+        project: opts.project,
+        phases: opts.phases,
+        live: opts.live,
+        open: c.id === opts.openId,
+        pending: true,
+      }),
     ),
     ...shown.map((c) =>
       cardHtml(all, c, {
@@ -553,10 +543,8 @@ export type DetailState = {
   busy: boolean
   /** The write in flight, so its button shows the spinner. */
   pending: 'move' | 'note' | 'close' | null
-  closing: boolean
   noteDraft: string
-  verdictDraft: string
-  /** `Ctrl` or `⌘`, for the send hints. */
+  /** `Ctrl` or `⌘`, for the key hints. */
   mod: string
   surface: 'sidebar' | 'tab'
   /** The board's own statuses, in column order: the status control offers only these. */
@@ -565,8 +553,6 @@ export type DetailState = {
   phases?: readonly Phase[]
   /** Send to agent: offered on a kanban board (a roadmap card has no kanban CLI to name). */
   canSend: boolean
-  sending: Sending | null
-  sent: Sent | null
   /** The board's file: with the card id and the note's index, the key of its rendered Markdown. */
   board?: string
   /** The find bar, when open: its query. The count is written by the page once the card is drawn. */
@@ -778,9 +764,39 @@ export function sessionsPropHtml(
   return prop('Agent', `<div class="agent-val">${headHtml}${lines.join('')}${more}</div>`, true)
 }
 
-/** The send preview: the target picker, the prompt exactly as it goes, Cancel and Send. `guard`:
- * the card's live session, said above the picker (sendGuardHtml). */
-export function sendBoxHtml(s: Sending, mod: string, guard = ''): string {
+/** A dialog's content (ui/app.ts puts it in `#dialog-box`, the box of `#card-dialog`): the title
+ * that labels the dialog, the card it acts on, its body, then a key hint and its buttons. */
+function dialogHtml(title: string, c: Card, body: string, hint: string, buttons: string): string {
+  return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">${esc(title)}</h2><p class="dlg-card"><span class="card-id">${esc(c.id)}</span><span class="dlg-card-title">${esc(c.title)}</span></p></div><div class="dlg-body">${body}</div><div class="dlg-foot">${hint ? `<span class="hint">${hint}</span>` : ''}<span class="dlg-actions">${buttons}</span></div>`
+}
+
+/** What the send dialog draws: the preview (`sending`) or, once sent, the receipt (`sent`). `error`:
+ * why the last send failed, shown in the dialog, which stays open to try again. */
+export type SendDialog = {
+  sending: Sending | null
+  sent: Sent | null
+  /** `Ctrl` or `⌘`, for the send hint. */
+  mod: string
+  error: string
+  live?: LiveSessions
+}
+
+/** Send to agent, as a dialog. The preview: the card's live session (sendGuardHtml), the target
+ * picker, the prompt exactly as it goes (it scrolls in its own box), Cancel and Send. After a send,
+ * the receipt (sentHtml) and a button that shuts the dialog. */
+export function sendDialogHtml(c: Card, d: SendDialog): string {
+  const error = d.error ? errorHtml(d.error, 'dismiss') : ''
+  const s = d.sending
+  if (!s) {
+    const receipt = d.sent ? sentHtml(d.sent) : ''
+    return dialogHtml(
+      'Send to agent',
+      c,
+      receipt + error,
+      '',
+      '<button class="btn primary" type="button" data-action="dismiss-sent">Close</button>',
+    )
+  }
   const t = s.targets.find((x) => x.key === s.choice)
   const field = s.loading
     ? `<div class="send-target is-loading"><span class="sk sk-line" data-w="60"></span></div>`
@@ -794,7 +810,32 @@ export function sendBoxHtml(s: Sending, mod: string, guard = ''): string {
     ? '<div class="send-prompt"><span class="sk sk-line"></span><span class="sk sk-line sk-short"></span></div>'
     : `<p class="send-prompt" id="send-prompt">${esc(s.prompt)}</p>`
   const ready = !s.loading && !s.pending && !!t
-  return `<div class="send-box" id="send-box" role="group" aria-label="Send to agent">${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}<div class="composer-foot"><span class="hint"><kbd>${esc(mod)}</kbd><kbd>Enter</kbd> to send</span><button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button></div></div>`
+  const guard = sendGuardHtml(liveSession(c, d.live), d.live)
+  return dialogHtml(
+    'Send to agent',
+    c,
+    `${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}${error}`,
+    `<kbd>${esc(d.mod)}</kbd><kbd>Enter</kbd> to send`,
+    `<button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button>`,
+  )
+}
+
+/** What the Close card dialog draws: the verdict typed so far, whether the close is being written
+ * (`writing`, its spinner) or any write runs (`busy`, the controls wait), and why the last close
+ * failed. */
+export type CloseDialog = { verdict: string; writing: boolean; busy: boolean; error: string }
+
+/** Close card, as a dialog: the optional verdict, Cancel and Close card. Enter closes the card from
+ * the verdict, Shift+Enter breaks a line in it. */
+export function closeDialogHtml(c: Card, d: CloseDialog): string {
+  const off = d.busy ? ' disabled' : ''
+  return dialogHtml(
+    'Close card',
+    c,
+    `<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
+    `<span class="nw"><kbd>Enter</kbd> to close<span class="sep" aria-hidden="true">·</span></span><span class="nw"><kbd>Shift</kbd><kbd>Enter</kbd> new line</span>`,
+    `<button class="btn ghost" type="button" data-action="cancel-close"${off}>Cancel</button><button class="btn success" type="button" data-action="close"${off}>${d.writing ? spinner : ICON.check}Close card</button>`,
+  )
 }
 
 /** After a send: where the card went, with a way to look at that terminal. A new agent says what
@@ -839,7 +880,7 @@ export function sentHtml(s: Sent): string {
   const show = s.terminalId
     ? '<button class="link-btn" type="button" data-action="show-agent">Show</button>'
     : ''
-  return `<div class="sent${warn ? ' is-warn' : ''}" role="status">${warn ? ICON.warn : ICON.checkCircle}<span class="sent-text">${verb} ${esc(what)} <span class="sent-place">${esc(`in ${s.target.workspace}`)}</span>${after}</span>${show}<button class="icon-btn sm" type="button" data-action="dismiss-sent" aria-label="Dismiss" title="Dismiss">${ICON.close}</button></div>`
+  return `<div class="sent${warn ? ' is-warn' : ''}" role="status">${warn ? ICON.warn : ICON.checkCircle}<span class="sent-text">${verb} ${esc(what)} <span class="sent-place">${esc(`in ${s.target.workspace}`)}</span>${after}</span>${show}</div>`
 }
 
 /** `2 · Switch Over and Retire`, or the number alone when the board names no such phase. */
@@ -861,20 +902,15 @@ export function findBarHtml(query: string, mod: string): string {
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
   const writes = s.busy ? ' disabled' : ''
-  const sending = s.canSend && s.sending?.id === c.id ? s.sending : null
-  // Send to agent sits in the header, in reach however long the notes run; it opens the preview under it.
+  // Send to agent sits in the header, in reach however long the notes run; it opens the send dialog.
   const sendBtn =
-    s.canSend && (sending || !finished(c.status))
-      ? `<button class="d-act" type="button" data-action="${sending ? 'cancel-send' : 'start-send'}" aria-expanded="${!!sending}" aria-controls="send-box" title="${sending ? 'Close the preview (Esc)' : 'Preview the prompt and pick an agent'}"${sending?.pending ? ' disabled' : ''}>${ICON.send}Send to agent</button>`
+    s.canSend && !finished(c.status)
+      ? `<button class="d-act" type="button" data-action="start-send" aria-haspopup="dialog" title="Preview the prompt and pick an agent">${ICON.send}Send to agent</button>`
       : ''
   const head =
     s.surface === 'sidebar'
       ? `<div class="d-bar"><button class="back" type="button" data-action="back" title="Back to the board (Esc)">${ICON.back}Board</button><span class="d-bar-end"><span class="d-id">${esc(c.id)}</span>${sendBtn}</span></div>`
       : `<div class="d-bar"><span class="d-id">${esc(c.id)}</span><span class="d-bar-end">${sendBtn}<button class="icon-btn" type="button" data-action="back" title="Close (Esc)" aria-label="Close detail">${ICON.close}</button></span></div>`
-  const sent = s.sent && s.sent.id === c.id ? sentHtml(s.sent) : ''
-  const sendArea = sending
-    ? sendBoxHtml(sending, s.mod, sendGuardHtml(liveSession(c, s.live), s.live))
-    : sent
 
   const status = `<div class="d-status" role="radiogroup" aria-label="Status">${s.statuses
     .map((st) => {
@@ -944,14 +980,11 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
         .join('')}</ol>`
     : '<p class="muted-line">No notes yet.</p>'
 
-  let closeArea = ''
-  if (!finished(c.status)) {
-    closeArea = s.closing
-      ? `<div class="close-box"><label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label><textarea class="input" id="verdict-draft" data-draft="verdict" rows="2" placeholder="What was checked, and how it held" aria-label="Verdict"${writes}>${esc(s.verdictDraft)}</textarea><div class="composer-foot"><button class="btn ghost" type="button" data-action="cancel-close"${writes}>Cancel</button><button class="btn success" type="button" data-action="close"${s.busy ? ' disabled' : ''}>${s.pending === 'close' ? spinner : ICON.check}Close card</button></div></div>`
-      : `<button class="btn outline close-card" type="button" data-action="start-close"${writes}>${ICON.checkCircle}Close card</button>`
-  }
+  const closeArea = finished(c.status)
+    ? ''
+    : `<button class="btn outline close-card" type="button" data-action="start-close" aria-haspopup="dialog"${writes}>${ICON.checkCircle}Close card</button>`
 
-  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}${sendArea}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${what}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
+  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${what}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
 }
 
 /** The detail while its card loads: same frame, placeholder lines. */
