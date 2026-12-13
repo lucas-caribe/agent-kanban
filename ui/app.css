@@ -97,7 +97,7 @@
   /* The tab modal's header bar: a 28px row between 8px of padding. */
   --pane-bar: 44px;
 
-  /* Every scrollbar's width. The modal's scroll areas take it out of their right padding. */
+  /* Every scrollbar's width. The tab modal's body takes it out of its right padding. */
   --scrollbar: 10px;
 
   --p0: #16a3a3;
@@ -2770,7 +2770,6 @@ html.dark .modal-backdrop {
   flex-direction: column;
   max-height: 100%;
   overflow: hidden;
-  padding: 0 20px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   background: var(--bg);
@@ -2787,12 +2786,10 @@ html.dark .modal-backdrop {
   min-height: 0;
 }
 
-/* The detail's head (bar, find, send, title, status) stays put; its body scrolls on its own. Both
-   reach the pane's edges, so their scrollbars sit there. Both reserve the scrollbar's space and take
-   it out of their right padding, so their content sits 20px from each side of the pane. The head is
-   capped at 60% of the height the modal can use (the viewport less the modal's 48px top and bottom
-   padding) and scrolls on its own beyond that, so in a short window the body keeps the rest. In the
-   sidebar the two wrappers add no box and the page scrolls. */
+/* The detail's head (bar, find, send, title, status) stays put and its body scrolls, with the
+   scrollbar at the pane's edge. The body reserves the scrollbar's space and takes it out of its right
+   padding, so its content lines up with the head's, 20px from each side. In the sidebar the two
+   wrappers add no box and the page scrolls. */
 .d-head,
 .d-body {
   display: contents;
@@ -2801,18 +2798,13 @@ html.dark .modal-backdrop {
 .pane .d-head {
   display: block;
   flex: none;
-  max-height: calc((100vh - 96px) * 0.6);
-  margin: 0 -20px;
-  padding: 0 calc(20px - var(--scrollbar)) 0 20px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  padding: 0 20px;
 }
 
 .pane .d-body {
   display: block;
   flex: 0 1 auto;
   min-height: 0;
-  margin: 0 -20px;
   padding: 0 calc(20px - var(--scrollbar)) 24px 20px;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -2822,7 +2814,6 @@ html.dark .modal-backdrop {
   box-sizing: border-box;
   height: var(--pane-bar);
   padding: 8px 0;
-  background: var(--bg);
 }
 
 .pane .d-title {
