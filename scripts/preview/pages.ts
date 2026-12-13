@@ -2,7 +2,16 @@
 // ui/view.ts and the real shells in ui/*.html. `npm run preview` photographs them; the test
 // renders them without a browser, so a markup change the fixtures no longer match fails CI.
 import { readFileSync } from 'node:fs'
-import { TABS, matches, type Card, type Status, type Tab } from '../../ui/model'
+import {
+  TABS,
+  matches,
+  phaseSteps,
+  type Card,
+  type Phase,
+  type PhaseChoice,
+  type Status,
+  type Tab,
+} from '../../ui/model'
 import type { LiveSessions, Session, SessionLive } from '../../src/protocol'
 import { menuFooterHtml, menuListHtml } from '../../ui/menu'
 import * as v from '../../ui/view'
@@ -95,7 +104,7 @@ const codeCard: Card = {
   ],
 }
 
-const base: v.DetailState = {
+export const detailBase: v.DetailState = {
   busy: false,
   pending: null,
   closing: false,
@@ -299,7 +308,8 @@ function finish(html: string, f?: Focus): string {
   return swap(html, body[0], body[0] + attrs).replace('</body>', () => `${FOCUS_SCRIPT}</body>`)
 }
 
-export function renderPages(cssUrl: string): Page[] {
+/** The page builders the previews and the store images share: a surface drawn from cards. */
+export function builders(cssUrl: string) {
   const shell = (name: string) =>
     ui(`${name}.html`)
       .replace('<html lang="en">', '<html lang="en" class="dark">')
@@ -309,21 +319,56 @@ export function renderPages(cssUrl: string): Page[] {
 
   /** What the app draws from its state (see render in ui/app.ts): `cards` is null until the first
    * read finishes, `board` is false in a folder with no board, `loading` spins Refresh. */
-  type Load = { cards?: Card[] | null; board?: boolean; error?: string; loading?: boolean }
+  type Load = {
+    cards?: Card[] | null
+    board?: boolean
+    error?: string
+    loading?: boolean
+    /** The board's name and file, and the projects its picker offers, when not the defaults. */
+    info?: { name: string; file: string }
+    projects?: readonly string[]
+    /** The phases of the project in view, the current one and the one picked: draws the step row
+     * and the phase's bar, and keeps only that phase's cards. */
+    phases?: { list: Phase[]; current: number; choice: PhaseChoice }
+  }
+  /** The cards the picked phase shows. */
+  const scoped = (all: Card[], load: Load): Card[] => {
+    const choice = load.phases?.choice
+    return typeof choice === 'number' ? all.filter((c) => c.phase === choice) : all
+  }
   const skeletonSummary =
     '<div class="summary"><div class="bar"></div><div class="summary-line"><span class="sk sk-text"></span></div></div>'
 
-  /** The header both surfaces share: board name, summary and the Refresh button. */
-  function header(h: string, { cards: all = cards, board = true, loading = false }: Load) {
+  /** The header both surfaces share: board name, summary and the Refresh button. With phases, the
+   * step row and the picked phase's bar take the summary's place: in the sidebar the summary slot,
+   * in the tab the row under the header. */
+  function header(h: string, load: Load) {
+    const { cards: all = cards, board = true, loading = false } = load
     const loaded = all !== null
+    const ph = load.phases
     h = fill(
       h,
       'picker',
       loaded
-        ? v.titleHtml(board ? boardInfo : null, ['web', 'api'], 'web')
+        ? v.titleHtml(
+            board ? (load.info ?? boardInfo) : null,
+            load.projects ?? ['web', 'api'],
+            'web',
+            ph && { all: ph.choice === 'all' },
+          )
         : '<span class="sk sk-name"></span>',
     )
-    h = fill(h, 'summary', !loaded ? skeletonSummary : board ? v.summaryHtml(all) : '')
+    const wide = h.includes('class="surface-tab"')
+    const steps =
+      ph && loaded && board
+        ? v.phasesHtml(scoped(all, load), phaseSteps(ph.list, ph.current, all), ph.choice, wide)
+        : ''
+    h = fill(
+      h,
+      'summary',
+      !loaded ? skeletonSummary : board ? (steps && wide ? '' : steps || v.summaryHtml(all)) : '',
+    )
+    if (steps && wide) h = fill(h, 'phases', steps)
     if (loading) {
       const refresh = /id="refresh"\s+class="icon-btn/.exec(h)
       if (!refresh) throw new Error('the page has no Refresh button')
@@ -366,7 +411,7 @@ export function renderPages(cssUrl: string): Page[] {
     } else if (!board) {
       list = v.noBoardHtml({ name: 'web-app', root: '/demo/web-app', local: true })
     } else {
-      const shown = all.filter((c) => matches(c, query))
+      const shown = scoped(all, load).filter((c) => matches(c, query))
       const shownCounts = Object.fromEntries(
         TABS.map((t) => [t.id, shown.filter((c) => t.statuses.includes(c.status)).length]),
       ) as Record<Tab, number>
@@ -422,7 +467,7 @@ export function renderPages(cssUrl: string): Page[] {
           v.columnHtml(
             all,
             s,
-            all.filter((c) => (c.id === asking ? s === 'done' : c.status === s)),
+            scoped(all, load).filter((c) => (c.id === asking ? s === 'done' : c.status === s)),
             {
               ...opts,
               live: liveOn,
@@ -451,7 +496,13 @@ export function renderPages(cssUrl: string): Page[] {
     return finish(h, focus)
   }
 
-  const d = (c: Card, s: Partial<v.DetailState> = {}) => v.detailHtml(all, c, { ...base, ...s })
+  return { sidebar, tab }
+}
+
+export function renderPages(cssUrl: string): Page[] {
+  const { sidebar, tab } = builders(cssUrl)
+  const d = (c: Card, s: Partial<v.DetailState> = {}) =>
+    v.detailHtml(all, c, { ...detailBase, ...s })
   const doneCard = (verdict: string | null) =>
     card('web-7', 'done', { title: 'Session cookie flags', verdict })
 
@@ -487,7 +538,7 @@ export function renderPages(cssUrl: string): Page[] {
   ]
   /** The sidebar detail of a card with `sessions`, over the live state above. */
   const agentD = (sessions: Session[], s: Partial<v.DetailState> = {}) =>
-    v.detailHtml(agentCards, agentDetail(sessions), { ...base, live, ...s })
+    v.detailHtml(agentCards, agentDetail(sessions), { ...detailBase, live, ...s })
   const ON = term(3, '2026-12-11 17:20')
   return [
     // The sessions on a card and their live state.
@@ -600,7 +651,7 @@ export function renderPages(cssUrl: string): Page[] {
             agentCards,
             agentDetail([...earlier.slice(3), term(2, '2026-12-12 09:40')]),
             {
-              ...base,
+              ...detailBase,
               live,
               surface: 'tab',
             },

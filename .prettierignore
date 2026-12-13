@@ -1,6 +1,7 @@
 node_modules/
 .orca/
 .preview/
+.store-images/
 package-lock.json
 ui/fonts/
 *.md

@@ -12,32 +12,32 @@
   "icon": "images/icon.png",
   "cover": {
     "path": "images/cover.webp",
-    "alt": "The Agent Kanban icon, name and the tagline \"Stop asking agents for status\" beside the kanban tab of a demo board"
+    "alt": "The Agent Kanban icon, name, tagline \"Stop asking agents for status\" and status color bar, beside the kanban tab of the demo board lumen"
   },
   "screenshots": [
     {
       "path": "images/plans.webp",
-      "alt": "An agent chat turning docs/launch-plan.md into four cards in phase 3, beside the kanban tab showing them under Pending on the demo project web",
+      "alt": "An agent chat turning docs/launch-plan.md into four cards in phase 3 with kanban add, beside the kanban tab showing them under Pending",
       "caption": "Your plans become cards"
     },
     {
       "path": "images/cli.webp",
-      "alt": "A terminal where an agent reads card web-7, adds a note and moves it to review, beside the panel showing that card in review with the note",
+      "alt": "A terminal where an agent runs kanban show web-7, kanban note and kanban move to review, beside the sidebar panel showing card web-7 in review with the note",
       "caption": "The agent updates its own card"
     },
     {
       "path": "images/send-to-agent.webp",
-      "alt": "A card's detail with Send to agent open: an idle chat picked as the target and the one-line prompt that names the card and the kanban command",
+      "alt": "Card web-6 as a modal over the kanban tab with Send to agent open: an idle Claude chat as the target and the prompt naming the card, board and kanban command",
       "caption": "Delegate a card without writing a prompt"
     },
     {
       "path": "images/board.webp",
-      "alt": "The kanban tab on the demo project web: its three phases on top, phase 2's progress bar, and cards under Pending, In progress, In review, Blocked and Done",
+      "alt": "The kanban tab on the demo board lumen: its three phases, phase 2's progress bar, and cards under Pending, In progress, In review, Blocked and Done",
       "caption": "See what's stuck before anyone asks"
     },
     {
       "path": "images/sidebar.webp",
-      "alt": "The sidebar panel on the demo project web: its phase steps, the phase bar and the cards in progress",
+      "alt": "The sidebar panel on the demo board lumen, project web: its three phase steps, phase 2's progress bar and the Active tab listing the cards in progress",
       "caption": "It follows whatever you're working on"
     }
   ],

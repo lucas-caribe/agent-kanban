@@ -4,13 +4,13 @@
 
 With agents doing the work, the hard part is knowing where it stands. Agent Kanban is the board they keep for you.
 
-![The Agent Kanban icon and name beside the kanban tab](images/cover.webp)
+![The Agent Kanban icon, name, tagline "Stop asking agents for status" and status color bar, beside the kanban tab of the demo board lumen](images/cover.webp)
 
 | | |
 |---|---|
-| ![An agent turning a plan into cards on the board](images/plans.webp) | ![An agent noting and moving a card from a terminal](images/cli.webp) |
-| ![Send to agent on a card's detail](images/send-to-agent.webp) | ![The kanban tab with its phase steps](images/board.webp) |
-| ![The sidebar panel](images/sidebar.webp) | |
+| ![An agent chat turning docs/launch-plan.md into four cards in phase 3 with kanban add, beside the kanban tab showing them under Pending](images/plans.webp) | ![A terminal where an agent runs kanban show web-7, kanban note and kanban move to review, beside the sidebar panel showing card web-7 in review with the note](images/cli.webp) |
+| ![Card web-6 as a modal over the kanban tab with Send to agent open: an idle Claude chat as the target and the prompt naming the card, board and kanban command](images/send-to-agent.webp) | ![The kanban tab on the demo board lumen: its three phases, phase 2's progress bar, and cards under Pending, In progress, In review, Blocked and Done](images/board.webp) |
+| ![The sidebar panel on the demo board lumen, project web: its three phase steps, phase 2's progress bar and the Active tab listing the cards in progress](images/sidebar.webp) | |
 
 ## How it works
 

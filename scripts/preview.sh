@@ -10,20 +10,8 @@ out="$repo/.preview"
 pages="$out/pages"
 filter=${1:-}
 
-find_chrome() {
-  local c
-  if [[ -n ${PREVIEW_CHROME:-} ]]; then
-    echo "$PREVIEW_CHROME"
-    return
-  fi
-  for c in "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell; do
-    [[ -x $c ]] && { echo "$c"; return; }
-  done
-  for c in chromium chromium-browser google-chrome google-chrome-stable; do
-    command -v "$c" && return
-  done
-  return 1
-}
+# shellcheck source=scripts/chrome.sh
+source "$repo/scripts/chrome.sh"
 
 chrome=$(find_chrome) || {
   echo "preview: no Chromium found. Set PREVIEW_CHROME to one, or install Playwright's headless shell (npx playwright install chromium-headless-shell) or chromium. A snap Chromium cannot read the hidden $out folder: use another build or set PREVIEW_CHROME." >&2
