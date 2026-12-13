@@ -224,6 +224,8 @@ export function createStore(
         const prev = state.detail?.id === fresh.id ? state.detail : null
         state.detail = {
           ...fresh,
+          // The rev goes with the fields shown: a Close card must bind to the check the person saw.
+          rev: prev ? prev.rev : fresh.rev,
           what: fresh.what ?? prev?.what,
           check: fresh.check ?? prev?.check ?? null,
           description: fresh.description ?? prev?.description ?? null,
@@ -351,8 +353,12 @@ export function createStore(
       state.error = ''
       try {
         const answer = (await api.request(name, input)) as WriteResult
-        // A refused write wrote nothing: the answer's card still goes to the open detail.
+        // A refused write wrote nothing: the answer's card still goes to the board and the open detail.
         done.wrote = !answer.changed
+        if (answer.changed && answer.card && state.board?.file === input.board) {
+          const fresh = answer.card
+          state.cards = state.cards?.map((c) => (c.id === fresh.id ? fresh : c)) ?? null
+        }
         // A null card means only the read-back failed: the reload below fills it in. A card from a
         // board no longer shown is dropped.
         if (answer.card && state.openId === answer.card.id && state.board?.file === input.board) {
@@ -368,8 +374,7 @@ export function createStore(
         state.pending = null
       }
       if (!done.wrote) {
-        // Refused: show the board as it is now; a failed reload shows nothing, the poll catches up.
-        await load({ quiet: true }).catch(() => {})
+        // Refused: nothing was written; the poll sees the edit by the board file's mtime.
         return
       }
       // The write has happened. A failed reload must not read as a failed write, or a retry would

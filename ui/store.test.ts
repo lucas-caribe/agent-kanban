@@ -593,20 +593,53 @@ test('a card without a rev is closed with no rev in the request', async () => {
   assert.equal('rev' in sent[0].input, false)
 })
 
-test('a refused close reloads the board; a failed reload shows no error', async () => {
-  const { store, edit, lists, failLists } = revStore()
+test('a refused close puts the answer card on the board with no reload', async () => {
+  const { store, edit, lists } = revStore()
   await store.load()
   await store.drop('web-1', 'done', STUDIO_COLUMNS)
+  assert.equal(store.state.detail, null)
   edit()
   const before = lists()
   assert.equal(await store.close(), false)
-  assert.equal(lists(), before + 1)
-  failLists()
-  store.state.closing!.rev = 'r1'
-  assert.equal(await store.close(), false)
-  assert.equal(lists(), before + 2)
-  assert.equal(store.state.error, '')
+  assert.equal(lists(), before)
+  assert.equal(store.cardOf('web-1')?.title, 'Edited')
+  assert.equal(store.cardOf('web-1')?.rev, 'r2')
   assert.equal(store.state.closing?.rev, 'r2')
+  assert.equal(store.state.error, '')
+})
+
+test("a list reload keeps the open card's rev with the fields it shows until a full read replaces both", async () => {
+  let c = card('web-1', 'review', { rev: 'r1', check: 'Old check' })
+  let failShow = false
+  const store = createStore({
+    request: async (name) => {
+      if (name === 'kanban.list') {
+        const { check: _check, ...short } = c
+        return { updated: 'u', mtime: 1, cards: [short], board: B }
+      }
+      if (name === 'kanban.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') {
+        if (failShow) throw new Error('read failed')
+        return { card: c }
+      }
+      throw new Error(name)
+    },
+  })
+  await store.load()
+  await store.open('web-1')
+  assert.equal(store.state.detail?.rev, 'r1')
+  c = { ...c, check: 'New check', rev: 'r2' }
+  failShow = true
+  await store.load()
+  assert.equal(store.state.detail?.rev, 'r1')
+  assert.equal(store.state.detail?.check, 'Old check')
+  assert.equal(store.startClose('web-1'), true)
+  assert.equal(store.state.closing?.rev, 'r1')
+  assert.equal(store.cancelClose(), true)
+  failShow = false
+  await store.load()
+  assert.equal(store.state.detail?.rev, 'r2')
+  assert.equal(store.state.detail?.check, 'New check')
 })
 
 test("one Close card dialog for the detail's button, its status row's Done and a drop", async () => {
