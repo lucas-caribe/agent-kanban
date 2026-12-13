@@ -521,12 +521,19 @@ function revStore() {
   const sent: any[] = []
   let lists = 0
   let failList = false
+  let held: Promise<void> | null = null
   const store = createStore({
     request: async (name, input: any) => {
       if (name === 'kanban.list') {
         lists++
         if (failList) throw new Error('board is locked')
-        return { updated: 'u', mtime: 1, cards: [c], board: B }
+        const seen = c
+        if (held) {
+          const wait = held
+          held = null
+          await wait
+        }
+        return { updated: 'u', mtime: 1, cards: [seen], board: B }
       }
       if (name === 'kanban.where') return { board: B, workspace: null }
       if (name === 'kanban.show') return { card: c }
@@ -543,6 +550,12 @@ function revStore() {
     edit: () => (c = { ...c, title: 'Edited', rev: 'r2' }),
     lists: () => lists,
     failLists: () => (failList = true),
+    /** The next kanban.list answers with the card as it is now, but only once released. */
+    holdList: () => {
+      let release = () => {}
+      held = new Promise<void>((r) => (release = r))
+      return release
+    },
   }
 }
 
@@ -593,22 +606,36 @@ test('a card without a rev is closed with no rev in the request', async () => {
   assert.equal('rev' in sent[0].input, false)
 })
 
-test('a refused close puts the answer card on the board with no reload', async () => {
-  const { store, edit, lists } = revStore()
+test('a refused close puts the answer card on the board, and a failed reload shows no error', async () => {
+  const { store, edit, failLists } = revStore()
   await store.load()
   await store.drop('web-1', 'done', STUDIO_COLUMNS)
   assert.equal(store.state.detail, null)
   edit()
-  const before = lists()
+  failLists()
   assert.equal(await store.close(), false)
-  assert.equal(lists(), before)
   assert.equal(store.cardOf('web-1')?.title, 'Edited')
   assert.equal(store.cardOf('web-1')?.rev, 'r2')
   assert.equal(store.state.closing?.rev, 'r2')
   assert.equal(store.state.error, '')
 })
 
-test("a list reload keeps the open card's rev with the fields it shows until a full read replaces both", async () => {
+test('a board read started before a refused close does not put the old card back', async () => {
+  const { store, edit, holdList } = revStore()
+  await store.load()
+  await store.drop('web-1', 'done', STUDIO_COLUMNS)
+  const release = holdList()
+  const old = store.load()
+  edit()
+  assert.equal(await store.close(), false)
+  release()
+  await old
+  assert.equal(store.cardOf('web-1')?.title, 'Edited')
+  assert.equal(store.cardOf('web-1')?.rev, 'r2')
+  assert.equal(store.state.closing?.rev, 'r2')
+})
+
+test("a list reload keeps the open card's definition from one revision until a full read replaces it", async () => {
   let c = card('web-1', 'review', { rev: 'r1', check: 'Old check' })
   let failShow = false
   const store = createStore({
@@ -628,10 +655,11 @@ test("a list reload keeps the open card's rev with the fields it shows until a f
   await store.load()
   await store.open('web-1')
   assert.equal(store.state.detail?.rev, 'r1')
-  c = { ...c, check: 'New check', rev: 'r2' }
+  c = { ...c, title: 'New title', check: 'New check', rev: 'r2' }
   failShow = true
   await store.load()
   assert.equal(store.state.detail?.rev, 'r1')
+  assert.equal(store.state.detail?.title, 'Card web-1')
   assert.equal(store.state.detail?.check, 'Old check')
   assert.equal(store.startClose('web-1'), true)
   assert.equal(store.state.closing?.rev, 'r1')
@@ -639,6 +667,7 @@ test("a list reload keeps the open card's rev with the fields it shows until a f
   failShow = false
   await store.load()
   assert.equal(store.state.detail?.rev, 'r2')
+  assert.equal(store.state.detail?.title, 'New title')
   assert.equal(store.state.detail?.check, 'New check')
 })
 

@@ -219,17 +219,20 @@ export function createStore(
       state.mtime = answer.mtime
       const fresh = state.openId ? byId(answer.cards, state.openId) : undefined
       if (fresh) {
-        // A list card may leave out the long fields (a roadmap's what and check, a kanban card's check and description): keep the open
-        // card's until its own answer comes back.
+        // The list never carries the long fields: the open card keeps its whole definition (title, what, check,
+        // description and rev) from one revision, the one its own read answered, until the next read replaces it.
+        // The rest (status, notes, sessions) comes from the list.
         const prev = state.detail?.id === fresh.id ? state.detail : null
-        state.detail = {
-          ...fresh,
-          // The rev goes with the fields shown: a Close card must bind to the check the person saw.
-          rev: prev ? prev.rev : fresh.rev,
-          what: fresh.what ?? prev?.what,
-          check: fresh.check ?? prev?.check ?? null,
-          description: fresh.description ?? prev?.description ?? null,
-        }
+        state.detail = prev
+          ? {
+              ...fresh,
+              title: prev.title,
+              what: prev.what,
+              check: prev.check,
+              description: prev.description,
+              rev: prev.rev,
+            }
+          : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)
       }
       void loadLive()
@@ -374,7 +377,9 @@ export function createStore(
         state.pending = null
       }
       if (!done.wrote) {
-        // Refused: nothing was written; the poll sees the edit by the board file's mtime.
+        // Refused: show the board as it is now (this also drops older list answers still in flight); a
+        // failed reload shows nothing, the poll catches up.
+        await load({ quiet: true }).catch(() => {})
         return
       }
       // The write has happened. A failed reload must not read as a failed write, or a retry would
