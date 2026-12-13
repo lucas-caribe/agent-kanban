@@ -448,7 +448,7 @@ test('a drop on Done opens the Close card dialog, the card staying put; Close ca
   const { store, sent } = dropStore(() => reply.promise)
   await store.load()
   assert.equal(await store.drop('web-2', 'done', STUDIO_COLUMNS), 'ask')
-  assert.deepEqual(store.state.closing, { id: 'web-2', verdict: '' })
+  assert.deepEqual(store.state.closing, { id: 'web-2', verdict: '', rev: null, changed: null })
   assert.equal(store.state.moving, null)
   assert.deepEqual(sent, [])
   store.state.closing!.verdict = 'Checked on staging.'
@@ -500,7 +500,12 @@ test('a failed close puts the card back and keeps the dialog open with the verdi
   await store.drop('web-2', 'done', STUDIO_COLUMNS)
   store.state.closing!.verdict = 'Checked on staging.'
   assert.equal(await store.close(), false)
-  assert.deepEqual(store.state.closing, { id: 'web-2', verdict: 'Checked on staging.' })
+  assert.deepEqual(store.state.closing, {
+    id: 'web-2',
+    verdict: 'Checked on staging.',
+    rev: null,
+    changed: null,
+  })
   assert.equal(store.state.moving, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-2')?.status, 'review')
   assert.equal(store.state.error, 'board: card web-2 is locked')
@@ -509,13 +514,170 @@ test('a failed close puts the card back and keeps the dialog open with the verdi
   assert.equal(store.state.error, '')
 })
 
+/** A board whose card web-1 can be edited under an open dialog; the worker's close refuses a
+ * request whose rev is not the card's current one. */
+function revStore() {
+  let c = card('web-1', 'review', { rev: 'r1' })
+  const sent: any[] = []
+  let lists = 0
+  let failList = false
+  let held: Promise<void> | null = null
+  const store = createStore({
+    request: async (name, input: any) => {
+      if (name === 'kanban.list') {
+        lists++
+        if (failList) throw new Error('board is locked')
+        const seen = c
+        if (held) {
+          const wait = held
+          held = null
+          await wait
+        }
+        return { updated: 'u', mtime: 1, cards: [seen], board: B }
+      }
+      if (name === 'kanban.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') return { card: c }
+      sent.push({ name, input })
+      if (input.rev !== undefined && input.rev !== c.rev)
+        return { card: c, mtime: null, changed: ['title', 'check'] }
+      c = { ...c, status: 'done' }
+      return { card: c, mtime: 2 }
+    },
+  })
+  return {
+    store,
+    sent,
+    edit: () => (c = { ...c, title: 'Edited', rev: 'r2' }),
+    lists: () => lists,
+    failLists: () => (failList = true),
+    /** The next kanban.list answers with the card as it is now, but only once released. */
+    holdList: () => {
+      let release = () => {}
+      held = new Promise<void>((r) => (release = r))
+      return release
+    },
+  }
+}
+
+test('a close whose card changed under the dialog is refused: the verdict stays, the next Close card closes the card as it is', async () => {
+  const { store, sent, edit } = revStore()
+  await store.load()
+  await store.open('web-1')
+  assert.equal(store.startClose('web-1'), true)
+  assert.equal(store.state.closing?.rev, 'r1')
+  store.state.closing!.verdict = 'Checked.'
+  edit()
+  assert.equal(await store.close(), false)
+  assert.equal(sent[0].input.rev, 'r1')
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.moving, null)
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(store.state.closing?.rev, 'r2')
+  assert.deepEqual(store.state.closing?.changed, ['title', 'check'])
+  assert.equal(store.state.detail?.title, 'Edited')
+  assert.equal(store.state.cards?.[0].title, 'Edited')
+  assert.equal(store.state.cards?.[0].status, 'review')
+  assert.equal(await store.close(), true)
+  assert.equal(sent[1].input.rev, 'r2')
+  assert.equal(sent[1].input.verdict, 'Checked.')
+  assert.equal(store.state.closing, null)
+  assert.equal(store.state.cards?.[0].status, 'done')
+})
+
+test('a drop on Done takes its rev from the board, and a refused close puts the card back', async () => {
+  const { store, sent, edit } = revStore()
+  await store.load()
+  assert.equal(await store.drop('web-1', 'done', STUDIO_COLUMNS), 'ask')
+  assert.equal(store.state.closing?.rev, 'r1')
+  edit()
+  assert.equal(await store.close(), false)
+  assert.equal(sent[0].input.rev, 'r1')
+  assert.equal(store.state.closing?.rev, 'r2')
+  assert.equal(store.state.cards?.[0].status, 'review')
+  assert.equal(await store.close(), true)
+  assert.equal(sent[1].input.rev, 'r2')
+})
+
+test('a card without a rev is closed with no rev in the request', async () => {
+  const { store, sent } = dropStore()
+  await store.load()
+  await store.drop('web-2', 'done', STUDIO_COLUMNS)
+  await store.close()
+  assert.equal('rev' in sent[0].input, false)
+})
+
+test('a refused close puts the answer card on the board, and a failed reload shows no error', async () => {
+  const { store, edit, failLists } = revStore()
+  await store.load()
+  await store.drop('web-1', 'done', STUDIO_COLUMNS)
+  assert.equal(store.state.detail, null)
+  edit()
+  failLists()
+  assert.equal(await store.close(), false)
+  assert.equal(store.cardOf('web-1')?.title, 'Edited')
+  assert.equal(store.cardOf('web-1')?.rev, 'r2')
+  assert.equal(store.state.closing?.rev, 'r2')
+  assert.equal(store.state.error, '')
+})
+
+test('a board read started before a refused close does not put the old card back', async () => {
+  const { store, edit, holdList } = revStore()
+  await store.load()
+  await store.drop('web-1', 'done', STUDIO_COLUMNS)
+  const release = holdList()
+  const old = store.load()
+  edit()
+  assert.equal(await store.close(), false)
+  release()
+  await old
+  assert.equal(store.cardOf('web-1')?.title, 'Edited')
+  assert.equal(store.cardOf('web-1')?.rev, 'r2')
+  assert.equal(store.state.closing?.rev, 'r2')
+})
+
+test("a list reload keeps the open card's definition from one revision until a full read replaces it", async () => {
+  let c = card('web-1', 'review', { rev: 'r1', check: 'Old check' })
+  let failShow = false
+  const store = createStore({
+    request: async (name) => {
+      if (name === 'kanban.list') {
+        const { check: _check, ...short } = c
+        return { updated: 'u', mtime: 1, cards: [short], board: B }
+      }
+      if (name === 'kanban.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') {
+        if (failShow) throw new Error('read failed')
+        return { card: c }
+      }
+      throw new Error(name)
+    },
+  })
+  await store.load()
+  await store.open('web-1')
+  assert.equal(store.state.detail?.rev, 'r1')
+  c = { ...c, title: 'New title', check: 'New check', rev: 'r2' }
+  failShow = true
+  await store.load()
+  assert.equal(store.state.detail?.rev, 'r1')
+  assert.equal(store.state.detail?.title, 'Card web-1')
+  assert.equal(store.state.detail?.check, 'Old check')
+  assert.equal(store.startClose('web-1'), true)
+  assert.equal(store.state.closing?.rev, 'r1')
+  assert.equal(store.cancelClose(), true)
+  failShow = false
+  await store.load()
+  assert.equal(store.state.detail?.rev, 'r2')
+  assert.equal(store.state.detail?.title, 'New title')
+  assert.equal(store.state.detail?.check, 'New check')
+})
+
 test("one Close card dialog for the detail's button, its status row's Done and a drop", async () => {
   const { store, sent } = dropStore()
   await store.load()
   await store.open('web-1')
   // The status row's Done writes nothing: it opens the dialog on the open card.
   assert.equal(await store.move('done'), false)
-  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '' })
+  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '', rev: null, changed: null })
   assert.equal(store.state.detail?.status, 'pending')
   // While it is up, no other way to Done, drop, send or other dialog starts.
   assert.equal(store.startClose('web-2'), false)
@@ -525,7 +687,7 @@ test("one Close card dialog for the detail's button, its status row's Done and a
   assert.equal(store.cancelClose(), true)
   // Close card, the button: the same dialog, and the same write.
   assert.equal(store.startClose('web-1'), true)
-  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '' })
+  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '', rev: null, changed: null })
   assert.equal(await store.close(), true)
   assert.deepEqual(sent, [
     { name: 'kanban.close', input: { id: 'web-1', verdict: '', board: B.file } },

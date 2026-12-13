@@ -1,6 +1,7 @@
 // A kanban board's phases: the list mapping (src/kanban.ts), and the worker reading them through the
 // bundled CLI from a board with phased projects and from one written before phases.
 import './testenv'
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -179,5 +180,94 @@ test('a board written before phases lists as before: no projects, no card phase'
   const list: any = await worker.request('kanban.list')
   assert.equal(list.projects, undefined)
   assert.equal('phase' in list.cards[0], false)
+  await worker.deactivate()
+})
+
+/** A board with one open card, a worker on it, and `set` running the real CLI on it as an agent would. */
+async function revBoard() {
+  const dir = boardAt({
+    updated: 'u',
+    cards: [
+      {
+        id: 'web-1',
+        project: 'web',
+        title: 'A',
+        description: 'Why',
+        check: 'How',
+        status: 'progress',
+        notes: [],
+      },
+    ],
+  })
+  const worker = await mountWorker(real, { host: hostAt(dir) })
+  const file = ((await worker.request('kanban.list')) as any).board.file as string
+  const set = (field: string, value: string) =>
+    execFileSync(main.findCli(), ['set', 'web-1', field, value], {
+      env: { ...process.env, KANBAN_FILE: file, KANBAN_HOME: STORE },
+    })
+  const shown = async () => ((await worker.request('kanban.show', { id: 'web-1' })) as any).card
+  const closed = () => worker.posts.filter((p) => p.event === 'kanban.changed').length
+  return { worker, file, set, shown, closed }
+}
+
+test('a card has the same rev in the list and in show, and the rev follows its definition', async () => {
+  const { worker, set, shown } = await revBoard()
+  const listed = async () => ((await worker.request('kanban.list')) as any).cards[0].rev
+  const first = await listed()
+  assert.match(first, /^[0-9a-f]{8}(\.[0-9a-f]{8}){3}$/)
+  assert.equal((await shown()).rev, first)
+  set('title', 'B')
+  const next = await listed()
+  assert.notEqual(next, first)
+  assert.equal((await shown()).rev, next)
+  await worker.deactivate()
+})
+
+test('a close with a stale rev writes nothing and answers the card as it is and the fields that changed', async () => {
+  const { worker, file, set, shown, closed } = await revBoard()
+  const rev = (await shown()).rev
+  set('title', 'B')
+  set('check', 'Else')
+  const out: any = await worker.request('kanban.close', {
+    id: 'web-1',
+    verdict: 'ok',
+    board: file,
+    rev,
+  })
+  assert.deepEqual(out.changed, ['title', 'check'])
+  assert.equal(out.mtime, null)
+  assert.equal(out.card.title, 'B')
+  assert.equal(out.card.rev, (await shown()).rev)
+  const now = await shown()
+  assert.equal(now.status, 'progress')
+  assert.deepEqual(now.notes, [])
+  assert.equal(closed(), 0)
+  // With the current rev, or none, it closes.
+  const ok: any = await worker.request('kanban.close', {
+    id: 'web-1',
+    verdict: 'ok',
+    board: file,
+    rev: out.card.rev,
+  })
+  assert.equal(ok.changed, undefined)
+  assert.equal(ok.card.status, 'done')
+  assert.equal(closed(), 1)
+  await worker.deactivate()
+})
+
+test('a malformed rev reads as every field changed; a rev that is not a short string is refused', async () => {
+  const { worker, file, closed } = await revBoard()
+  const out: any = await worker.request('kanban.close', {
+    id: 'web-1',
+    verdict: '',
+    board: file,
+    rev: 'nope',
+  })
+  assert.deepEqual(out.changed, ['title', 'description', 'check', 'what'])
+  for (const rev of [5, 'x'.repeat(65)])
+    await assert.rejects(() =>
+      worker.request('kanban.close', { id: 'web-1', verdict: '', board: file, rev: rev as any }),
+    )
+  assert.equal(closed(), 0)
   await worker.deactivate()
 })

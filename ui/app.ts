@@ -573,6 +573,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             writing: state.pending === 'close',
             busy: store.busy,
             error: state.error,
+            changed: state.closing?.changed ?? null,
           })
         : kind === 'send' && c
           ? sendDialogHtml(c, {

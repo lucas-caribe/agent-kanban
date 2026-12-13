@@ -4,6 +4,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Card, Note, Phase, Status } from './protocol'
+import { withRev } from './rev'
 
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 
@@ -64,25 +65,27 @@ export function mapRoadmap(
   json: RoadmapJson,
   project: string,
 ): { updated: string; phases: Phase[]; current: number | null; cards: Card[] } {
-  const cards = json.cards.map((c): Card => ({
-    id: c.id,
-    project,
-    title: c.title,
-    status: (STATUSES.includes(c.status as Status) ? c.status : 'pending') as Status,
-    model: c.model || null,
-    ref: null,
-    repo: null,
-    deps: c.deps ?? [],
-    check: c.check || null,
-    parent: null,
-    notes: (c.notes ?? []).map(parseNote),
-    verdict: null,
-    what: c.what || null,
-    area: c.area || null,
-    size: c.size || null,
-    specs: c.specs ?? [],
-    phase: c.phase,
-  }))
+  const cards = json.cards.map((c): Card =>
+    withRev({
+      id: c.id,
+      project,
+      title: c.title,
+      status: (STATUSES.includes(c.status as Status) ? c.status : 'pending') as Status,
+      model: c.model || null,
+      ref: null,
+      repo: null,
+      deps: c.deps ?? [],
+      check: c.check || null,
+      parent: null,
+      notes: (c.notes ?? []).map(parseNote),
+      verdict: null,
+      what: c.what || null,
+      area: c.area || null,
+      size: c.size || null,
+      specs: c.specs ?? [],
+      phase: c.phase,
+    }),
+  )
   return { updated: json.updated, phases: json.phases ?? [], current: json.current ?? null, cards }
 }
 

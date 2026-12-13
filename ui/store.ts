@@ -15,6 +15,7 @@ import type {
   AgentsState,
   BoardRef,
   Bound,
+  CardField,
   LiveSessions,
   SendChoice,
   SendTarget,
@@ -84,8 +85,16 @@ export type State = {
   resuming: string | null
 }
 
-/** The card the Close card dialog closes, and the verdict typed for it, which may stay blank. */
-export type Closing = { id: string; verdict: string }
+/** The card the Close card dialog closes, and the verdict typed for it, which may stay blank.
+ * `rev` is the revision of the card the dialog was opened on (null when the card carried none);
+ * the worker refuses the close when the card has changed since. After a refusal `rev` is the
+ * card's current one and `changed` the fields that differed, shown until the dialog closes. */
+export type Closing = {
+  id: string
+  verdict: string
+  rev: string | null
+  changed: CardField[] | null
+}
 
 /** Send to agent on the open card: the prompt the worker built, its targets in order and the one
  * picked (`choice`, a target's key); `loading` until the preview answers, `pending` while it sends.
@@ -210,15 +219,20 @@ export function createStore(
       state.mtime = answer.mtime
       const fresh = state.openId ? byId(answer.cards, state.openId) : undefined
       if (fresh) {
-        // A list card may leave out the long fields (a roadmap's what and check, a kanban card's check and description): keep the open
-        // card's until its own answer comes back.
+        // The list never carries the long fields: the open card keeps its whole definition (title, what, check,
+        // description and rev) from one revision, the one its own read answered, until the next read replaces it.
+        // The rest (status, notes, sessions) comes from the list.
         const prev = state.detail?.id === fresh.id ? state.detail : null
-        state.detail = {
-          ...fresh,
-          what: fresh.what ?? prev?.what,
-          check: fresh.check ?? prev?.check ?? null,
-          description: fresh.description ?? prev?.description ?? null,
-        }
+        state.detail = prev
+          ? {
+              ...fresh,
+              title: prev.title,
+              what: prev.what,
+              check: prev.check,
+              description: prev.description,
+              rev: prev.rev,
+            }
+          : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)
       }
       void loadLive()
@@ -336,24 +350,37 @@ export function createStore(
       input: Input,
       done: { wrote: boolean },
       after: () => void,
+      refused: (answer: WriteResult) => void,
     ) => {
       state.pending = kind
       state.error = ''
       try {
         const answer = (await api.request(name, input)) as WriteResult
-        done.wrote = true
+        // A refused write wrote nothing: the answer's card still goes to the board and the open detail.
+        done.wrote = !answer.changed
+        if (answer.changed && answer.card && state.board?.file === input.board) {
+          const fresh = answer.card
+          state.cards = state.cards?.map((c) => (c.id === fresh.id ? fresh : c)) ?? null
+        }
         // A null card means only the read-back failed: the reload below fills it in. A card from a
         // board no longer shown is dropped.
         if (answer.card && state.openId === answer.card.id && state.board?.file === input.board) {
           reads++ // a full read still out predates this card: its reply is dropped
           state.detail = answer.card
         }
-        after()
+        if (answer.changed) refused(answer)
+        else after()
       } catch (e) {
         state.error = message(e)
         return
       } finally {
         state.pending = null
+      }
+      if (!done.wrote) {
+        // Refused: show the board as it is now (this also drops older list answers still in flight); a
+        // failed reload shows nothing, the poll catches up.
+        await load({ quiet: true }).catch(() => {})
+        return
       }
       // The write has happened. A failed reload must not read as a failed write, or a retry would
       // send the note twice.
@@ -373,9 +400,10 @@ export function createStore(
     name: string,
     input: Input,
     after: () => void = () => {},
+    refused: (answer: WriteResult) => void = () => {},
   ): Promise<boolean> {
     const done = { wrote: false }
-    await gate.call(kind, name, input, done, after)
+    await gate.call(kind, name, input, done, after, refused)
     emit()
     return done.wrote
   }
@@ -389,10 +417,17 @@ export function createStore(
     kind: 'move' | 'close',
     input: Input,
     after?: () => void,
+    refused?: (answer: WriteResult) => void,
   ): Promise<DropResult> {
     state.moving = { id: c.id, to }
     emit()
-    const ok = await write(kind, kind === 'move' ? 'kanban.move' : 'kanban.close', input, after)
+    const ok = await write(
+      kind,
+      kind === 'move' ? 'kanban.move' : 'kanban.close',
+      input,
+      after,
+      refused,
+    )
     state.moving = null
     // Saved, but the reload after it failed: show the card where the write put it.
     if (ok && state.cards && state.board?.file === input.board)
@@ -414,7 +449,7 @@ export function createStore(
     const c = cardOf(id)
     if (!c || !state.board || c.status === 'done' || gate.busy || state.moving) return false
     if (state.closing || state.sending || state.sent) return false
-    state.closing = { id, verdict: '' }
+    state.closing = { id, verdict: '', rev: c.rev ?? null, changed: null }
     state.error = ''
     emit()
     return true
@@ -541,10 +576,14 @@ export function createStore(
       const done = () => {
         if (state.closing === k) state.closing = null
       }
-      return (
-        (await settle(c, 'done', 'close', { id: c.id, verdict: k.verdict, board }, done)) ===
-        'moved'
-      )
+      // The card changed under the dialog: the next Close card closes it as it is now.
+      const refused = (answer: WriteResult) => {
+        if (state.closing !== k) return
+        k.rev = answer.card?.rev ?? null
+        k.changed = answer.changed ?? null
+      }
+      const input = { id: c.id, verdict: k.verdict, board, ...(k.rev ? { rev: k.rev } : {}) }
+      return (await settle(c, 'done', 'close', input, done, refused)) === 'moved'
     },
     /** Shuts the Close card dialog, writing nothing, and the error it showed; not while its write
      * is in flight. */

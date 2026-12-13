@@ -65,6 +65,9 @@ export interface Card {
   id: string
   project: string
   title: string
+  /** The worker's revision of the card's definition (title, description, check, what), opaque to
+   * the pages. A close that carries it is refused when the card's definition has changed since. */
+  rev?: string
   /** Markdown: what the work is and why. Absent on a card without one. */
   description?: string | null
   status: Status
@@ -139,7 +142,13 @@ export interface Where {
 export interface WriteResult {
   card: Card | null
   mtime: number | null
+  /** Set when a close was refused because the card's definition differs from the `rev` the close
+   * carried: the fields that differ. Nothing was written; `card` is the card as it is now. */
+  changed?: CardField[]
 }
+
+/** The definition fields a card's `rev` covers (`what` is a roadmap card's description). */
+export type CardField = 'title' | 'description' | 'check' | 'what'
 
 /** Where Send to agent can put a card, always in the focused workspace: an Orca chat there, idle or
  * working (`chat`: a working one queues the prompt behind its turn), a terminal agent there at its
@@ -216,7 +225,10 @@ declare module 'orca' {
     /** `kanban note <id> <text>`. The text reaches the CLI verbatim. */
     'kanban.note': { input: { id: string; text: string; board: string }; output: WriteResult }
     /** `kanban close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done. */
-    'kanban.close': { input: { id: string; verdict: string; board: string }; output: WriteResult }
+    'kanban.close': {
+      input: { id: string; verdict: string; board: string; rev?: string }
+      output: WriteResult
+    }
     /** `kanban init` in the focused workspace's folder, when no registered folder holds it. */
     'kanban.init': { output: { board: BoardRef } }
     /** Opens the board in a tab on the placeholder in the focused workspace's own folder, creating the board first when none exists (the panel's open-tab button). */

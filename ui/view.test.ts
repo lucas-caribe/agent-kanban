@@ -241,6 +241,27 @@ test('the Close card dialog: a title for its label, the card, an optional verdic
   assert.equal(open.includes('class="error"'), false)
 })
 
+test('the Close card dialog says what changed under it, in words, above the verdict', () => {
+  const c = card('web-1', 'review')
+  const base = { verdict: 'ok', writing: false, busy: false, error: '' }
+  const notice = (changed: any) => closeDialogHtml(c, { ...base, changed })
+  const first = notice(['title', 'check'])
+  assert.match(first, /<div class="send-guard close-changed" role="status">/)
+  assert.ok(first.includes('This card changed while the dialog was open'))
+  assert.ok(first.includes('Its title and check were edited. Close card now closes it as it is.'))
+  assert.ok(first.indexOf('role="status"') < first.indexOf('for="verdict-draft"'))
+  assert.ok(notice(['title']).includes('Its title was edited.'))
+  assert.ok(
+    notice(['title', 'description', 'check']).includes('Its title, description and check were'),
+  )
+  // A roadmap card's what reads as its description, once.
+  assert.ok(notice(['what', 'description']).includes('Its description was edited.'))
+  assert.ok(notice(['what']).includes('Its description was edited.'))
+  assert.ok(notice(['<b>' as any]).includes('Its &lt;b&gt; was edited.'))
+  for (const none of [undefined, null, []])
+    assert.equal(notice(none).includes('role="status"'), false)
+})
+
 test('the tab detail closes with a button, the sidebar one goes back', () => {
   const c = card('web-1', 'pending')
   assert.ok(detailHtml([c], c, detail).includes('class="back"'))
