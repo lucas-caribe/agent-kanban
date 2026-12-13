@@ -44,7 +44,7 @@ import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
-import { createStore, type Api } from './store'
+import { createStore, type Api, type Sent } from './store'
 import {
   closeDialogHtml,
   columnHtml,
@@ -61,6 +61,7 @@ import {
   noFollowHtml,
   projectMenuGroups,
   sendDialogHtml,
+  sentWarns,
   sendMenuFooter,
   sendMenuGroups,
   ALL_PROJECTS,
@@ -74,6 +75,8 @@ import {
 export type Surface = 'sidebar' | 'tab'
 
 const POLL_MS = 5000
+/** How long a plain receipt stays up before it closes itself. */
+const RECEIPT_CLOSE_MS = 4000
 /** How often the live state of the board's sessions is read while one may be running. */
 const LIVE_POLL_MS = 15_000
 /** A press on a card that moves less than this many pixels is a click: it opens the card. */
@@ -809,14 +812,32 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     wantControl = ok ? dialogReturn(dialogFrom ?? '', true, inDetail) : '#verdict-draft'
     render()
   }
+  /** Shuts a plain receipt as if its Close were pressed, once `RECEIPT_CLOSE_MS` passes. A warning,
+   * a note from Orca or an error stays up until the person closes it, and the pointer over the
+   * dialog postpones it.
+   * It does nothing when `sent` is no longer the receipt that is up. */
+  let receiptTimer: ReturnType<typeof setTimeout> | undefined
+  function closeReceiptSoon(sent: Sent) {
+    clearTimeout(receiptTimer)
+    if (sentWarns(sent) || sent.started?.why || sent.started?.warning) return
+    receiptTimer = setTimeout(function fire() {
+      if (state.sent !== sent || dialogKind() !== 'send' || state.error) return
+      if ($('dialog-box')?.matches(':hover')) receiptTimer = setTimeout(fire, RECEIPT_CLOSE_MS)
+      else {
+        cancelDialog()
+        render()
+      }
+    }, RECEIPT_CLOSE_MS)
+  }
   async function sendCard() {
     // Focus goes to Show, or for a chat (no terminal to show) to the dialog's Close; after a failure,
     // to the refreshed target list.
-    if (await store.send())
+    if (await store.send()) {
       wantControl = state.sent?.terminalId
         ? '[data-action="show-agent"]'
         : '[data-action="dismiss-sent"]'
-    else if (state.sending)
+      if (state.sent && !state.error) closeReceiptSoon(state.sent)
+    } else if (state.sending)
       wantControl = state.sending.targets.length ? '#send-target' : '[data-action="cancel-send"]'
     render()
   }
