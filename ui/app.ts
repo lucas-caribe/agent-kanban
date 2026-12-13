@@ -317,7 +317,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     $('refresh')?.classList.toggle('is-spinning', state.loading)
     const err = $('error-slot')
     // With no cards yet the error takes the list's place instead.
-    paint(err, state.error && state.cards ? errorHtml(state.error, 'dismiss') : '')
+    // Behind the tab's modal the error shows in the modal's own slot instead.
+    const alert = state.error && state.cards ? errorHtml(state.error, 'dismiss') : ''
+    const behind = surface === 'tab' && !!state.openId
+    paint(err, behind ? '' : alert)
+    paint($('detail-alert'), behind ? alert : '')
   }
 
   /** Whether the list shows cards, rather than an empty state: the footer's update line follows it. */
@@ -725,11 +729,19 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (state.detail) fitDesc()
   })
   // A click on the dimmed backdrop closes the modal, when the press began there too.
+  // The click's own target is the common ancestor of the press and the release, so both are kept.
   let pressedOn: EventTarget | null = null
+  let releasedOn: EventTarget | null = null
   document.addEventListener('pointerdown', (e) => (pressedOn = e.target))
+  document.addEventListener('pointerup', (e) => (releasedOn = e.target))
   document.addEventListener('click', (e) => {
     const backdrop = $('detail-modal')
-    if (backdrop && state.openId && backdropClick(pressedOn, e.target, backdrop)) return closeCard()
+    if (
+      backdrop &&
+      state.openId &&
+      backdropClick(pressedOn, releasedOn, backdrop, !!state.sending?.pending)
+    )
+      return closeCard()
     const link = mdLink(e)
     if (link) {
       e.preventDefault()

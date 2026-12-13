@@ -63,3 +63,32 @@ test('focus goes back to the card the modal was opened from', () => {
   assert.equal(returnTo(null, 'web-9'), 'web-9')
   assert.equal(returnTo(null, null), null)
 })
+
+test('a press on the box that is released on the backdrop, or the other way, does not close', () => {
+  const backdrop = {}
+  const box = {}
+  // The click's target is the common ancestor of press and release, so only those two decide.
+  assert.equal(backdropClick(box, backdrop, backdrop), false)
+  assert.equal(backdropClick(backdrop, box, backdrop), false)
+  assert.equal(backdropClick(backdrop, backdrop, backdrop), true)
+})
+
+test('a backdrop click does not close the modal while a send is in flight', () => {
+  const backdrop = {}
+  assert.equal(backdropClick(backdrop, backdrop, backdrop, true), false)
+  assert.equal(backdropClick(backdrop, backdrop, backdrop, false), true)
+})
+
+test('a press on the box released on the backdrop, or the other way, does not close', () => {
+  const backdrop = {}
+  const box = {}
+  assert.equal(backdropClick(box, backdrop, backdrop), false)
+  assert.equal(backdropClick(backdrop, box, backdrop), false)
+  assert.equal(backdropClick(backdrop, backdrop, backdrop), true)
+})
+
+test('a backdrop click does not close the modal while a send is in flight', () => {
+  const backdrop = {}
+  assert.equal(backdropClick(backdrop, backdrop, backdrop, true), false)
+  assert.equal(backdropClick(backdrop, backdrop, backdrop, false), true)
+})

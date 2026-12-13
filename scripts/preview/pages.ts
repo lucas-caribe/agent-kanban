@@ -436,6 +436,7 @@ export function renderPages(cssUrl: string): Page[] {
     h = fill(h, 'board', board)
     if (detail) {
       h = swap(h, 'id="detail-modal" class="modal" hidden>', 'id="detail-modal" class="modal">')
+      h = fill(h, 'detail-alert', load.error ? v.errorHtml(load.error, 'dismiss') : '')
       h = h.replace(
         /(<aside\s+id="detail-view"[^>]*>)(<\/aside>)/,
         (_, open, close) => open + detail + close,
@@ -1063,6 +1064,17 @@ export function renderPages(cssUrl: string): Page[] {
           verdictDraft: 'Checked on a phone.',
         }),
         focus: { id: 'verdict-draft' },
+      }),
+    ),
+    page(
+      'tab-detail-error',
+      1280,
+      800,
+      'id="detail-alert"',
+      tab({
+        open: 'web-4',
+        detail: d(detailCard, { surface: 'tab' }),
+        error: 'Could not add the note: docket: another write held the board for 30s',
       }),
     ),
     page(
