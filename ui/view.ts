@@ -851,7 +851,7 @@ const phaseLabel = (n: number, phases: readonly Phase[]): string => {
 const prop = (name: string, value: string, top = false) =>
   `<div class="prop${top ? ' prop-top' : ''}"><dt>${name}</dt><dd>${value}</dd></div>`
 
-/** The card detail: the same screen in the sidebar and in the tab's right-hand pane. */
+/** The card detail: the same screen in the sidebar and in the tab's modal. */
 /** Find in the open card: a field, the match count and the previous, next and close buttons. */
 export function findBarHtml(query: string, mod: string): string {
   const btn = (action: string, label: string, key: string, icon: string) =>

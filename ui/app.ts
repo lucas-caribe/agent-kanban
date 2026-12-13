@@ -29,6 +29,7 @@ import {
 } from './model'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
+import { backdropCloses, modalKey, returnTo, trapTab } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
@@ -316,7 +317,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     $('refresh')?.classList.toggle('is-spinning', state.loading)
     const err = $('error-slot')
     // With no cards yet the error takes the list's place instead.
-    paint(err, state.error && state.cards ? errorHtml(state.error, 'dismiss') : '')
+    // Behind the tab's modal the error shows in the modal's own slot instead.
+    const alert = state.error && state.cards ? errorHtml(state.error, 'dismiss') : ''
+    const behind = surface === 'tab' && !!state.openId
+    paint(err, behind ? '' : alert)
+    paint($('detail-alert'), behind ? alert : '')
   }
 
   /** Whether the list shows cards, rather than an empty state: the footer's update line follows it. */
@@ -450,8 +455,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const view = $('detail-view')
     if (!view) return
     const open = !!state.openId
-    view.hidden = !open
-    document.body.classList.toggle('has-detail', open)
+    const modal = $('detail-modal')
+    const opening = open && !!modal?.hidden
+    ;(modal ?? view).hidden = !open
+    // The tab's board and header stay put under the modal and take no focus or clicks.
+    if (modal)
+      for (const el of document.querySelectorAll('.head, #phases, #error-slot, #board-frame'))
+        el.toggleAttribute('inert', open)
     if (surface === 'sidebar') $('list-view')!.hidden = open
     if (find && (!open || find.id !== state.openId)) {
       find = null
@@ -466,6 +476,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       paint(view, '')
       return
     }
+    // A modal that just opened takes focus; Tab then starts at its first control.
+    if (opening) view.focus({ preventScroll: true })
     // Keep the caret where it was across a redraw.
     const active = document.activeElement as HTMLTextAreaElement | null
     const draft = active?.dataset?.draft
@@ -638,16 +650,22 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     t.style.height = `${Math.min(t.scrollHeight + 2, 320)}px`
   }
 
+  /** The card the detail was opened from: it gets focus back on close, though a dependency link
+   * may have swapped the content since. */
+  let openedFrom: string | null = null
+
   async function openCard(id: string) {
     if (surface === 'sidebar' && !state.openId) ui.listScroll = window.scrollY
     save(openKey, state.board ? { board: state.board.file, id } : null)
     const view = $('detail-view')
+    if (!state.openId) openedFrom = id
     await Promise.all([store.open(id), Promise.resolve().then(() => view?.scrollTo?.(0, 0))])
     if (surface === 'sidebar') window.scrollTo(0, 0)
   }
 
   function closeCard() {
-    const id = state.openId
+    const id = returnTo(openedFrom, state.openId)
+    openedFrom = null
     find = null
     clearFind()
     store.closeDetail()
@@ -711,6 +729,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (state.detail) fitDesc()
   })
   document.addEventListener('click', (e) => {
+    // A click's target is the nearest common ancestor of its press and release, so it is the
+    // backdrop only when both landed there; a keyboard click never targets it.
+    const onBackdrop = !!(e.target as Element).classList?.contains('modal-backdrop')
+    if (state.openId && onBackdrop) {
+      if (backdropCloses(onBackdrop, !!state.sending?.pending)) closeCard()
+      return
+    }
     const link = mdLink(e)
     if (link) {
       e.preventDefault()
@@ -868,8 +893,34 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const typing = (el: Element | null) =>
     !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
+  /** The tab's detail is a modal: the board's own shortcuts wait and Tab stays inside it. */
+  const modalOpen = () => surface === 'tab' && !!state.openId
+  const FOCUSABLE =
+    'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable]'
+  function trapFocus(e: KeyboardEvent) {
+    const view = $('detail-view')
+    if (!view) return
+    // The whole modal: the pane and the alert beside it, so the alert's Dismiss is in the Tab order.
+    const items = [...($('detail-modal') ?? view).querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (el) => !el.matches(':disabled') && el.getClientRects().length > 0,
+    )
+    const to = trapTab(items.length, items.indexOf(e.target as HTMLElement), e.shiftKey)
+    if (to === null) return
+    e.preventDefault()
+    ;(items[to] ?? view).focus({ preventScroll: true })
+  }
+
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
+    if (modalOpen()) {
+      const act = modalKey(
+        e.key,
+        e.ctrlKey || e.metaKey,
+        !!t.closest?.('#detail-view, #detail-modal'),
+      )
+      if (act === 'ignore') return
+      if (act === 'tab') return trapFocus(e)
+    }
     if (drag?.ghost && e.key === 'Escape') {
       e.preventDefault()
       return endDrag(false)
@@ -923,7 +974,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       e.key === 'Escape' &&
       state.sending &&
       !state.sending.pending &&
-      (t === document.body || t.closest?.('#detail-view'))
+      (t === document.body || t.closest?.('#detail-view, #detail-modal'))
     ) {
       e.preventDefault()
       return cancelSend()

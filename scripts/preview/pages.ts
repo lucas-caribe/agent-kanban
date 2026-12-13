@@ -435,11 +435,15 @@ export function renderPages(cssUrl: string): Page[] {
     }
     h = fill(h, 'board', board)
     if (detail) {
-      h = swap(h, '<body class="surface-tab">', '<body class="surface-tab has-detail">')
       h = swap(
         h,
-        'class="pane" aria-label="Card detail" hidden>',
-        `class="pane" aria-label="Card detail">${detail}`,
+        '\n      hidden\n    >\n      <div class="modal-backdrop"',
+        '\n    >\n      <div class="modal-backdrop"',
+      )
+      h = fill(h, 'detail-alert', load.error ? v.errorHtml(load.error, 'dismiss') : '')
+      h = h.replace(
+        /(<aside\s+id="detail-view"[^>]*>)(<\/aside>)/,
+        (_, open, close) => open + detail + close,
       )
     }
     return finish(h, focus)
@@ -450,7 +454,7 @@ export function renderPages(cssUrl: string): Page[] {
     card('web-7', 'done', { title: 'Session cookie flags', verdict })
 
   const SIDE = { left: 21, top: 136, width: 318 }
-  const TABAT = { left: 862, top: 190, width: 396 }
+  const TABAT = { left: 390, top: 222, width: 500 }
   /** The send menu drawn open under its field, as ui/menu.ts draws it: the list and the footer in a
    * popover at a fixed spot (the field's own position on that page). */
   const menuOpen = (
@@ -1052,6 +1056,45 @@ export function renderPages(cssUrl: string): Page[] {
       }),
     ),
     page(
+      'tab-detail-close-box',
+      1280,
+      800,
+      'class="close-box"',
+      tab({
+        open: 'web-4',
+        detail: d(detailCard, {
+          surface: 'tab',
+          closing: true,
+          verdictDraft: 'Checked on a phone.',
+        }),
+        focus: { id: 'verdict-draft' },
+      }),
+    ),
+    page(
+      'tab-detail-error',
+      1280,
+      800,
+      'Could not add the note',
+      tab({
+        open: 'web-4',
+        detail: d(detailCard, { surface: 'tab' }),
+        error: 'Could not add the note: docket: another write held the board for 30s',
+      }),
+    ),
+    page(
+      'tab-detail-long-desc',
+      1280,
+      640,
+      'Show less',
+      tab({
+        open: 'web-4',
+        detail: d(
+          { ...descLongCard, description: `${descLong}\n\n${descLong}` },
+          { surface: 'tab', descLong: true, descOpen: true },
+        ),
+      }),
+    ),
+    page(
       'tab-detail-done',
       1280,
       800,
@@ -1071,5 +1114,5 @@ export function renderPages(cssUrl: string): Page[] {
       'class="error"',
       tab({ cards: null, error: 'Could not read the board: docket exited with 1.' }),
     ),
-  ]
+  ].flatMap((p) => (p.name.startsWith('tab-detail') ? themed(p) : [p]))
 }

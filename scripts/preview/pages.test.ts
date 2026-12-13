@@ -59,6 +59,9 @@ test('each tab detail page marks the card its detail shows', () => {
   for (const [name, id] of [
     ['tab-detail-focus', 'web-4'],
     ['tab-detail-done', 'web-8'],
+    ['tab-detail-close-box', 'web-4'],
+    ['tab-detail-error', 'web-4'],
+    ['tab-detail-long-desc', 'web-4'],
   ]) {
     const h = html(name)
     const open = [...h.matchAll(/class="card[^"]*is-open[^"]*"[^>]*data-open="([^"]+)"/g)]
