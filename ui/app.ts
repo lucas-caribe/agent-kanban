@@ -900,7 +900,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   function trapFocus(e: KeyboardEvent) {
     const view = $('detail-view')
     if (!view) return
-    const items = [...view.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    // The whole modal: the pane and the alert beside it, so the alert's Dismiss is in the Tab order.
+    const items = [...($('detail-modal') ?? view).querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
       (el) => !el.matches(':disabled') && el.getClientRects().length > 0,
     )
     const to = trapTab(items.length, items.indexOf(e.target as HTMLElement), e.shiftKey)
