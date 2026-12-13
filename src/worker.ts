@@ -121,8 +121,8 @@ const MAX_TEXT = 4000
 const MAX_REV = 64
 /** The CLI waits up to 30 s for the board lock; allow for that and its page rebuild. */
 export const CLI_TIMEOUT_MS = 45_000
-/** After a send, the same target takes no other for this long (tests shorten it). */
-export const SEND_COOLDOWN = { ms: 5000 }
+/** After a send, the same target takes no other for `ms`, timed by `now` (tests shorten the one and move the other). */
+export const SEND_COOLDOWN = { ms: 5000, now: (): number => Date.now() }
 /** How long the Orca CLI may take to list agents, to hand a chat a prompt, and to start a new chat
  * (tests shorten them). A launch waits for the chat session to come up, which takes longer than a send. */
 export const ORCA_TIMEOUTS = { listMs: 15_000, sendMs: 20_000, launchMs: 45_000 }
@@ -879,7 +879,7 @@ export default function activate(
         `Orca's command-line tool was not found, so a chat cannot start here. Nothing was sent: pick Terminal under Open in.`,
       )
     // One send per target at a time, and a pause after each: a double press or a second page sends nothing.
-    if ((busyUntil.get(t.key) ?? 0) > Date.now())
+    if ((busyUntil.get(t.key) ?? 0) > SEND_COOLDOWN.now())
       throw new Error(
         `A card just went to ${t.label} in ${t.workspace}. Nothing was sent: wait a few seconds and try again.`,
       )
@@ -993,7 +993,7 @@ export default function activate(
       cardError = await recordSession(b, card.id, link, going, 'Sent')
     } finally {
       // The gate stays shut for the cooldown whatever happened, a timeout included.
-      busyUntil.set(t.key, Date.now() + SEND_COOLDOWN.ms)
+      busyUntil.set(t.key, SEND_COOLDOWN.now() + SEND_COOLDOWN.ms)
     }
     return {
       target: t,

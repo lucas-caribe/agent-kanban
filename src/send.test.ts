@@ -483,9 +483,19 @@ test('targets follow the grants: without agent:read and terminal:send no agent i
   await w.deactivate()
 })
 
+/** Waits until `done()` holds, polling every few ms; fails with `what` after `limitMs`. */
+async function waitFor(done: () => boolean, what: string, limitMs = 10_000): Promise<void> {
+  const end = Date.now() + limitMs
+  while (!done()) {
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`)
+    await new Promise((r) => setTimeout(r, 5))
+  }
+}
+
 test('one send per target at a time, then a cooldown; another target is not held up', async () => {
-  const before = main.SEND_COOLDOWN.ms
-  main.SEND_COOLDOWN.ms = 200
+  const before = { ...main.SEND_COOLDOWN }
+  let clock = 0
+  main.SEND_COOLDOWN.now = () => clock
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   const h = mockHost({
@@ -506,7 +516,8 @@ test('one send per target at a time, then a cooldown; another target is not held
   const w = await worker(h)
   try {
     const first = send(w, { kind: 'agent', terminalId: 't-idle' })
-    await new Promise((r) => setTimeout(r, 20))
+    // The first send types into the terminal only once its target is held.
+    await waitFor(() => h.callsOf('terminal.sendText').length === 1, 'the first send to type')
     // While the first is in flight, and during the cooldown after it: refused, nothing typed.
     await assert.rejects(
       () => send(w, { kind: 'agent', terminalId: 't-idle' }),
@@ -530,11 +541,11 @@ test('one send per target at a time, then a cooldown; another target is not held
     )
     assert.equal(h.callsOf('terminal.sendText').length, 1)
     assert.equal(h.callsOf('agent.launch').length, 1)
-    await new Promise((r) => setTimeout(r, 230))
+    clock += main.SEND_COOLDOWN.ms
     await send(w, { kind: 'agent', terminalId: 't-idle' })
     assert.equal(h.callsOf('terminal.sendText').length, 2)
   } finally {
-    main.SEND_COOLDOWN.ms = before
+    Object.assign(main.SEND_COOLDOWN, before)
     await w.deactivate()
   }
 })
@@ -739,8 +750,9 @@ test("without Orca's CLI, or when it fails, the preview has no chats and a chat 
 })
 
 test('a chat takes one send at a time, then a cooldown', async () => {
-  const before = main.SEND_COOLDOWN.ms
-  main.SEND_COOLDOWN.ms = 200
+  const before = { ...main.SEND_COOLDOWN }
+  let clock = 0
+  main.SEND_COOLDOWN.now = () => clock
   orcaWorld(CHATS)
   const w = await worker()
   try {
@@ -752,11 +764,11 @@ test('a chat takes one send at a time, then a cooldown', async () => {
     // Another chat is another target.
     await send(w, { kind: 'chat', sessionId: sid(2) })
     assert.equal(orcaSends().length, 2)
-    await new Promise((r) => setTimeout(r, 230))
+    clock += main.SEND_COOLDOWN.ms
     await send(w, { kind: 'chat', sessionId: sid(1) })
     assert.equal(orcaSends().length, 3)
   } finally {
-    main.SEND_COOLDOWN.ms = before
+    Object.assign(main.SEND_COOLDOWN, before)
     orcaWorld()
     await w.deactivate()
   }
