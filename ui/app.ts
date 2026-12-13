@@ -398,7 +398,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     // A dropped or closed card shows in its new column while its write runs.
-    const { moving } = state
+    const { moving } = store
     const placed = (c: Card): Status => (moving?.id === c.id ? moving.to : c.status)
     const cards = visible()
     const shut = folded()
@@ -544,14 +544,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     runFind(false)
   }
 
-  /** The card the Close card dialog closes: on the board, or the open card. */
-  const closingCard = (): Card | null => {
-    const id = state.closing?.id
-    return (id && store.cardOf(id)) || null
-  }
   /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt) on the open card. */
   function dialogKind(): DialogKind | null {
-    if (state.closing && closingCard()) return 'close'
+    if (store.closingCard()) return 'close'
     const id = state.detail?.id
     return id && (state.sending?.id === id || state.sent?.id === id) ? 'send' : null
   }
@@ -565,7 +560,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const box = $('dialog-box')
     if (!layer || !box) return
     const kind = dialogKind()
-    const c = kind === 'close' ? closingCard() : state.detail
+    const c = kind === 'close' ? store.closingCard() : state.detail
     const html =
       kind === 'close' && c
         ? closeDialogHtml(c, {
@@ -574,6 +569,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             busy: store.busy,
             error: state.error,
             changed: state.closing?.changed ?? null,
+            gone: !!state.closing?.gone,
           })
         : kind === 'send' && c
           ? sendDialogHtml(c, {
@@ -783,15 +779,21 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   }
 
   /** Shuts the dialog that is up without its action (Cancel, Esc, a click outside, the receipt's
-   * Close); not while its send or close is in flight. Focus goes back to what opened it. */
+   * Close); not while its send or close is in flight. Focus goes back to what opened it, or to the
+   * detail's status row when a redraw removed that. */
   function cancelDialog() {
+    const kind = dialogKind()
+    const inDetail = !!state.detail && (kind !== 'close' || state.closing?.id === state.detail.id)
     const shut =
-      dialogKind() === 'close'
+      kind === 'close'
         ? store.cancelClose()
         : state.sending
           ? store.cancelSend()
           : (store.dismissSent(), true)
-    if (shut) wantControl = dialogFrom
+    if (shut)
+      wantControl =
+        dialogFrom &&
+        dialogReturn(dialogFrom, false, inDetail, !!document.querySelector(dialogFrom))
   }
   /** The Close card dialog just opened from `from` (a selector): focus starts in the verdict. */
   function closeOpened(from: string) {

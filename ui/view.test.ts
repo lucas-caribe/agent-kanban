@@ -262,6 +262,33 @@ test('the Close card dialog says what changed under it, in words, above the verd
     assert.equal(notice(none).includes('role="status"'), false)
 })
 
+test('the Close card dialog of a card closed elsewhere, or gone from the board, keeps the verdict to copy with Close card off', () => {
+  const base = { verdict: 'Checked <b>', writing: false, busy: false, error: '' }
+  const done = closeDialogHtml(card('web-1', 'done'), { ...base, changed: ['title'] })
+  assert.ok(done.includes('This card is already Done'))
+  assert.ok(
+    done.includes('It was closed while the dialog was open. The verdict stays here to copy.'),
+  )
+  assert.equal(done.includes('This card changed'), false)
+  const gone = closeDialogHtml(card('web-1', 'review'), { ...base, gone: true })
+  assert.ok(gone.includes('This card is no longer on the board'))
+  assert.ok(gone.includes('It was removed while the dialog was open.'))
+  for (const h of [done, gone]) {
+    assert.ok(h.indexOf('role="status"') < h.indexOf('for="verdict-draft"'))
+    assert.match(h, /id="verdict-draft"[^>]* readonly>Checked &lt;b&gt;<\/textarea>/)
+    assert.match(h, /data-action="close" disabled>/)
+    assert.match(h, /data-action="cancel-close">/)
+    assert.equal(h.includes('to close'), false)
+    assert.equal(h.includes('optional'), false)
+  }
+  // With no verdict typed there is nothing to copy.
+  const blank = closeDialogHtml(card('web-1', 'done'), { ...base, verdict: '' })
+  assert.equal(blank.includes('to copy'), false)
+  // While a write runs Cancel waits too.
+  const busy = closeDialogHtml(card('web-1', 'done'), { ...base, busy: true })
+  assert.match(busy, /data-action="cancel-close" disabled>/)
+})
+
 test('the tab detail closes with a button, the sidebar one goes back', () => {
   const c = card('web-1', 'pending')
   assert.ok(detailHtml([c], c, detail).includes('class="back"'))

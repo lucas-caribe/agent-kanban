@@ -41,6 +41,12 @@ export const SEND_TIMEOUT_MS = 120_000
 
 export type WriteKind = 'move' | 'note' | 'close'
 
+/** What one write did: `wrote` once the CLI took it, `reloaded` once the board was read after it. */
+type Done = { wrote: boolean; reloaded: boolean }
+
+/** Why a write is not sent while the board on screen is unsure (a failed list and board lookup). */
+export const UNSURE = 'The board could not be read, so nothing is saved until it loads again.'
+
 /** What a drop did: nothing (`same` column, or `refused`: no such card or column, or a write already
  * running), opened the Close card dialog (`ask`, a drop on Done), or wrote (`moved`, `failed`). */
 export type DropResult = 'same' | 'refused' | 'ask' | 'moved' | 'failed'
@@ -69,8 +75,8 @@ export type State = {
   noteDraft: string
   /** The statuses this board takes, in column order (a roadmap has no blocked). */
   statuses: Status[]
-  /** A dropped card, or one being closed, shown in its new column while the write runs. */
-  moving: { id: string; to: Status } | null
+  /** A dropped card, or one being closed, shown in its new column of its board while the write runs. */
+  moving: { board: string; id: string; to: Status } | null
   sending: Sending | null
   sent: Sent | null
   /** Whether agents know about the boards (Agent Kanban's Claude skill); null until the worker answers. */
@@ -88,12 +94,15 @@ export type State = {
 /** The card the Close card dialog closes, and the verdict typed for it, which may stay blank.
  * `rev` is the revision of the card the dialog was opened on (null when the card carried none);
  * the worker refuses the close when the card has changed since. After a refusal `rev` is the
- * card's current one and `changed` the fields that differed, shown until the dialog closes. */
+ * card's current one and `changed` the fields that differed, shown until the dialog closes.
+ * `gone`: the card as last seen, once a reload no longer lists it; the dialog shows it, with
+ * nothing left to close, until Cancel. */
 export type Closing = {
   id: string
   verdict: string
   rev: string | null
   changed: CardField[] | null
+  gone: Card | null
 }
 
 /** Send to agent on the open card: the prompt the worker built, its targets in order and the one
@@ -179,6 +188,10 @@ export function createStore(
 
   /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
   let retry = false
+  /** A list failed and so did the lookup of the board it should show: what is on screen may belong
+   * to a board no longer in focus. It stays, but nothing is written until a load succeeds, and the
+   * next `changed()` loads, board moved or not. */
+  let unsure = false
 
   const resetDetail = () => {
     state.openId = null
@@ -201,6 +214,7 @@ export function createStore(
     try {
       const answer = await api.request('kanban.list', where)
       if (seq !== loads) return
+      unsure = false
       const file = answer.board?.file ?? null
       // The focused workspace now shows another board: the open card belonged to the last one.
       if (state.cards && file !== (state.board?.file ?? null)) {
@@ -208,6 +222,8 @@ export function createStore(
         state.live = NO_LIVE
         onSwitch()
       }
+      const k = state.closing
+      const seen = k ? cardOf(k.id) : undefined
       state.board = answer.board ?? null
       state.workspace = answer.workspace ?? null
       state.cards = answer.cards
@@ -235,6 +251,8 @@ export function createStore(
           : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)
       }
+      // The dialog's card left the board: the dialog stays, with nothing to close, until Cancel.
+      if (k && state.closing === k) k.gone = byId(answer.cards, k.id) ? null : (seen ?? k.gone)
       void loadLive()
     } catch (e) {
       if (seq === loads) await dropIfSwitched(seq)
@@ -275,14 +293,17 @@ export function createStore(
   }
 
   /** A failed list after the focused workspace moved to another board: the cards on screen belong
-   * to the last board, so they go, rather than stay on screen and writable. */
+   * to the last board, so they go, rather than stay on screen and writable. When the lookup fails
+   * too, everything stays on screen, unwritable until a load succeeds. */
   async function dropIfSwitched(seq: number): Promise<void> {
     const w: Where | null = await api.request('kanban.where', where).catch(() => null)
-    if (seq !== loads || (w && (w.board?.file ?? null) === (state.board?.file ?? null))) return
+    if (seq !== loads) return
+    unsure = !w
+    if (!w || (w.board?.file ?? null) === (state.board?.file ?? null)) return
     if (state.cards) onSwitch()
     resetDetail()
-    state.board = w?.board ?? null
-    state.workspace = w?.workspace ?? null
+    state.board = w.board ?? null
+    state.workspace = w.workspace ?? null
     state.live = NO_LIVE
     state.cards = null
     state.updated = ''
@@ -348,7 +369,7 @@ export function createStore(
       kind: WriteKind,
       name: string,
       input: Input,
-      done: { wrote: boolean },
+      done: Done,
       after: () => void,
       refused: (answer: WriteResult) => void,
     ) => {
@@ -357,8 +378,9 @@ export function createStore(
       try {
         const answer = (await api.request(name, input)) as WriteResult
         // A refused write wrote nothing: the answer's card still goes to the board and the open detail.
-        done.wrote = !answer.changed
-        if (answer.changed && answer.card && state.board?.file === input.board) {
+        const refusal = !!answer.changed || !!answer.closedElsewhere
+        done.wrote = !refusal
+        if (refusal && answer.card && state.board?.file === input.board) {
           const fresh = answer.card
           state.cards = state.cards?.map((c) => (c.id === fresh.id ? fresh : c)) ?? null
         }
@@ -368,7 +390,7 @@ export function createStore(
           reads++ // a full read still out predates this card: its reply is dropped
           state.detail = answer.card
         }
-        if (answer.changed) refused(answer)
+        if (refusal) refused(answer)
         else after()
       } catch (e) {
         state.error = message(e)
@@ -386,6 +408,7 @@ export function createStore(
       // send the note twice.
       try {
         await load({ quiet: true })
+        done.reloaded = true
       } catch (e) {
         state.error = `Saved. Reloading the board failed: ${message(e)}`
       }
@@ -393,19 +416,21 @@ export function createStore(
     emit,
   )
 
-  /** One write through the worker; resolves true when the CLI took it. A second call while one
-   * runs is dropped. */
+  /** One write through the worker: `wrote` once the CLI took it, and `reloaded` once the board was
+   * read again after it. A second call while one runs is dropped, as is any while the board on
+   * screen is unsure. */
   async function write(
     kind: WriteKind,
     name: string,
     input: Input,
     after: () => void = () => {},
     refused: (answer: WriteResult) => void = () => {},
-  ): Promise<boolean> {
-    const done = { wrote: false }
-    await gate.call(kind, name, input, done, after, refused)
+  ): Promise<Done> {
+    const done: Done = { wrote: false, reloaded: false }
+    if (unsure) state.error = UNSURE
+    else await gate.call(kind, name, input, done, after, refused)
     emit()
-    return done.wrote
+    return done
   }
 
   /** A dropped or closed card shows in its new column while the write runs, through the same gate
@@ -419,9 +444,9 @@ export function createStore(
     after?: () => void,
     refused?: (answer: WriteResult) => void,
   ): Promise<DropResult> {
-    state.moving = { id: c.id, to }
+    state.moving = { board: input.board, id: c.id, to }
     emit()
-    const ok = await write(
+    const done = await write(
       kind,
       kind === 'move' ? 'kanban.move' : 'kanban.close',
       input,
@@ -430,12 +455,12 @@ export function createStore(
     )
     state.moving = null
     // Saved, but the reload after it failed: show the card where the write put it.
-    if (ok && state.cards && state.board?.file === input.board)
+    if (done.wrote && !done.reloaded && state.cards && state.board?.file === input.board)
       state.cards = state.cards.map((x) =>
         x.id === c.id && x.status === c.status ? { ...x, status: to } : x,
       )
     emit()
-    return ok ? 'moved' : 'failed'
+    return done.wrote ? 'moved' : 'failed'
   }
 
   /** The card `id`: the open card when it is that one (its write's answer can be newer than the
@@ -449,7 +474,7 @@ export function createStore(
     const c = cardOf(id)
     if (!c || !state.board || c.status === 'done' || gate.busy || state.moving) return false
     if (state.closing || state.sending || state.sent) return false
-    state.closing = { id, verdict: '', rev: c.rev ?? null, changed: null }
+    state.closing = { id, verdict: '', rev: c.rev ?? null, changed: null, gone: null }
     state.error = ''
     emit()
     return true
@@ -479,6 +504,12 @@ export function createStore(
     get busy() {
       return gate.busy
     },
+    /** The card a write moves on the board on screen, and its new column; none for a write that
+     * started on another board. */
+    get moving(): { id: string; to: Status } | null {
+      const m = state.moving
+      return m && m.board === state.board?.file ? m : null
+    },
     load: (opts?: { quiet?: boolean }) => guard(() => load(opts)),
     open,
     closeDetail,
@@ -493,7 +524,7 @@ export function createStore(
         return Promise.resolve()
       const moved =
         mtime !== state.mtime || (board !== undefined && board !== (state.board?.file ?? null))
-      if (moved) return guard(() => load({ quiet: true }))
+      if (moved || unsure) return guard(() => load({ quiet: true }))
       return retry && state.openId ? read(state.openId, false) : Promise.resolve()
     },
     /** Whether agents know about the boards, from the worker. */
@@ -551,7 +582,7 @@ export function createStore(
         startClose(c.id)
         return Promise.resolve(false)
       }
-      return write('move', 'kanban.move', { id: c.id, status, board: b })
+      return write('move', 'kanban.move', { id: c.id, status, board: b }).then((d) => d.wrote)
     },
     note(): Promise<boolean> {
       const c = state.detail
@@ -562,7 +593,7 @@ export function createStore(
         'kanban.note',
         { id: c.id, text: state.noteDraft, board: b },
         () => (state.noteDraft = ''),
-      )
+      ).then((d) => d.wrote)
     },
     startClose,
     /** The Close card dialog's Close card: closes its card with the verdict typed, which may be
@@ -572,7 +603,8 @@ export function createStore(
       const k = state.closing
       const board = state.board?.file
       const c = k ? cardOf(k.id) : undefined
-      if (!k || !board || !c || c.status === 'done' || gate.busy || state.moving) return false
+      if (!k || k.gone || !board || !c || c.status === 'done' || gate.busy || state.moving)
+        return false
       const done = () => {
         if (state.closing === k) state.closing = null
       }
@@ -596,6 +628,12 @@ export function createStore(
     },
     drop,
     cardOf,
+    /** The card of the Close card dialog: the open card or the board's, else as it was before it
+     * left the board. */
+    closingCard(): Card | null {
+      const k = state.closing
+      return k ? (cardOf(k.id) ?? k.gone) : null
+    },
     /** Send to agent: opens the send dialog on the open card's preview (the worker's prompt and
      * targets). A card whose send is still out opens it pending, so it cannot go out twice.
      * Resolves true when the dialog this call opened is still the one up (loaded) or was shut by

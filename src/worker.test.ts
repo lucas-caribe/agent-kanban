@@ -688,6 +688,63 @@ test('a workspace on another host has no board here, and no init', async () => {
   await worker.deactivate()
 })
 
+nodeTest(
+  'a close of a card already Done writes nothing: its own retry gets the card, one closed elsewhere a refusal',
+  { skip: !existsSync(REAL) },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'board-d-'))
+    const done = (id: string, notes: string[]) => ({
+      id,
+      project: 't',
+      title: id,
+      status: 'done',
+      notes,
+    })
+    const file = register(
+      dir,
+      JSON.stringify({
+        updated: 'x',
+        cards: [
+          done('t-1', ['2026-01-01 00:00 closed: Checked on staging.']),
+          done('t-2', ['2026-01-01 00:00 closed']),
+        ],
+      }),
+    )
+    const worker = await mountWorker(real, { host: hostAt(dir) })
+    const board = ((await worker.request('kanban.list')) as any).board.file
+    const before = readFileSync(file, 'utf8')
+    const close = (id: string, verdict: string) =>
+      worker.request('kanban.close', { id, verdict, board }) as Promise<any>
+    // The same verdict, trimmed, is this close's own retry: answered with the card, as after a close.
+    for (const [id, verdict] of [
+      ['t-1', 'Checked on staging.'],
+      ['t-1', '  Checked on staging.\n'],
+      ['t-2', ''],
+      ['t-2', ' '],
+    ]) {
+      const out = await close(id, verdict)
+      assert.equal(out.closedElsewhere, undefined, `${id} ${JSON.stringify(verdict)}`)
+      assert.equal(out.card.id, id)
+      assert.equal(out.card.status, 'done')
+    }
+    // Another verdict, or one where the card has none, or none where it has one: closed elsewhere.
+    for (const [id, verdict] of [
+      ['t-1', 'Something else.'],
+      ['t-1', ''],
+      ['t-2', 'Checked.'],
+    ]) {
+      const out = await close(id, verdict)
+      assert.equal(out.closedElsewhere, true, `${id} ${JSON.stringify(verdict)}`)
+      assert.equal(out.changed, undefined)
+      assert.equal(out.mtime, null)
+      assert.equal(out.card.status, 'done')
+    }
+    assert.equal(readFileSync(file, 'utf8'), before)
+    assert.equal(worker.posts.filter((p) => p.event === 'kanban.changed').length, 0)
+    await worker.deactivate()
+  },
+)
+
 test('a roadmap board is read and written through the repo card CLI, with no board file or registry entry', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-r-'))
   mkdirSync(join(dir, 'roadmap'))

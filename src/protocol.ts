@@ -145,6 +145,9 @@ export interface WriteResult {
   /** Set when a close was refused because the card's definition differs from the `rev` the close
    * carried: the fields that differ. Nothing was written; `card` is the card as it is now. */
   changed?: CardField[]
+  /** Set when a close was refused because the card was already Done with another verdict, or none
+   * while this close has one: it was closed elsewhere. Nothing was written; `card` is the card as it is now. */
+  closedElsewhere?: true
 }
 
 /** The definition fields a card's `rev` covers (`what` is a roadmap card's description). */
@@ -224,7 +227,8 @@ declare module 'orca' {
     'kanban.move': { input: { id: string; status: Status; board: string }; output: WriteResult }
     /** `kanban note <id> <text>`. The text reaches the CLI verbatim. */
     'kanban.note': { input: { id: string; text: string; board: string }; output: WriteResult }
-    /** `kanban close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done. */
+    /** `kanban close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done.
+     * A card already Done is not closed again: see `WriteResult.closedElsewhere`. */
     'kanban.close': {
       input: { id: string; verdict: string; board: string; rev?: string }
       output: WriteResult

@@ -1666,6 +1666,11 @@ button.dep:hover {
   color: var(--fg-3);
 }
 
+/* A verdict kept for copying once its card cannot be closed. */
+.input[readonly] {
+  color: var(--fg-2);
+}
+
 /* A box's control row: the hint on the left, compact buttons on the right, as far from the right
    and bottom edges as the box's text is from its left edge. */
 .composer-foot {
