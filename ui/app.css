@@ -2723,10 +2723,17 @@ body.is-dragging * {
   align-items: center;
   box-sizing: border-box;
   padding: 48px 24px;
+}
+
+/* The dimmed backdrop: fills the modal behind the box and the alert. */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: color-mix(in srgb, #000 52%, transparent);
 }
 
-html.dark .modal {
+html.dark .modal-backdrop {
   background: color-mix(in srgb, #000 55%, transparent);
 }
 

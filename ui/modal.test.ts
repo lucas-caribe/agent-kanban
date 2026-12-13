@@ -1,6 +1,6 @@
 // The tab's card detail as a modal (ui/modal.ts): its keys, its focus trap, its backdrop.
 import { assert, test } from 'orca/testing'
-import { backdropClick, modalKey, returnTo, trapTab } from './modal'
+import { backdropCloses, modalKey, returnTo, trapTab } from './modal'
 
 test('Tab stays in the modal wherever focus is', () => {
   assert.equal(modalKey('Tab', false, true), 'tab')
@@ -49,46 +49,14 @@ test('a modal with no controls keeps focus on itself', () => {
   assert.equal(trapTab(0, -1, true), -1)
 })
 
-test('a click closes the modal only when it began and ended on the backdrop', () => {
-  const backdrop = {}
-  const box = {}
-  assert.equal(backdropClick(backdrop, backdrop, backdrop), true)
-  assert.equal(backdropClick(box, backdrop, backdrop), false)
-  assert.equal(backdropClick(backdrop, box, backdrop), false)
-  assert.equal(backdropClick(null, backdrop, backdrop), false)
-})
-
 test('focus goes back to the card the modal was opened from', () => {
   assert.equal(returnTo('web-4', 'web-9'), 'web-4')
   assert.equal(returnTo(null, 'web-9'), 'web-9')
   assert.equal(returnTo(null, null), null)
 })
 
-test('a press on the box that is released on the backdrop, or the other way, does not close', () => {
-  const backdrop = {}
-  const box = {}
-  // The click's target is the common ancestor of press and release, so only those two decide.
-  assert.equal(backdropClick(box, backdrop, backdrop), false)
-  assert.equal(backdropClick(backdrop, box, backdrop), false)
-  assert.equal(backdropClick(backdrop, backdrop, backdrop), true)
-})
-
-test('a backdrop click does not close the modal while a send is in flight', () => {
-  const backdrop = {}
-  assert.equal(backdropClick(backdrop, backdrop, backdrop, true), false)
-  assert.equal(backdropClick(backdrop, backdrop, backdrop, false), true)
-})
-
-test('a press on the box released on the backdrop, or the other way, does not close', () => {
-  const backdrop = {}
-  const box = {}
-  assert.equal(backdropClick(box, backdrop, backdrop), false)
-  assert.equal(backdropClick(backdrop, box, backdrop), false)
-  assert.equal(backdropClick(backdrop, backdrop, backdrop), true)
-})
-
-test('a backdrop click does not close the modal while a send is in flight', () => {
-  const backdrop = {}
-  assert.equal(backdropClick(backdrop, backdrop, backdrop, true), false)
-  assert.equal(backdropClick(backdrop, backdrop, backdrop, false), true)
+test('a click on the backdrop closes the modal, but not while a send is in flight', () => {
+  assert.equal(backdropCloses(true, false), true)
+  assert.equal(backdropCloses(true, true), false)
+  assert.equal(backdropCloses(false, false), false)
 })

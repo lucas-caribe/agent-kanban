@@ -22,16 +22,11 @@ export function trapTab(count: number, index: number, backwards: boolean): numbe
   return null
 }
 
-/** A click on the backdrop closes the modal only when the press and the release both landed on it,
- * so a text selection that ends outside the box does not, and not while a send is in flight, so its
- * receipt or warning is not lost. */
-export function backdropClick(
-  pressed: unknown,
-  released: unknown,
-  backdrop: unknown,
-  sending = false,
-): boolean {
-  return !sending && pressed === backdrop && released === backdrop
+/** Whether a click closes the modal: its target is the backdrop element (a click's target is the
+ * nearest common ancestor of the press and the release, so both landed there), and no send is in
+ * flight, so the send's receipt or warning is not lost. */
+export function backdropCloses(onBackdrop: boolean, sending: boolean): boolean {
+  return onBackdrop && !sending
 }
 
 /** The card that gets focus back when the modal closes: the one it was opened from, even after a

@@ -29,7 +29,7 @@ import {
 } from './model'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
-import { backdropClick, modalKey, returnTo, trapTab } from './modal'
+import { backdropCloses, modalKey, returnTo, trapTab } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
@@ -728,20 +728,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   window.addEventListener('resize', () => {
     if (state.detail) fitDesc()
   })
-  // A click on the dimmed backdrop closes the modal, when the press began there too.
-  // The click's own target is the common ancestor of the press and the release, so both are kept.
-  let pressedOn: EventTarget | null = null
-  let releasedOn: EventTarget | null = null
-  document.addEventListener('pointerdown', (e) => (pressedOn = e.target))
-  document.addEventListener('pointerup', (e) => (releasedOn = e.target))
   document.addEventListener('click', (e) => {
-    const backdrop = $('detail-modal')
-    if (
-      backdrop &&
-      state.openId &&
-      backdropClick(pressedOn, releasedOn, backdrop, !!state.sending?.pending)
-    )
-      return closeCard()
+    // A click's target is the nearest common ancestor of its press and release, so it is the
+    // backdrop only when both landed there; a keyboard click never targets it.
+    const onBackdrop = !!(e.target as Element).classList?.contains('modal-backdrop')
+    if (state.openId && onBackdrop) {
+      if (backdropCloses(onBackdrop, !!state.sending?.pending)) closeCard()
+      return
+    }
     const link = mdLink(e)
     if (link) {
       e.preventDefault()

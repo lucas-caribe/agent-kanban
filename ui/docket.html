@@ -61,15 +61,16 @@
         </button>
       </div>
     </div>
-    <div id="detail-modal" class="modal" hidden>
-      <aside
-        id="detail-view"
-        class="pane"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Card detail"
-        tabindex="-1"
-      ></aside>
+    <div
+      id="detail-modal"
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Card detail"
+      hidden
+    >
+      <div class="modal-backdrop"></div>
+      <aside id="detail-view" class="pane" tabindex="-1"></aside>
       <div id="detail-alert" class="modal-alert"></div>
     </div>
     <script type="module" src="./docket.ts"></script>

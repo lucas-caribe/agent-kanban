@@ -435,7 +435,11 @@ export function renderPages(cssUrl: string): Page[] {
     }
     h = fill(h, 'board', board)
     if (detail) {
-      h = swap(h, 'id="detail-modal" class="modal" hidden>', 'id="detail-modal" class="modal">')
+      h = swap(
+        h,
+        '\n      hidden\n    >\n      <div class="modal-backdrop"',
+        '\n    >\n      <div class="modal-backdrop"',
+      )
       h = fill(h, 'detail-alert', load.error ? v.errorHtml(load.error, 'dismiss') : '')
       h = h.replace(
         /(<aside\s+id="detail-view"[^>]*>)(<\/aside>)/,
@@ -1070,7 +1074,7 @@ export function renderPages(cssUrl: string): Page[] {
       'tab-detail-error',
       1280,
       800,
-      'id="detail-alert"',
+      'Could not add the note',
       tab({
         open: 'web-4',
         detail: d(detailCard, { surface: 'tab' }),
