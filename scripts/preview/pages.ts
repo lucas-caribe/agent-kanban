@@ -1162,28 +1162,6 @@ export function renderPages(cssUrl: string): Page[] {
       }),
     ),
     page(
-      'tab-detail-short',
-      1280,
-      400,
-      'id="find-input"',
-      tab({
-        open: 'web-4',
-        detail: d(findCard, { surface: 'tab', find: { query: 'settings' }, sending: newAgent }),
-        focus: { id: 'detail-view' },
-      }),
-    ),
-    page(
-      'tab-detail-short-scrolled',
-      1280,
-      400,
-      'id="find-input"',
-      tab({
-        open: 'web-4',
-        detail: d(findCard, { surface: 'tab', find: { query: 'settings' }, sending: newAgent }),
-        focus: { id: 'detail-view', bodyScroll: 200 },
-      }),
-    ),
-    page(
       'tab-detail-done',
       1280,
       800,
