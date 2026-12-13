@@ -158,8 +158,9 @@ def entry_of(sessions, session):
 def link_session(target, session, via, add):
     """Fills in the keys the card's entry for session (entry_of) lacks; when the card has no entry
     for it and add is true, appends one dated now. One entry per session, oldest first. An entry
-    found by its agent session id in another terminal takes that terminal and its pane (the
-    conversation was reopened there); a pane the new terminal lacks is dropped."""
+    found by its agent session id in another terminal takes that terminal, its pane (one the write
+    lacks is dropped), and its workspace and worktree when the write names either; a move that
+    names neither stays in the entry's workspace, as Resume reopens a session there."""
     sessions = target.get("sessions") or []
     entry = entry_of(sessions, session)
     if entry is not None:
@@ -167,6 +168,9 @@ def link_session(target, session, via, add):
         if moved:
             entry["terminal"] = session["terminal"]
             entry.pop("pane", None)
+            if session.get("workspace") or session.get("worktree"):
+                entry.pop("workspace", None)
+                entry.pop("worktree", None)
         for k in SESSION_KEYS:
             if session.get(k) and not entry.get(k):
                 entry[k] = session[k]

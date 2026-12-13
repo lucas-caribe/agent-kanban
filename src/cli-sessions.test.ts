@@ -329,6 +329,86 @@ test(
 )
 
 test(
+  "a session reopened in another workspace takes that terminal's workspace and worktree; a move that names neither keeps them",
+  { skip },
+  () => {
+    const b = boardOf()
+    const sent = ['--workspace', 'ws-a', '--resume', 'r-1', '--agent', 'claude']
+    assert.equal(
+      b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 'term_1', ...sent, '--progress').code,
+      0,
+    )
+    const at = b.sessions()[0].at
+    // The agent's own write from term_1 fills in the worktree.
+    const first = {
+      ORCA_TERMINAL_HANDLE: 'term_1',
+      ORCA_WORKSPACE_ID: 'repo-uuid::/w/a',
+      CLAUDE_CODE_SESSION_ID: 'r-1',
+    }
+    assert.equal(b.run(first, 'note', 'web-1', 'one').code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at,
+        via: 'sent',
+        agent: 'claude',
+        workspace: 'ws-a',
+        worktree: 'repo-uuid::/w/a',
+        terminal: 'term_1',
+        resume: 'r-1',
+      },
+    ])
+    // The same agent session reopened in another workspace's terminal: the entry takes that
+    // terminal's worktree and drops the old workspace.
+    const second = {
+      ...first,
+      ORCA_TERMINAL_HANDLE: 'term_2',
+      ORCA_WORKSPACE_ID: 'repo-uuid::/w/b',
+    }
+    assert.equal(b.run(second, 'note', 'web-1', 'two').code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at,
+        via: 'sent',
+        agent: 'claude',
+        worktree: 'repo-uuid::/w/b',
+        terminal: 'term_2',
+        resume: 'r-1',
+      },
+    ])
+    // The panel sends the card to that session in a third terminal: the workspace replaces the worktree.
+    const third = ['--terminal', 'term_3', '--workspace', 'ws-c', '--resume', 'r-1']
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...third).code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at,
+        via: 'sent',
+        agent: 'claude',
+        workspace: 'ws-c',
+        terminal: 'term_3',
+        resume: 'r-1',
+      },
+    ])
+    // Resume records the new terminal with no workspace: the session stays in the entry's workspace.
+    const resumed = ['--terminal', 'term_4', '--resume', 'r-1']
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...resumed).code, 0)
+    assert.deepEqual(b.sessions(), [
+      {
+        kind: 'terminal',
+        at,
+        via: 'sent',
+        agent: 'claude',
+        workspace: 'ws-c',
+        terminal: 'term_4',
+        resume: 'r-1',
+      },
+    ])
+  },
+)
+
+test(
   'a terminal on the card wins over an agent session id on another entry: no two entries share a terminal',
   { skip },
   () => {
