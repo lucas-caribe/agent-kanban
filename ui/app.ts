@@ -451,7 +451,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     return true
   }
 
-  /** The tab's scrolling part of the open detail, under its fixed head; the sidebar's page scrolls. */
+  /** The open tab detail's scrollers, `.d-head` then `.d-body`; empty in the sidebar, whose page scrolls. */
+  const detailScrollers = () => [
+    ...document.querySelectorAll<HTMLElement>('#detail-modal #detail-view :is(.d-head, .d-body)'),
+  ]
   const detailBody = () => document.querySelector<HTMLElement>('#detail-modal #detail-view .d-body')
 
   function renderDetail() {
@@ -495,14 +498,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             ? `[data-action="${active.dataset.action}"]`
             : null
         : null
-    // The body is redrawn with the rest; the same card's scroll position carries over.
-    const body = detailBody()
+    // The scrollers are redrawn with the rest; the same card's scroll positions carry over.
     const kept =
-      body &&
-      state.detail &&
-      view.querySelector('.detail')?.getAttribute('data-id') === state.detail.id
-        ? body.scrollTop
-        : 0
+      state.detail && view.querySelector('.detail')?.getAttribute('data-id') === state.detail.id
+        ? detailScrollers().map((el) => el.scrollTop)
+        : []
     const html = state.detail
       ? detailHtml(state.cards ?? [], state.detail, {
           busy: store.busy,
@@ -533,10 +533,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       : detailSkeletonHtml(state.openId!, surface)
     if (paint(view, html)) {
       for (const t of view.querySelectorAll<HTMLTextAreaElement>('textarea')) grow(t)
-      if (kept) {
-        const fresh = detailBody()
-        if (fresh) fresh.scrollTop = kept
-      }
+      const fresh = detailScrollers()
+      if (kept.length === fresh.length) fresh.forEach((el, i) => (el.scrollTop = kept[i]))
       const target =
         (draft && view.querySelector<HTMLTextAreaElement>(`[data-draft="${draft}"]`)) ||
         (wantFocus && view.querySelector<HTMLTextAreaElement>(`[data-draft="${wantFocus}"]`))
@@ -675,7 +673,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (!state.openId) openedFrom = id
     const opened = store.open(id)
     // After the paint of the list-backed card (a microtask queued by `open`), before the full read.
-    queueMicrotask(() => detailBody()?.scrollTo?.(0, 0))
+    queueMicrotask(() => detailScrollers().forEach((el) => el.scrollTo?.(0, 0)))
     await opened
     if (surface === 'sidebar') window.scrollTo(0, 0)
   }
