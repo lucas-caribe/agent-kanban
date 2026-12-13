@@ -85,10 +85,9 @@ async function stored<T>(key: string, ok: (v: unknown) => v is T, fallback: T): 
 const save = (key: string, value: string | boolean | Open | PhaseChoices | Follow | null) => {
   orca.storage.set(key, value).catch(() => {})
 }
-const isString = (v: unknown): v is string => typeof v === 'string'
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
 type Open = { board: string; id: string }
-/** Storage key of the panel's pick and the workspace it was set for; the tab keeps its pick under `project`. */
+/** Storage key of the project pick both surfaces show, and the workspace the panel set it for. */
 const FOLLOW_KEY = 'sidebar.project'
 const isOpen = (v: unknown): v is Open =>
   !!v && typeof (v as Open).board === 'string' && typeof (v as Open).id === 'string'
@@ -178,7 +177,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     return true
   }
 
-  /** The project in view (ui/follow.ts): the panel's follows the focused workspace, the tab's holds. */
+  /** The project in view (ui/follow.ts), one pick shared by the panel and the tab. */
   let pick = createPick(surface)
   /** After each answer: the panel picks again when the focused workspace changed. */
   function followFocus() {
@@ -210,10 +209,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       current: unpicked() ? null : project() || ALL_PROJECTS,
       pick(value) {
         pick.choose(value === ALL_PROJECTS ? '' : value)
-        save(
-          surface === 'sidebar' ? FOLLOW_KEY : 'project',
-          surface === 'sidebar' ? pick.value : pick.value.project,
-        )
+        save(FOLLOW_KEY, pick.value)
         render()
       },
     }
@@ -1224,15 +1220,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   }
 
   // The person's choices, kept for the next time the page opens.
-  pick =
-    surface === 'sidebar'
-      ? createPick(surface, await stored<Follow | undefined>(FOLLOW_KEY, isFollow, undefined))
-      : createPick(surface, {
-          root: null,
-          project: await stored('project', isString, ''),
-          repo: null,
-          tied: [],
-        })
+  pick = createPick(surface, await stored<Follow | undefined>(FOLLOW_KEY, isFollow, undefined))
   ui.phases = await stored('phases', isPhaseChoices, {})
   ui.archived = await stored('showArchived', isBool, false)
   ui.tab = await stored(`${surface}.tab`, isTab, 'active')
@@ -1241,13 +1229,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   if (archivedBox) archivedBox.checked = ui.archived
   try {
     orca.storage.onDidChange(async ({ key }) => {
-      if (key === 'project' && surface === 'tab')
-        pick.replace({
-          root: null,
-          project: await stored('project', isString, ''),
-          repo: null,
-          tied: [],
-        })
+      if (key === FOLLOW_KEY) pick.replace(await stored(FOLLOW_KEY, isFollow, pick.value))
       else if (key === 'phases') ui.phases = await stored('phases', isPhaseChoices, {})
       else if (key === folds.key) await folds.load()
       else if (key === 'showArchived') {
