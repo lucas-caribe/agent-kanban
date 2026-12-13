@@ -673,8 +673,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (surface === 'sidebar' && !state.openId) ui.listScroll = window.scrollY
     save(openKey, state.board ? { board: state.board.file, id } : null)
     if (!state.openId) openedFrom = id
-    await store.open(id)
-    detailBody()?.scrollTo?.(0, 0)
+    const opened = store.open(id)
+    // After the paint of the list-backed card (a microtask queued by `open`), before the full read.
+    queueMicrotask(() => detailBody()?.scrollTo?.(0, 0))
+    await opened
     if (surface === 'sidebar') window.scrollTo(0, 0)
   }
 

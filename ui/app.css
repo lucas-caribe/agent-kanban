@@ -2766,7 +2766,7 @@ html.dark .modal-backdrop {
   display: flex;
   flex-direction: column;
   max-height: 100%;
-  overflow: hidden;
+  overflow: hidden auto;
   padding: 0 20px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
@@ -2785,7 +2785,8 @@ html.dark .modal-backdrop {
 }
 
 /* The detail's head (bar, find, send, title, status) stays put; its body scrolls on its own, the
-   scrollbar at the pane's edge. In the sidebar the two wrappers add no box and the page scrolls. */
+   scrollbar at the pane's edge. The body keeps a few lines: in a window too short for the head and
+   those, the pane scrolls instead. In the sidebar the two wrappers add no box and the page scrolls. */
 .d-head,
 .d-body {
   display: contents;
@@ -2799,7 +2800,7 @@ html.dark .modal-backdrop {
 .pane .d-body {
   display: block;
   flex: 0 1 auto;
-  min-height: 0;
+  min-height: 120px;
   margin: 0 -20px;
   padding: 0 20px 24px;
   overflow-y: auto;
