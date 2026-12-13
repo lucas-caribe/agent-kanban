@@ -29,7 +29,7 @@ import {
 } from './model'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
-import { backdropCloses, modalKey, returnTo, trapTab } from './modal'
+import { backdropCloses, modalKey, pagingKey, returnTo, trapTab } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
@@ -451,6 +451,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     return true
   }
 
+  /** The open tab detail's scrollers, `.d-head` then `.d-body`; empty in the sidebar, whose page scrolls. */
+  const detailScrollers = () => [
+    ...document.querySelectorAll<HTMLElement>('#detail-modal #detail-view :is(.d-head, .d-body)'),
+  ]
+  const detailBody = () => document.querySelector<HTMLElement>('#detail-modal #detail-view .d-body')
+
   function renderDetail() {
     const view = $('detail-view')
     if (!view) return
@@ -492,6 +498,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             ? `[data-action="${active.dataset.action}"]`
             : null
         : null
+    // The scrollers are redrawn with the rest; the same card's scroll positions carry over.
+    const kept =
+      state.detail && view.querySelector('.detail')?.getAttribute('data-id') === state.detail.id
+        ? detailScrollers().map((el) => el.scrollTop)
+        : []
     const html = state.detail
       ? detailHtml(state.cards ?? [], state.detail, {
           busy: store.busy,
@@ -522,6 +533,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       : detailSkeletonHtml(state.openId!, surface)
     if (paint(view, html)) {
       for (const t of view.querySelectorAll<HTMLTextAreaElement>('textarea')) grow(t)
+      const fresh = detailScrollers()
+      if (kept.length === fresh.length) fresh.forEach((el, i) => (el.scrollTop = kept[i]))
       const target =
         (draft && view.querySelector<HTMLTextAreaElement>(`[data-draft="${draft}"]`)) ||
         (wantFocus && view.querySelector<HTMLTextAreaElement>(`[data-draft="${wantFocus}"]`))
@@ -657,9 +670,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   async function openCard(id: string) {
     if (surface === 'sidebar' && !state.openId) ui.listScroll = window.scrollY
     save(openKey, state.board ? { board: state.board.file, id } : null)
-    const view = $('detail-view')
     if (!state.openId) openedFrom = id
-    await Promise.all([store.open(id), Promise.resolve().then(() => view?.scrollTo?.(0, 0))])
+    const opened = store.open(id)
+    // After the paint of the list-backed card (a microtask queued by `open`), before the full read.
+    queueMicrotask(() => detailScrollers().forEach((el) => el.scrollTo?.(0, 0)))
+    await opened
     if (surface === 'sidebar') window.scrollTo(0, 0)
   }
 
@@ -920,6 +935,17 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       )
       if (act === 'ignore') return
       if (act === 'tab') return trapFocus(e)
+    }
+    // The pane itself holds focus when the modal opens: the paging keys scroll the body from there.
+    if (modalOpen() && t.id === 'detail-view' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const body = detailBody()
+      const by = body && pagingKey(e.key, body.clientHeight)
+      if (body && by) {
+        e.preventDefault()
+        return body.scrollBy({
+          top: by === 'start' ? -body.scrollTop : by === 'end' ? body.scrollHeight : by,
+        })
+      }
     }
     if (drag?.ghost && e.key === 'Escape') {
       e.preventDefault()

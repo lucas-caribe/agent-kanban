@@ -62,6 +62,9 @@ test('each tab detail page marks the card its detail shows', () => {
     ['tab-detail-close-box', 'web-4'],
     ['tab-detail-error', 'web-4'],
     ['tab-detail-long-desc', 'web-4'],
+    ['tab-detail-scrolled', 'web-4'],
+    ['tab-detail-short', 'web-4'],
+    ['tab-detail-short-scrolled', 'web-4'],
   ]) {
     const h = html(name)
     const open = [...h.matchAll(/class="card[^"]*is-open[^"]*"[^>]*data-open="([^"]+)"/g)]
