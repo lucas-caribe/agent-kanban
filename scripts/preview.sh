@@ -20,10 +20,18 @@ chrome=$(find_chrome) || {
   exit 1
 }
 
+# Playwright opens the browser by its file path, and the node step below runs from the repo root:
+# resolve a command name on PATH, or a path relative to the caller's folder, to an absolute path.
+exe=$(command -v "$chrome") || {
+  echo "preview: $chrome is not an executable file. Set PREVIEW_CHROME to one." >&2
+  exit 1
+}
+[[ $exe == /* ]] || exe="$PWD/$exe"
+
 rm -rf "$out"
 mkdir -p "$out"
 trap 'rm -rf "$pages"' EXIT
 # From the repo root, so the loader path is relative and safe in a checkout path holding `#`.
 cd "$repo"
 node --experimental-strip-types --no-warnings --import ./scripts/preview/register.mjs \
-  scripts/preview/shoot.mjs "$out" "$chrome" "$filter"
+  scripts/preview/shoot.mjs "$out" "$exe" "$filter"
