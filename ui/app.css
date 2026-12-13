@@ -2784,10 +2784,11 @@ html.dark .modal-backdrop {
   min-height: 0;
 }
 
-/* The detail's head (bar, find, send, title, status) stays put; its body scrolls on its own, the
-   scrollbar at the pane's edge. The head is capped at 60% of the height the modal can use (the
-   viewport less the modal's 48px top and bottom padding) and scrolls on its own beyond that, so in a
-   short window the body keeps the rest. In the sidebar the two wrappers add no box and the page
+/* The detail's head (bar, find, send, title, status) stays put; its body scrolls on its own. Both
+   reach the pane's edges, so their scrollbars sit there, and both reserve the scrollbar's space so
+   their content edges match. The head is capped at 60% of the height the modal can use (the
+   viewport less the modal's 48px top and bottom padding) and scrolls on its own beyond that, so in
+   a short window the body keeps the rest. In the sidebar the two wrappers add no box and the page
    scrolls. */
 .d-head,
 .d-body {
@@ -2798,7 +2799,10 @@ html.dark .modal-backdrop {
   display: block;
   flex: none;
   max-height: calc((100vh - 96px) * 0.6);
+  margin: 0 -20px;
+  padding: 0 20px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .pane .d-body {
@@ -2808,6 +2812,7 @@ html.dark .modal-backdrop {
   margin: 0 -20px;
   padding: 0 20px 24px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .pane .d-bar {
