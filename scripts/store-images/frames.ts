@@ -5,7 +5,7 @@
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildPrompt } from '../../src/send'
 import type { SendTarget } from '../../src/protocol'
-import type { Card } from '../../ui/model'
+import { projectsOf, type Card } from '../../ui/model'
 import * as v from '../../ui/view'
 import { builders, detailBase } from '../preview/pages'
 import { BOARD, PHASES, REPO, SHOWN_LAUNCHER, type Demo } from './demo'
@@ -57,7 +57,12 @@ function image(name: string, make: (f: Frame, ctx: Ctx) => string) {
 export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
   cover: image('cover', (f, { demo, cssUrl }) => {
     const { tab } = builders(cssUrl)
-    const page = tab({ cards: web(demo.cards), info, phases: phased(2) })
+    const page = tab({
+      cards: web(demo.cards),
+      info,
+      projects: projectsOf(demo.cards),
+      phases: phased(2),
+    })
     const bar = [
       ['#4fb57d', 111],
       ['#a48df4', 44],
@@ -83,7 +88,12 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
 
   plans: image('plans', (f, { demo, cssUrl }) => {
     const { tab } = builders(cssUrl)
-    const page = tab({ cards: web(demo.planned), info, phases: phased(3) })
+    const page = tab({
+      cards: web(demo.planned),
+      info,
+      projects: projectsOf(demo.planned),
+      phases: phased(3),
+    })
     const rows = demo.adds
       .map((a) => `<div class="row"><span class="m">${v.esc(a.id)}</span>${v.esc(a.args[2])}</div>`)
       .join('')
@@ -117,6 +127,7 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     const page = sidebar({
       cards: web(after),
       info,
+      projects: projectsOf(after),
       phases: phased(2),
       detail: v.detailHtml(after, web7, { ...detailBase, surface: 'sidebar', phases: PHASES }),
     })
@@ -183,7 +194,14 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
         canChat: true,
       },
     })
-    const page = tab({ cards: web(demo.cards), info, phases: phased(2), open: web6.id, detail })
+    const page = tab({
+      cards: web(demo.cards),
+      info,
+      projects: projectsOf(demo.cards),
+      phases: phased(2),
+      open: web6.id,
+      detail,
+    })
     return (
       headline('Delegate a card without writing a prompt', 'left:100px;top:322px;width:420px') +
       panel(
@@ -197,7 +215,12 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
 
   board: image('board', (f, { demo, cssUrl }) => {
     const { tab } = builders(cssUrl)
-    const page = tab({ cards: web(demo.cards), info, phases: phased(2) })
+    const page = tab({
+      cards: web(demo.cards),
+      info,
+      projects: projectsOf(demo.cards),
+      phases: phased(2),
+    })
     return (
       headline("See what's stuck before anyone asks", 'left:100px;top:82px') +
       panel(
@@ -211,7 +234,13 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
 
   sidebar: image('sidebar', (f, { demo, cssUrl }) => {
     const { sidebar } = builders(cssUrl)
-    const page = sidebar({ cards: web(demo.cards), info, phases: phased(2), tab: 'active' })
+    const page = sidebar({
+      cards: web(demo.cards),
+      info,
+      projects: projectsOf(demo.cards),
+      phases: phased(2),
+      tab: 'active',
+    })
     return (
       headline("It follows whatever you're working on", 'left:100px;top:322px;width:480px') +
       panel(
