@@ -12,7 +12,7 @@ import {
   type Status,
   type Tab,
 } from '../../ui/model'
-import type { LiveSessions, Session, SessionLive } from '../../src/protocol'
+import type { LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
 import { menuFooterHtml, menuListHtml } from '../../ui/menu'
 import * as v from '../../ui/view'
 
@@ -107,16 +107,15 @@ const codeCard: Card = {
 export const detailBase: v.DetailState = {
   busy: false,
   pending: null,
-  closing: false,
   noteDraft: '',
-  verdictDraft: '',
   mod: 'Ctrl',
   surface: 'sidebar',
   statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
   canSend: true,
-  sending: null,
-  sent: null,
 }
+export type Sending = NonNullable<v.SendDialog['sending']>
+/** The send dialog's state, before a step sets its own. */
+export const sendBase: v.SendDialog = { sending: null, sent: null, mod: 'Ctrl', error: '' }
 const targets = [
   {
     kind: 'agent',
@@ -128,7 +127,7 @@ const targets = [
   },
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web', label: 'New Claude agent' },
 ] as const
-const sending: NonNullable<v.DetailState['sending']> = {
+const sending: Sending = {
   id: 'web-4',
   loading: false,
   pending: false,
@@ -138,7 +137,7 @@ const sending: NonNullable<v.DetailState['sending']> = {
   surface: 'chat',
   canChat: true,
 }
-const newAgent: NonNullable<v.DetailState['sending']> = { ...sending, choice: 'n' }
+const newAgent: Sending = { ...sending, choice: 'n' }
 
 // Cards that recorded agent sessions, and what Orca says of each now (the agent-* states).
 const MIN = 60_000
@@ -259,7 +258,7 @@ const guardTargets = [
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web-app', label: 'New Claude agent' },
 ] as const
 /** The preview as the store orders it: the card's own session first, and picked. */
-const guardSending: NonNullable<v.DetailState['sending']> = {
+const guardSending: Sending = {
   ...sending,
   targets: [guardTargets[1], guardTargets[0], guardTargets[2]],
   choice: 'a3',
@@ -296,7 +295,7 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:r.left+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:r.width+'px',maxWidth:r.width+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
@@ -306,6 +305,16 @@ function finish(html: string, f?: Focus): string {
   const body = /<body class="[^"]*"/.exec(html)
   if (!body) throw new Error('the page has no body')
   return swap(html, body[0], body[0] + attrs).replace('</body>', () => `${FOCUS_SCRIPT}</body>`)
+}
+
+/** Opens the page's dialog with `inner` in its box, as ui/app.ts draws it. */
+function withDialog(html: string, inner: string): string {
+  const h = swap(
+    html,
+    '\n      hidden\n    >\n      <div class="dialog-backdrop"',
+    '\n    >\n      <div class="dialog-backdrop"',
+  )
+  return fill(h, 'dialog-box', inner)
 }
 
 /** The page builders the previews and the store images share: a surface drawn from cards. */
@@ -382,6 +391,7 @@ export function builders(cssUrl: string) {
     query = '',
     search = false,
     detail = '',
+    dialog = '',
     focus,
     live: liveOn,
     ...load
@@ -390,6 +400,8 @@ export function builders(cssUrl: string) {
     query?: string
     search?: boolean
     detail?: string
+    /** The open dialog's content (sendDialogHtml, closeDialogHtml). */
+    dialog?: string
     focus?: Focus
     live?: LiveSessions
   }) => {
@@ -434,22 +446,24 @@ export function builders(cssUrl: string) {
       h = swap(h, '<section id="list-view">', '<section id="list-view" hidden>')
       h = swap(h, '<section id="detail-view" hidden>', `<section id="detail-view">${detail}`)
     }
+    if (dialog) h = withDialog(h, dialog)
     return finish(h, focus)
   }
 
   const tab = ({
-    asking = '',
     folded = [] as Status[],
     open = '',
     detail = '',
+    dialog = '',
     focus,
     live: liveOn,
     ...load
   }: Load & {
-    asking?: string
     folded?: Status[]
     open?: string
     detail?: string
+    /** The open dialog's content (sendDialogHtml, closeDialogHtml). */
+    dialog?: string
     focus?: Focus
     live?: LiveSessions
   }) => {
@@ -467,12 +481,11 @@ export function builders(cssUrl: string) {
           v.columnHtml(
             all,
             s,
-            scoped(all, load).filter((c) => (c.id === asking ? s === 'done' : c.status === s)),
+            scoped(all, load).filter((c) => c.status === s),
             {
               ...opts,
               live: liveOn,
               openId: open || null,
-              askingId: asking || null,
               collapsed: folded.includes(s),
             },
           ),
@@ -493,6 +506,7 @@ export function builders(cssUrl: string) {
         (_, open, close) => open + detail + close,
       )
     }
+    if (dialog) h = withDialog(h, dialog)
     return finish(h, focus)
   }
 
@@ -506,23 +520,25 @@ export function renderPages(cssUrl: string): Page[] {
   const doneCard = (verdict: string | null) =>
     card('web-7', 'done', { title: 'Session cookie flags', verdict })
 
-  const SIDE = { left: 21, top: 136, width: 318 }
-  const TABAT = { left: 390, top: 222, width: 500 }
-  /** The send menu drawn open under its field, as ui/menu.ts draws it: the list and the footer in a
-   * popover at a fixed spot (the field's own position on that page). */
-  const menuOpen = (
-    html: string,
-    sending: NonNullable<v.DetailState['sending']>,
-    at: { left: number; top: number; width: number },
-    recorded: readonly Session[] = [],
-  ) => {
+  /** The send menu drawn open, as ui/menu.ts draws it: the list and the footer in a popover inside
+   * the dialog, which the page's script places under its field once laid out. */
+  const menuOpen = (html: string, sending: Sending, recorded: readonly Session[] = []) => {
     const groups = v.sendMenuGroups(sending.targets, sending.surface, recorded)
     const footer = v.sendMenuFooter(sending.targets, sending.surface, () => {}, sending.canChat)
     const active = sending.targets.findIndex((t) => t.key === sending.choice)
     const spec = { label: 'Send to', groups, current: sending.choice }
     const list = menuListHtml('send-target', spec, active)
-    const pop = `<div class="menu-pop" style="left:${at.left}px;top:${at.top}px;min-width:${at.width}px;max-width:${at.width}px">${list}${footer ? menuFooterHtml(footer) : ''}</div>`
-    return swap(html, '</body>', `${pop}</body>`)
+    const pop = `<div class="menu-pop">${list}${footer ? menuFooterHtml(footer) : ''}</div>`
+    const open = swap(
+      html,
+      'data-menu="send-target" aria-haspopup="listbox" aria-expanded="false"',
+      'data-menu="send-target" aria-haspopup="listbox" aria-expanded="true"',
+    )
+    return swap(
+      open,
+      '<div class="dialog-backdrop"></div>',
+      `<div class="dialog-backdrop"></div>${pop}`,
+    )
   }
   const page = (name: string, width: number, height: number, key: string, html: string): Page => ({
     name,
@@ -540,6 +556,216 @@ export function renderPages(cssUrl: string): Page[] {
   const agentD = (sessions: Session[], s: Partial<v.DetailState> = {}) =>
     v.detailHtml(agentCards, agentDetail(sessions), { ...detailBase, live, ...s })
   const ON = term(3, '2026-12-11 17:20')
+
+  // Dialogs: each state in the sidebar (`dialog-<name>`, over the card's detail in a 360 by 760
+  // panel) and in the tab (`tab-dialog-<name>`, over the card modal).
+  type Over = {
+    /** The card under the dialog, and the board's cards and live state. */
+    card?: Card
+    cards?: Card[]
+    live?: LiveSessions
+    focus?: Focus
+    /** The send menu drawn open, with the sessions the card recorded. */
+    menu?: { sending: Sending; recorded?: readonly Session[] }
+    /** The detail's own state under the dialog (a write in flight). */
+    under?: Partial<v.DetailState>
+  }
+  const over = (o: Over, surface: 'sidebar' | 'tab', dialog: string): string => {
+    const c = o.card ?? detailCard
+    const all = o.cards ?? cards
+    const detail = v.detailHtml(all, c, { ...detailBase, live: o.live, surface, ...o.under })
+    const html =
+      surface === 'sidebar'
+        ? sidebar({ cards: all, live: o.live, detail, dialog, focus: o.focus })
+        : tab({ cards: all, live: o.live, open: c.id, detail, dialog, focus: o.focus })
+    return o.menu ? menuOpen(html, o.menu.sending, o.menu.recorded) : html
+  }
+  const side = (name: string, key: string, dialog: string, o: Over = {}) =>
+    page(`dialog-${name}`, 360, 760, key, over(o, 'sidebar', dialog))
+  const both = (name: string, key: string, dialog: string, o: Over = {}) => [
+    side(name, key, dialog, o),
+    page(`tab-dialog-${name}`, 1280, 800, key, over(o, 'tab', dialog)),
+  ]
+  const closeD = (d: Partial<v.CloseDialog> = {}, c: Card = detailCard) =>
+    v.closeDialogHtml(c, { verdict: '', writing: false, busy: false, error: '', ...d })
+  const sendD = (d: Partial<v.SendDialog>, c: Card = detailCard) =>
+    v.sendDialogHtml(c, { ...sendBase, ...d })
+  const typed = 'Changed the name and reloaded: it shows.'
+  const verdictAt: Focus = { id: 'verdict-draft' }
+  const sentD = (sent: NonNullable<v.SendDialog['sent']>) => sendD({ sent })
+  const started = (st: Partial<Started>): Started => ({
+    surface: 'chat',
+    why: null,
+    delivery: 'delivered',
+    warning: null,
+    ...st,
+  })
+  const toNew = (st: Partial<Started>, terminalId: string | null = null) =>
+    sentD({ id: 'web-4', target: targets[1], terminalId, started: started(st) })
+  const agentOver: Over = { card: agentDetail([ON]), cards: agentCards, live }
+  const longPrompt = `${sending.prompt}\n\n${'Read the check before you start, and note what you find on the card as you go. '.repeat(14)}`
+  const dialogs: Page[] = [
+    ...both('close', 'id="verdict-draft"', closeD(), { focus: verdictAt }),
+    ...both('close-typed', typed, closeD({ verdict: typed }), { focus: verdictAt }),
+    ...both(
+      'close-writing',
+      'data-action="close" disabled><span class="spinner"',
+      closeD({ verdict: typed, writing: true, busy: true }),
+      { under: { busy: true, pending: 'close' } },
+    ),
+    ...both(
+      'close-error',
+      'Could not close the card',
+      closeD({
+        verdict: typed,
+        error: 'Could not close the card: kanban: another write held the board for 30s',
+      }),
+      { focus: verdictAt },
+    ),
+    page(
+      'tab-dialog-close-drop',
+      1280,
+      800,
+      'id="verdict-draft"',
+      tab({ dialog: closeD({}, cards[4]), focus: { id: 'verdict-draft' } }),
+    ),
+    page(
+      'tab-dialog-close-short',
+      1280,
+      300,
+      'id="verdict-draft"',
+      over({ focus: verdictAt }, 'tab', closeD({ verdict: typed })),
+    ),
+    page(
+      'dialog-close-narrow',
+      280,
+      600,
+      'id="verdict-draft"',
+      over({ focus: verdictAt }, 'sidebar', closeD({ verdict: typed })),
+    ),
+    ...both(
+      'send-loading',
+      'send-target is-loading',
+      sendD({ sending: { ...sending, loading: true, prompt: '', targets: [], choice: '' } }),
+    ),
+    ...both('send', 'id="send-target"', sendD({ sending }), { focus: { id: 'send-target' } }),
+    ...both('send-new-chat', 'title="Opens in Chat"', sendD({ sending: newAgent })),
+    ...both(
+      'send-new-terminal',
+      'title="Opens in Terminal"',
+      sendD({ sending: { ...newAgent, surface: 'terminal' } }),
+    ),
+    ...both('send-menu-chat', 'class="menu-foot"', sendD({ sending: newAgent }), {
+      menu: { sending: newAgent },
+    }),
+    side(
+      'send-menu-terminal',
+      'class="menu-foot"',
+      sendD({ sending: { ...newAgent, surface: 'terminal' } }),
+      { menu: { sending: { ...newAgent, surface: 'terminal' } } },
+    ),
+    side(
+      'send-menu-no-chat',
+      'class="menu-foot"',
+      sendD({ sending: { ...newAgent, surface: 'terminal', canChat: false } }),
+      { menu: { sending: { ...newAgent, surface: 'terminal', canChat: false } } },
+    ),
+    side('send-menu-session', 'class="menu-foot"', sendD({ sending }), { menu: { sending } }),
+    ...both(
+      'send-guard',
+      'class="send-guard"',
+      sendD({ sending: guardSending, live }, agentOver.card),
+      agentOver,
+    ),
+    side(
+      'send-guard-chat',
+      'class="send-guard"',
+      sendD({ sending: guardSending, live }, agentDetail([chatOf(1, '2026-12-12 10:02')])),
+      { ...agentOver, card: agentDetail([chatOf(1, '2026-12-12 10:02')]) },
+    ),
+    side(
+      'send-guard-menu',
+      'On this card',
+      sendD({ sending: guardSending, live }, agentOver.card),
+      { ...agentOver, menu: { sending: guardSending, recorded: [ON] } },
+    ),
+    ...both(
+      'send-pending',
+      'data-action="send" disabled><span class="spinner"',
+      sendD({ sending: { ...sending, pending: true } }),
+    ),
+    ...both(
+      'send-error',
+      'Nothing was sent',
+      sendD({
+        sending: { ...sending, targets: [targets[1]], choice: 'n' },
+        error:
+          'That session is not an agent waiting at its prompt in web now. Nothing was sent: pick again from the refreshed list.',
+      }),
+    ),
+    ...both(
+      'send-none',
+      'No agent to send to',
+      sendD({ sending: { ...sending, targets: [], choice: '' } }),
+    ),
+    page(
+      'tab-dialog-send-short',
+      1280,
+      420,
+      'id="send-prompt"',
+      over({}, 'tab', sendD({ sending: { ...sending, prompt: longPrompt } })),
+    ),
+    page(
+      'dialog-send-narrow',
+      280,
+      600,
+      'id="send-target"',
+      over({}, 'sidebar', sendD({ sending: { ...sending, prompt: longPrompt } })),
+    ),
+    ...both(
+      'sent',
+      'data-action="show-agent"',
+      sentD({ id: 'web-4', target: targets[0], terminalId: 't1' }),
+    ),
+    ...both('sent-new-chat', 'Sent to a new Claude chat', toNew({})),
+    ...both('sent-new-unconfirmed', 'class="sent is-warn"', toNew({ delivery: 'unconfirmed' })),
+    side(
+      'sent-new-fallback',
+      'Orca opened a terminal instead of a chat',
+      toNew({
+        surface: 'terminal',
+        why: 'Claude cannot open as a chat on this host',
+        delivery: 'unconfirmed',
+      }),
+    ),
+    side(
+      'sent-new-terminal',
+      'Orca types the prompt once it is ready.',
+      toNew({ surface: 'terminal', delivery: 'pending' }, 't1'),
+    ),
+    side(
+      'sent-new-warning',
+      'Setup scripts are still running.',
+      toNew({ warning: 'Setup scripts are still running.' }),
+    ),
+    side(
+      'sent-new-not-delivered',
+      'The prompt did not reach it',
+      toNew({ delivery: 'not-delivered', warning: 'The chat closed before it took the prompt.' }),
+    ),
+    side(
+      'sent-card-error',
+      'could not be updated',
+      sentD({
+        id: 'web-4',
+        target: guardTargets[1],
+        terminalId: 't3',
+        cardError:
+          'Sent, but the card could not be updated: kanban: another write held the board for 30s',
+      }),
+      agentOver,
+    ),
+  ]
   return [
     // The sessions on a card and their live state.
     ...[
@@ -594,49 +820,6 @@ export function renderPages(cssUrl: string): Page[] {
         1000,
         'data-action="more-sessions"',
         sidebar({ detail: agentD([...earlier, term(10, '2026-12-12 10:30')]) }),
-      ),
-      page(
-        'agent-send-guard',
-        360,
-        1000,
-        'class="send-guard"',
-        sidebar({ detail: agentD([ON], { sending: guardSending }) }),
-      ),
-      page(
-        'agent-send-guard-menu',
-        360,
-        1000,
-        'On this card',
-        menuOpen(
-          sidebar({ detail: agentD([ON], { sending: guardSending }) }),
-          guardSending,
-          { left: 21, top: 196, width: 318 },
-          [ON],
-        ),
-      ),
-      page(
-        'agent-send-guard-chat',
-        360,
-        1000,
-        'class="send-guard"',
-        sidebar({ detail: agentD([chatOf(1, '2026-12-12 10:02')], { sending: guardSending }) }),
-      ),
-      page(
-        'agent-sent-card-error',
-        360,
-        900,
-        'could not be updated',
-        sidebar({
-          detail: agentD([], {
-            sent: {
-              id: 'web-4',
-              target: guardTargets[1],
-              terminalId: 't3',
-              cardError:
-                'Sent, but the card could not be updated: kanban: another write held the board for 30s',
-            },
-          }),
-        }),
       ),
       page(
         'agent-tab-detail',
@@ -730,215 +913,6 @@ export function renderPages(cssUrl: string): Page[] {
       }),
     ),
     page(
-      'detail-close-focus',
-      360,
-      1400,
-      'class="close-box',
-      sidebar({
-        detail: d(detailCard, { closing: true }),
-        focus: { id: 'verdict-draft', scroll: true },
-      }),
-    ),
-    page(
-      'detail-close-typed',
-      360,
-      1400,
-      'Changed the name and reloaded',
-      sidebar({
-        detail: d(detailCard, {
-          closing: true,
-          verdictDraft: 'Changed the name and reloaded: it shows.',
-        }),
-        focus: { id: 'verdict-draft', scroll: true },
-      }),
-    ),
-    page(
-      'detail-send',
-      360,
-      1500,
-      'class="send-box"',
-      sidebar({ detail: d(detailCard, { sending }) }),
-    ),
-    page(
-      'detail-send-focus',
-      360,
-      1500,
-      'id="send-target"',
-      sidebar({ detail: d(detailCard, { sending }), focus: { id: 'send-target' } }),
-    ),
-    page(
-      'detail-send-new-chat',
-      360,
-      700,
-      'title="Opens in Chat"',
-      sidebar({ detail: d(detailCard, { sending: newAgent }) }),
-    ),
-    page(
-      'detail-send-new-terminal',
-      360,
-      700,
-      'title="Opens in Terminal"',
-      sidebar({ detail: d(detailCard, { sending: { ...newAgent, surface: 'terminal' } }) }),
-    ),
-    page(
-      'detail-send-menu-chat',
-      360,
-      700,
-      'class="menu-foot"',
-      menuOpen(sidebar({ detail: d(detailCard, { sending: newAgent }) }), newAgent, SIDE),
-    ),
-    page(
-      'detail-send-menu-terminal',
-      360,
-      700,
-      'class="menu-foot"',
-      menuOpen(
-        sidebar({ detail: d(detailCard, { sending: { ...newAgent, surface: 'terminal' } }) }),
-        { ...newAgent, surface: 'terminal' },
-        SIDE,
-      ),
-    ),
-    page(
-      'detail-send-menu-no-chat',
-      360,
-      700,
-      'class="menu-foot"',
-      menuOpen(
-        sidebar({
-          detail: d(detailCard, { sending: { ...newAgent, surface: 'terminal', canChat: false } }),
-        }),
-        { ...newAgent, surface: 'terminal', canChat: false },
-        SIDE,
-      ),
-    ),
-    page(
-      'detail-send-menu-session',
-      360,
-      700,
-      'class="menu-foot"',
-      menuOpen(sidebar({ detail: d(detailCard, { sending }) }), sending, SIDE),
-    ),
-    page(
-      'detail-sent-new-chat',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: { surface: 'chat', why: null, delivery: 'delivered', warning: null },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent-new-fallback',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: {
-              surface: 'terminal',
-              why: 'Claude cannot open as a chat on this host',
-              delivery: 'unconfirmed',
-              warning: null,
-            },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent-new-terminal',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: 't1',
-            started: { surface: 'terminal', why: null, delivery: 'pending', warning: null },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent-new-warning',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: {
-              surface: 'chat',
-              why: null,
-              delivery: 'delivered',
-              warning: 'Setup scripts are still running.',
-            },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent-new-unconfirmed',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: { surface: 'chat', why: null, delivery: 'unconfirmed', warning: null },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent-new-not-delivered',
-      360,
-      1300,
-      'class="sent',
-      sidebar({
-        detail: d(detailCard, {
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: {
-              surface: 'chat',
-              why: null,
-              delivery: 'not-delivered',
-              warning: 'The chat closed before it took the prompt.',
-            },
-          },
-        }),
-      }),
-    ),
-    page(
-      'detail-sent',
-      360,
-      1300,
-      'class="sent"',
-      sidebar({
-        detail: d(detailCard, { sent: { id: 'web-4', target: targets[0], terminalId: 't1' } }),
-      }),
-    ),
-    page(
       'detail-find',
       360,
       1300,
@@ -1013,20 +987,6 @@ export function renderPages(cssUrl: string): Page[] {
     page('tab-board', 1280, 800, 'class="columns"', tab({})),
     page('tab-folded', 1280, 800, 'class="columns"', tab({ folded: ['review', 'done'] })),
     page(
-      'tab-ask-focus',
-      1280,
-      800,
-      'is-asking',
-      tab({ asking: 'web-5', focus: { id: 'drop-verdict' } }),
-    ),
-    page(
-      'tab-ask-typed',
-      1280,
-      800,
-      'is-asking',
-      tab({ asking: 'web-5', focus: { id: 'drop-verdict', value: 'Uploaded a photo: it shows.' } }),
-    ),
-    page(
       'tab-detail-focus',
       1280,
       1000,
@@ -1046,81 +1006,6 @@ export function renderPages(cssUrl: string): Page[] {
         open: 'web-4',
         detail: d(findCard, { surface: 'tab', find: { query: 'settings' } }),
         focus: { id: 'find-input', find: 'settings', findAt: 0 },
-      }),
-    ),
-    page(
-      'tab-detail-send-new-chat',
-      1280,
-      800,
-      'title="Opens in Chat"',
-      tab({ open: 'web-4', detail: d(detailCard, { surface: 'tab', sending: newAgent }) }),
-    ),
-    page(
-      'tab-detail-send-new-terminal',
-      1280,
-      800,
-      'title="Opens in Terminal"',
-      tab({
-        open: 'web-4',
-        detail: d(detailCard, { surface: 'tab', sending: { ...newAgent, surface: 'terminal' } }),
-      }),
-    ),
-    page(
-      'tab-detail-send-menu-chat',
-      1280,
-      800,
-      'class="menu-foot"',
-      menuOpen(
-        tab({ open: 'web-4', detail: d(detailCard, { surface: 'tab', sending: newAgent }) }),
-        newAgent,
-        TABAT,
-      ),
-    ),
-    page(
-      'tab-detail-send-menu-terminal',
-      1280,
-      800,
-      'class="menu-foot"',
-      menuOpen(
-        tab({
-          open: 'web-4',
-          detail: d(detailCard, { surface: 'tab', sending: { ...newAgent, surface: 'terminal' } }),
-        }),
-        { ...newAgent, surface: 'terminal' },
-        TABAT,
-      ),
-    ),
-    page(
-      'tab-detail-sent-new-chat',
-      1280,
-      800,
-      'class="sent"',
-      tab({
-        open: 'web-4',
-        detail: d(detailCard, {
-          surface: 'tab',
-          sent: {
-            id: 'web-4',
-            target: targets[1],
-            terminalId: null,
-            started: { surface: 'chat', why: null, delivery: 'delivered', warning: null },
-          },
-        }),
-      }),
-    ),
-    page(
-      'tab-detail-close-box',
-      1280,
-      800,
-      'class="close-box"',
-      tab({
-        open: 'web-4',
-        detail: d(detailCard, {
-          surface: 'tab',
-          closing: true,
-          verdictDraft: 'Checked on a phone.',
-        }),
-        focus: { id: 'verdict-draft' },
       }),
     ),
     page(
@@ -1181,5 +1066,6 @@ export function renderPages(cssUrl: string): Page[] {
       'class="error"',
       tab({ cards: null, error: 'Could not read the board: kanban exited with 1.' }),
     ),
+    ...dialogs.flatMap(themed),
   ].flatMap((p) => (p.name.startsWith('tab-detail') ? themed(p) : [p]))
 }

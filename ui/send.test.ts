@@ -1,11 +1,19 @@
-// Send to agent on the page: the store's preview and send against a stand-in worker, and the
-// detail's markup for each step (the button, the preview, the sent line).
+// Send to agent on the page: the store's preview and send against a stand-in worker, the detail's
+// button and the send dialog's markup for each step (the preview, the receipt, an error).
 import { assert, test } from 'orca/testing'
 import type { Card } from './model'
 import type { SendTarget, Started, Surface } from '../src/protocol'
 import { choiceOf, createStore, SEND_TIMEOUT_MS, type Api } from './store'
 import { CLI_TIMEOUT_MS, ORCA_TIMEOUTS } from '../src/worker'
-import { detailHtml, esc, sendMenuFooter, sendMenuGroups, type DetailState } from './view'
+import {
+  detailHtml,
+  esc,
+  sendDialogHtml,
+  sendMenuFooter,
+  sendMenuGroups,
+  type DetailState,
+  type SendDialog,
+} from './view'
 import { menuFooterHtml, menuListHtml } from './menu'
 
 const card = (id: string, extra: Partial<Card> = {}): Card => ({
@@ -136,6 +144,41 @@ test('a failed preview shows the error and opens nothing', async () => {
   assert.match(store.state.error, /kanban board/)
 })
 
+test('startSend says whether its dialog is still the one up: loaded and failed yes, cancelled while loading no', async () => {
+  const gate = { release: () => {} }
+  const base = worker([])
+  const held: Api = {
+    request: async (name, input) => {
+      if (name === 'kanban.sendPreview') {
+        await new Promise<void>((r) => (gate.release = r))
+        return { prompt: PROMPT, targets: [IDLE] }
+      }
+      return base.request(name, input)
+    },
+  }
+  const store = createStore(held)
+  await store.load()
+  await store.open('web-1')
+  const cancelled = store.startSend()
+  assert.equal(store.state.sending?.loading, true)
+  store.cancelSend()
+  gate.release()
+  assert.equal(await cancelled, false)
+  assert.equal(store.state.sending, null)
+
+  const loaded = store.startSend()
+  gate.release()
+  assert.equal(await loaded, true)
+  assert.equal((store.state.sending as Sending | null)?.loading, false)
+  assert.equal(await store.startSend(), false)
+
+  const failing = createStore(worker([], { 'kanban.sendPreview': 'nope' }))
+  await failing.load()
+  await failing.open('web-1')
+  assert.equal(await failing.startSend(), true)
+  assert.equal(failing.state.sending, null)
+})
+
 test('choiceOf sends ids only', () => {
   assert.deepEqual(choiceOf(NEW), { kind: 'new', workspaceId: 'w1' })
   assert.deepEqual(choiceOf(IDLE), { kind: 'agent', terminalId: 't9' })
@@ -144,61 +187,64 @@ test('choiceOf sends ids only', () => {
 const ds: DetailState = {
   busy: false,
   pending: null,
-  closing: false,
   noteDraft: '',
-  verdictDraft: '',
   mod: 'Ctrl',
   surface: 'sidebar',
   statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
   canSend: true,
-  sending: null,
-  sent: null,
 }
+type Sending = NonNullable<SendDialog['sending']>
+const sd: SendDialog = { sending: null, sent: null, mod: 'Ctrl', error: '' }
+/** The send dialog on card web-1 showing `sending`. */
+const dlg = (sending: Sending, extra: Partial<SendDialog> = {}) =>
+  sendDialogHtml(card('web-1'), { ...sd, sending, ...extra })
+/** The send dialog's receipt for `sent`. */
+const receipt = (sent: NonNullable<SendDialog['sent']>) =>
+  sendDialogHtml(card('web-1'), { ...sd, sent })
 
-test('the detail header offers Send to agent, on a kanban board and an open card only; open, it closes the preview', () => {
+test('the detail header offers Send to agent, on a kanban board and an open card only; it opens a dialog', () => {
   const c = card('web-1')
   assert.match(
     detailHtml([c], c, ds),
-    /<div class="d-bar">.*<span class="d-id">web-1<\/span><button class="d-act" type="button" data-action="start-send" aria-expanded="false" aria-controls="send-box"[^>]*>.*Send to agent<\/button><\/span><\/div>/,
+    /<div class="d-bar">.*<span class="d-id">web-1<\/span><button class="d-act" type="button" data-action="start-send" aria-haspopup="dialog"[^>]*>.*Send to agent<\/button><\/span><\/div>/,
   )
   assert.match(
     detailHtml([c], c, { ...ds, surface: 'tab' }),
     /<span class="d-bar-end"><button class="d-act" type="button" data-action="start-send"[^>]*>.*Send to agent<\/button><button class="icon-btn"[^>]*data-action="back"/,
   )
-  const open = detailHtml([c], c, {
-    ...ds,
-    sending: {
-      id: 'web-1',
-      loading: true,
-      pending: false,
-      prompt: '',
-      targets: [],
-      choice: '',
-      surface: 'chat',
-      canChat: true,
-    },
-  })
-  assert.match(open, /data-action="cancel-send" aria-expanded="true" aria-controls="send-box"/)
-  assert.match(open, /<\/div><div class="send-box" id="send-box"[^>]*>.*<h1 class="d-title">/)
   assert.equal(detailHtml([c], c, { ...ds, canSend: false }).includes('start-send'), false)
   const done = card('web-1', { status: 'done' })
   assert.equal(detailHtml([done], done, ds).includes('start-send'), false)
+  // The dialog is labelled by its title and names the card; while the preview loads, Send waits.
+  const loading = dlg({
+    id: 'web-1',
+    loading: true,
+    pending: false,
+    prompt: '',
+    targets: [],
+    choice: '',
+    surface: 'chat',
+    canChat: true,
+  })
+  assert.match(
+    loading,
+    /^<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">Send to agent<\/h2><p class="dlg-card"><span class="card-id">web-1<\/span>/,
+  )
+  assert.ok(loading.includes('class="send-target is-loading"'))
+  assert.match(loading, /data-action="send" disabled/)
+  assert.ok(loading.includes('<kbd>Ctrl</kbd><kbd>Enter</kbd> to send'))
 })
 
 test('the preview shows the target with its workspace, every target grouped by workspace, and the prompt as text', () => {
-  const c = card('web-1')
-  const html = detailHtml([c], c, {
-    ...ds,
-    sending: {
-      id: 'web-1',
-      loading: false,
-      pending: false,
-      prompt: `${PROMPT} <i>`,
-      targets: [IDLE, NEW],
-      choice: 'new:w1',
-      surface: 'chat',
-      canChat: true,
-    },
+  const html = dlg({
+    id: 'web-1',
+    loading: false,
+    pending: false,
+    prompt: `${PROMPT} <i>`,
+    targets: [IDLE, NEW],
+    choice: 'new:w1',
+    surface: 'chat',
+    canChat: true,
   })
   assert.match(
     html,
@@ -234,12 +280,10 @@ test('the preview shows the target with its workspace, every target grouped by w
   assert.ok(html.includes(`<p class="send-prompt" id="send-prompt">${esc(`${PROMPT} <i>`)}</p>`))
   assert.match(html, /data-action="send">.*Send<\/button>/)
   assert.equal(/data-action="send" disabled/.test(html), false)
-  // The Close card button stays where it was.
-  assert.ok(html.includes('data-action="start-close"'))
+  assert.equal(html.includes('class="error"'), false)
 })
 
 test('Send waits for the preview and for a target, and shows the spinner while it sends', () => {
-  const c = card('web-1')
   const base = {
     id: 'web-1',
     loading: false,
@@ -251,44 +295,59 @@ test('Send waits for the preview and for a target, and shows the spinner while i
     canChat: true,
   }
   assert.match(
-    detailHtml([c], c, { ...ds, sending: { ...base, loading: true, targets: [], choice: '' } }),
+    dlg({ ...base, loading: true, targets: [], choice: '' }),
     /data-action="send" disabled/,
   )
-  const none = detailHtml([c], c, { ...ds, sending: { ...base, targets: [], choice: '' } })
+  const none = dlg({ ...base, targets: [], choice: '' })
   assert.match(none, /No agent to send to/)
   assert.match(none, /data-action="send" disabled/)
-  const busy = detailHtml([c], c, { ...ds, sending: { ...base, pending: true } })
+  const busy = dlg({ ...base, pending: true })
   assert.match(busy, /data-action="send" disabled><span class="spinner"/)
+  // While it sends, Cancel waits too: the receipt or the error must not be lost.
+  assert.match(busy, /data-action="cancel-send" disabled>/)
   // One target is not a choice: a plain row, no menu.
-  const only = detailHtml([c], c, {
-    ...ds,
-    sending: { ...base, targets: [IDLE], choice: 'agent:t9' },
-  })
+  const only = dlg({ ...base, targets: [IDLE], choice: 'agent:t9' })
   assert.match(only, /<div class="send-target is-only" id="send-target" tabindex="-1">/)
   assert.ok(!only.includes('data-menu') && !only.includes('aria-haspopup'))
-  const two = detailHtml([c], c, {
-    ...ds,
-    sending: { ...base, targets: [IDLE, NEW], pending: true },
-  })
+  const two = dlg({ ...base, targets: [IDLE, NEW], pending: true })
   assert.match(
     two,
     /<button class="send-target" type="button" id="send-target" data-menu="send-target"[^>]* disabled>/,
   )
 })
 
-test('after a send the detail says where the card went and offers to show it', () => {
-  const c = card('web-1')
-  const html = detailHtml([c], c, { ...ds, sent: { id: 'web-1', target: IDLE, terminalId: 't9' } })
+test('after a send the dialog shows the receipt in place of the form: where the card went, Show, and Close', () => {
+  const html = receipt({ id: 'web-1', target: IDLE, terminalId: 't9' })
   assert.match(
     html,
-    /role="status">.*Sent to Reviewing &lt;b&gt; <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
+    /<div class="dlg-body"><div class="sent" role="status">.*Sent to Reviewing &lt;b&gt; <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
   )
-  assert.equal(
-    detailHtml([c], c, { ...ds, sent: { id: 'web-2', target: IDLE, terminalId: 't9' } }).includes(
-      'Sent to',
-    ),
-    false,
+  assert.ok(!html.includes('send-target') && !html.includes('data-action="send"'))
+  assert.match(
+    html,
+    /<span class="dlg-actions"><button class="btn primary" type="button" data-action="dismiss-sent">Close<\/button><\/span>/,
   )
+})
+
+test('a failed send shows its error in the dialog, which keeps the form to send again', () => {
+  const html = dlg(
+    {
+      id: 'web-1',
+      loading: false,
+      pending: false,
+      prompt: PROMPT,
+      targets: [NEW],
+      choice: 'new:w1',
+      surface: 'chat',
+      canChat: true,
+    },
+    { error: 'Nothing was sent: <pick> again' },
+  )
+  assert.match(
+    html,
+    /id="send-prompt">.*<\/p><div class="error" role="alert">.*Nothing was sent: &lt;pick&gt; again/,
+  )
+  assert.equal(/data-action="send" disabled/.test(html), false)
 })
 
 test('while a send is in flight the preview cannot be closed, from the header or by cancelSend', async () => {
@@ -307,11 +366,7 @@ test('while a send is in flight the preview cannot be closed, from the header or
   assert.equal(store.state.sending?.pending, true)
   assert.equal(store.cancelSend(), false)
   assert.ok(store.state.sending)
-  const c = card('web-1')
-  assert.match(
-    detailHtml([c], c, { ...ds, sending: store.state.sending }),
-    /data-action="cancel-send" aria-expanded="true" aria-controls="send-box" title="[^"]*" disabled>/,
-  )
+  assert.match(dlg(store.state.sending!), /data-action="cancel-send" disabled>/)
   // A second send while the first is out is not sent either.
   assert.equal(await store.send(), false)
   release()
@@ -355,17 +410,10 @@ test('the send menu lists chats first, saying whether each is idle or working, t
   )
   assert.deepEqual(choiceOf(busy), { kind: 'chat', sessionId: 's2' })
   // A chat has no terminal: the sent line has no Show, and a working chat reads as queued.
-  const c = card('web-1')
-  const sentIdle = detailHtml([c], c, {
-    ...ds,
-    sent: { id: 'web-1', target: idle, terminalId: null },
-  })
+  const sentIdle = receipt({ id: 'web-1', target: idle, terminalId: null })
   assert.match(sentIdle, /Sent to SITE prod switch <span class="sent-place">in projects<\/span>/)
   assert.ok(!sentIdle.includes('show-agent'))
-  assert.match(
-    detailHtml([c], c, { ...ds, sent: { id: 'web-1', target: busy, terminalId: null } }),
-    /Queued for Plugin plan/,
-  )
+  assert.match(receipt({ id: 'web-1', target: busy, terminalId: null }), /Queued for Plugin plan/)
 })
 
 test('a send still out holds the card when its detail is closed and opened again; a late failure stays with the detail that sent', async () => {
@@ -413,7 +461,7 @@ test('a send still out holds the card when its detail is closed and opened again
 })
 
 // Chat | Terminal: what a new agent opens in, picked in the footer of the send menu.
-const newSending = (extra: Partial<NonNullable<DetailState['sending']>> = {}) => ({
+const newSending = (extra: Partial<Sending> = {}) => ({
   id: 'web-1',
   loading: false,
   pending: false,
@@ -426,8 +474,7 @@ const newSending = (extra: Partial<NonNullable<DetailState['sending']>> = {}) =>
 })
 
 test('the send preview has no switch: the closed field names the surface of a new agent, with its icon', () => {
-  const c = card('web-1')
-  const html = (s: ReturnType<typeof newSending>) => detailHtml([c], c, { ...ds, sending: s })
+  const html = (s: ReturnType<typeof newSending>) => dlg(s)
   const chat = html(newSending())
   assert.ok(!chat.includes('start-as') && !chat.includes('data-surface'))
   assert.match(
@@ -475,7 +522,6 @@ test('the send menu has an Open in footer only with a new agent, applying to it 
 })
 
 test('the sent line says what a new agent started as, and warns when the prompt is not known to have arrived', () => {
-  const c = card('web-1')
   const started = (extra: Partial<Started>): Started => ({
     surface: 'chat',
     why: null,
@@ -484,7 +530,7 @@ test('the sent line says what a new agent started as, and warns when the prompt 
     ...extra,
   })
   const sent = (st: Started, terminalId = null as string | null) =>
-    detailHtml([c], c, { ...ds, sent: { id: 'web-1', target: NEW, terminalId, started: st } })
+    receipt({ id: 'web-1', target: NEW, terminalId, started: st })
   const chat = sent(started({}))
   assert.match(chat, /Sent to a new Claude chat <span class="sent-place">in projects<\/span>/)
   assert.ok(!chat.includes('show-agent') && !chat.includes('sent-why') && !chat.includes('is-warn'))
@@ -529,7 +575,7 @@ test('the sent line says what a new agent started as, and warns when the prompt 
   assert.ok(!fell.includes('show-agent'))
   // Without `started` the line reads as it always did.
   assert.match(
-    detailHtml([c], c, { ...ds, sent: { id: 'web-1', target: NEW, terminalId: 't-new' } }),
+    receipt({ id: 'web-1', target: NEW, terminalId: 't-new' }),
     /Sent to New Claude agent <span class="sent-place">/,
   )
 })

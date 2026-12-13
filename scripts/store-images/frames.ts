@@ -7,7 +7,7 @@ import { buildPrompt } from '../../src/send'
 import type { SendTarget } from '../../src/protocol'
 import { projectsOf, type Card } from '../../ui/model'
 import * as v from '../../ui/view'
-import { builders, detailBase } from '../preview/pages'
+import { builders, detailBase, sendBase } from '../preview/pages'
 import { BOARD, PHASES, REPO, SHOWN_LAUNCHER, type Demo } from './demo'
 
 export const WIDTH = 1600
@@ -183,6 +183,9 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
       ...detailBase,
       surface: 'tab',
       phases: PHASES,
+    })
+    const dialog = v.sendDialogHtml(web6, {
+      ...sendBase,
       sending: {
         id: web6.id,
         loading: false,
@@ -201,6 +204,7 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
       phases: phased(2),
       open: web6.id,
       detail,
+      dialog,
     })
     return (
       headline('Delegate a card without writing a prompt', 'left:100px;top:322px;width:420px') +

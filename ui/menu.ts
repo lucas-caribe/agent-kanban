@@ -257,8 +257,8 @@ export function createMenus(doc: Document = document) {
     const pop = doc.createElement('div')
     pop.className = 'menu-pop'
     pop.innerHTML = '<div class="menu-sr" role="status" aria-live="polite" data-live></div>'
-    // Inside the tab's modal the list and its announcements stay in the dialog.
-    ;(t.closest('#detail-modal') ?? doc.body).appendChild(pop)
+    // Inside the tab's modal or a dialog the list and its announcements stay in it.
+    ;(t.closest('#card-dialog, #detail-modal') ?? doc.body).appendChild(pop)
     open = { id, spec, items, active: startIndex(items, spec.current), pop }
     t.setAttribute('aria-expanded', 'true')
     draw()
@@ -318,8 +318,10 @@ export function createMenus(doc: Document = document) {
         return
       }
       if (!open || !open.pop.contains(e.target as Node)) return
-      // The page's own keys (search, Esc for the detail, row arrows) wait while a menu is open.
-      e.stopPropagation()
+      // The page's own keys (search, Esc for the detail, row arrows) wait while a menu is open,
+      // except Tab inside a dialog or the tab's modal: its focus trap steps on from the button.
+      const trapped = !!open.pop.parentElement?.closest('#card-dialog, #detail-modal')
+      if (!(e.key === 'Tab' && trapped)) e.stopPropagation()
       const to = footerKey(open.spec.footer, open.items[open.active]?.value, e.key)
       if (to !== null) {
         e.preventDefault()

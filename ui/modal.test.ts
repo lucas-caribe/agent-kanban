@@ -1,6 +1,16 @@
-// The tab's card detail as a modal (ui/modal.ts): its keys, its focus trap, its backdrop.
+// The tab's card detail as a modal and the dialogs over it (ui/modal.ts): their keys, focus trap,
+// backdrop and where focus goes back.
 import { assert, test } from 'orca/testing'
-import { backdropCloses, modalKey, pagingKey, returnTo, trapTab } from './modal'
+import {
+  backdropCloses,
+  dialogKey,
+  dialogReturn,
+  DONE_RADIO,
+  modalKey,
+  pagingKey,
+  returnTo,
+  trapTab,
+} from './modal'
 
 test('Tab stays in the modal wherever focus is', () => {
   assert.equal(modalKey('Tab', false, true), 'tab')
@@ -55,7 +65,7 @@ test('focus goes back to the card the modal was opened from', () => {
   assert.equal(returnTo(null, null), null)
 })
 
-test('a click on the backdrop closes the modal, but not while a send is in flight', () => {
+test('a click on the backdrop closes the modal or the dialog, but not while its send or close is in flight', () => {
   assert.equal(backdropCloses(true, false), true)
   assert.equal(backdropCloses(true, true), false)
   assert.equal(backdropCloses(false, false), false)
@@ -70,4 +80,66 @@ test('the paging keys scroll the body by a page, a line or to an end', () => {
   assert.equal(pagingKey('ArrowDown', 400), 40)
   assert.equal(pagingKey('ArrowUp', 400), -40)
   assert.equal(pagingKey('a', 400), null)
+})
+
+const plain = { shift: false, chord: false }
+const shift = { shift: true, chord: false }
+const chord = { shift: false, chord: true }
+
+test('a dialog keeps Tab inside it and shuts on Esc, wherever focus is in it', () => {
+  for (const kind of ['close', 'send'] as const)
+    for (const on of ['button', 'field', 'other'] as const) {
+      assert.equal(dialogKey(kind, 'Tab', plain, on), 'tab')
+      assert.equal(dialogKey(kind, 'Tab', shift, on), 'tab')
+      assert.equal(dialogKey(kind, 'Escape', plain, on), 'cancel')
+    }
+})
+
+test('Close card: Enter closes the card from the verdict or the dialog, empty or typed; Shift+Enter breaks a line', () => {
+  assert.equal(dialogKey('close', 'Enter', plain, 'field'), 'confirm')
+  assert.equal(dialogKey('close', 'Enter', plain, 'other'), 'confirm')
+  assert.equal(dialogKey('close', 'Enter', chord, 'field'), 'confirm')
+  assert.equal(dialogKey('close', 'Enter', shift, 'field'), 'pass')
+  // A button takes Enter as its own press: Cancel cancels, Close card closes.
+  assert.equal(dialogKey('close', 'Enter', plain, 'button'), 'pass')
+  assert.equal(dialogKey('close', 'Enter', chord, 'button'), 'confirm')
+  // Typing in the verdict is the field's own.
+  assert.equal(dialogKey('close', 'a', plain, 'field'), 'pass')
+  assert.equal(dialogKey('close', '/', plain, 'field'), 'pass')
+})
+
+test("Send to agent: Ctrl+Enter sends from anywhere in the dialog; Enter alone is the control's own", () => {
+  for (const on of ['button', 'other'] as const) {
+    assert.equal(dialogKey('send', 'Enter', chord, on), 'confirm')
+    assert.equal(dialogKey('send', 'Enter', plain, on), 'pass')
+  }
+  assert.equal(dialogKey('send', 'ArrowDown', plain, 'button'), 'pass')
+})
+
+test('a held Enter does not confirm: its repeats neither close nor send, nor break a line', () => {
+  const held = { shift: false, chord: false, repeat: true }
+  const heldChord = { shift: false, chord: true, repeat: true }
+  assert.equal(dialogKey('close', 'Enter', held, 'field'), 'hold')
+  assert.equal(dialogKey('close', 'Enter', held, 'other'), 'hold')
+  assert.equal(dialogKey('close', 'Enter', heldChord, 'button'), 'hold')
+  assert.equal(dialogKey('send', 'Enter', heldChord, 'other'), 'hold')
+  // Repeats a dialog does not confirm on stay the control's own, and a fresh press still confirms.
+  assert.equal(dialogKey('close', 'Enter', held, 'button'), 'pass')
+  assert.equal(dialogKey('send', 'Enter', held, 'other'), 'pass')
+  assert.equal(dialogKey('close', 'Enter', { ...held, repeat: false }, 'field'), 'confirm')
+})
+
+test('focus goes back to what opened the dialog, or to Done after a close written from the detail', () => {
+  const button = '[data-action="start-close"]'
+  assert.equal(dialogReturn(button, false, true), button)
+  assert.equal(dialogReturn(button, true, true), DONE_RADIO)
+  assert.equal(dialogReturn(DONE_RADIO, true, true), DONE_RADIO)
+  // A dropped card is in Done once closed, and keeps focus there; a cancelled drop keeps its own.
+  const dropped = '#board .card[data-open="web-5"]'
+  assert.equal(dialogReturn(dropped, true, false), dropped)
+  assert.equal(dialogReturn(dropped, false, false), dropped)
+  assert.equal(
+    dialogReturn('[data-action="start-send"]', false, true),
+    '[data-action="start-send"]',
+  )
 })

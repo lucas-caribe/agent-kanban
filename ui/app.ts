@@ -29,13 +29,24 @@ import {
 } from './model'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
-import { backdropCloses, modalKey, pagingKey, returnTo, trapTab } from './modal'
+import {
+  backdropCloses,
+  dialogKey,
+  dialogReturn,
+  DONE_RADIO,
+  modalKey,
+  pagingKey,
+  returnTo,
+  trapTab,
+  type DialogKind,
+} from './modal'
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api } from './store'
 import {
+  closeDialogHtml,
   columnHtml,
   DESC_FOLD_PX,
   detailHtml,
@@ -49,6 +60,7 @@ import {
   noBoardHtml,
   noFollowHtml,
   projectMenuGroups,
+  sendDialogHtml,
   sendMenuFooter,
   sendMenuGroups,
   ALL_PROJECTS,
@@ -133,10 +145,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     bound,
   )
   const { state } = store
-  /** A field to focus once it is enabled again (after a write, or when the verdict box opens). */
+  /** The note field, to focus once it is enabled again after its write. */
   let wantFocus: string | null = null
-  /** A control of the send flow to focus once it draws (`#id` or `[data-action=…]`). */
+  /** A control a dialog step wants focused once it draws (a selector): the dialog's first control,
+   * or what opened it when it shuts. */
   let wantControl: string | null = null
+  /** What opened the dialog that is up (a selector), for focus to go back to. */
+  let dialogFrom: string | null = null
 
   // Drag and drop on the tab: the card pressed, where the pointer is, and the column under it.
   type Drag = {
@@ -156,8 +171,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   let drag: Drag | null = null
   /** The board needs a redraw that waited for a drag to end. */
   let boardDirty = false
-  /** Focus the Done verdict once it shows; give focus back to this card after a keyboard move. */
-  let askFocus = false
+  /** Give focus back to this card after a keyboard move. */
   let refocus: string | null = null
   /** The click that ends a drag lands on the card; it must not open it. */
   let swallowUntil = 0
@@ -314,7 +328,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const err = $('error-slot')
     // With no cards yet the error takes the list's place instead.
     // Behind the tab's modal the error shows in the modal's own slot instead.
-    const alert = state.error && state.cards ? errorHtml(state.error, 'dismiss') : ''
+    // Under a dialog the error shows in the dialog instead.
+    const alert =
+      state.error && state.cards && !dialogKind() ? errorHtml(state.error, 'dismiss') : ''
     const behind = surface === 'tab' && !!state.openId
     paint(err, behind ? '' : alert)
     paint($('detail-alert'), behind ? alert : '')
@@ -381,14 +397,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       boardDirty = true
       return
     }
-    // A dropped card shows in its new column while its write runs, or on Done while it asks for the verdict.
-    const { moving, asking } = state
-    const placed = (c: Card): Status =>
-      moving?.id === c.id ? moving.to : asking?.id === c.id ? 'done' : c.status
+    // A dropped or closed card shows in its new column while its write runs.
+    const { moving } = state
+    const placed = (c: Card): Status => (moving?.id === c.id ? moving.to : c.status)
     const cards = visible()
-    // A folded Done opens while it asks for a dropped card's verdict, without storing that.
     const shut = folded()
-    if (asking) shut.delete('done')
     const scroll = board?.scrollLeft ?? 0
     const changed = paint(
       board,
@@ -403,7 +416,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
               ...tags(),
               openId: state.openId,
               pendingId: moving?.id,
-              askingId: asking?.id,
               collapsed: shut.has(s),
             },
           ),
@@ -413,23 +425,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         )}</div>${!cards.length && ui.query ? `<div class="board-message">${emptyHtml(null, ui.query)}</div>` : ''}`,
     )
     if (changed && board) board.scrollLeft = scroll
-    const ask = $<HTMLInputElement>('drop-verdict')
-    if (ask) {
-      if (changed) ask.value = state.dropVerdict
-      syncConfirm()
-      if (changed && askFocus) ask.focus()
-    }
-    if (refocus && !asking)
+    if (refocus)
       document
         .querySelector<HTMLElement>(`#board .card[data-open="${CSS.escape(refocus)}"]`)
         ?.focus()
   }
   /** The tab's columns: this board's statuses, archived while the toggle shows it. */
   const columns = () => boardColumns(state.statuses, ui.archived)
-  const syncConfirm = () => {
-    const button = document.querySelector<HTMLButtonElement>('[data-action="drop-confirm"]')
-    if (button) button.disabled = store.busy
-  }
 
   /** The open card's description: whether it is taller than the fold, measured once drawn, and
    * whether it is shown in full. Neither is saved: both reset when the detail closes. */
@@ -457,10 +459,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const modal = $('detail-modal')
     const opening = open && !!modal?.hidden
     ;(modal ?? view).hidden = !open
-    // The tab's board and header stay put under the modal and take no focus or clicks.
+    // The tab's board and header stay put under the modal, or a dialog, and take no focus or clicks.
     if (modal)
       for (const el of document.querySelectorAll('.head, #phases, #error-slot, #board-frame'))
-        el.toggleAttribute('inert', open)
+        el.toggleAttribute('inert', open || !!dialogKind())
     if (surface === 'sidebar') $('list-view')!.hidden = open
     if (find && (!open || find.id !== state.openId)) {
       find = null
@@ -500,9 +502,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       ? detailHtml(state.cards ?? [], state.detail, {
           busy: store.busy,
           pending: state.pending,
-          closing: state.closing,
           noteDraft: state.noteDraft,
-          verdictDraft: state.verdictDraft,
           mod,
           surface,
           statuses: state.statuses,
@@ -513,8 +513,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             state.detail.project,
           ).phases,
           canSend: state.board?.kind === 'kanban',
-          sending: state.sending,
-          sent: state.sent,
           board: state.board?.file,
           find: find ? { query: find.query } : null,
           descLong: desc.long,
@@ -544,13 +542,87 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
     if (state.detail && fitDesc()) return
     runFind(false)
-    // A control asked for by the send flow, whether or not this render changed the markup (the
-    // markup a send leaves may already be on screen when the request comes).
-    const wanted = wantControl && view.querySelector<HTMLElement>(wantControl)
+  }
+
+  /** The card the Close card dialog closes: on the board, or the open card. */
+  const closingCard = (): Card | null => {
+    const id = state.closing?.id
+    return (id && store.cardOf(id)) || null
+  }
+  /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt) on the open card. */
+  function dialogKind(): DialogKind | null {
+    if (state.closing && closingCard()) return 'close'
+    const id = state.detail?.id
+    return id && (state.sending?.id === id || state.sent?.id === id) ? 'send' : null
+  }
+  /** A send or a close is in flight: its dialog stays up until the result shows. */
+  const dialogBusy = () => state.pending === 'close' || !!state.sending?.pending
+
+  /** The dialog over the page: centered, on a dimmed backdrop; what is under it takes no focus or
+   * clicks. The verdict's text and caret, and a focused control, survive a redraw. */
+  function renderDialog() {
+    const layer = $('card-dialog')
+    const box = $('dialog-box')
+    if (!layer || !box) return
+    const kind = dialogKind()
+    const c = kind === 'close' ? closingCard() : state.detail
+    const html =
+      kind === 'close' && c
+        ? closeDialogHtml(c, {
+            verdict: state.closing?.verdict ?? '',
+            writing: state.pending === 'close',
+            busy: store.busy,
+            error: state.error,
+          })
+        : kind === 'send' && c
+          ? sendDialogHtml(c, {
+              sending: state.sending?.id === c.id ? state.sending : null,
+              sent: state.sent?.id === c.id ? state.sent : null,
+              mod,
+              error: state.error,
+              live: state.live,
+            })
+          : ''
+    layer.hidden = !html
+    for (const el of document.querySelectorAll(surface === 'tab' ? '#detail-modal' : '.app'))
+      el.toggleAttribute('inert', !!html)
+    const active = document.activeElement as HTMLTextAreaElement | null
+    const typing = active?.id === 'verdict-draft'
+    const sel = typing ? [active.selectionStart, active.selectionEnd] : null
+    const held =
+      !typing && active && box.contains(active)
+        ? active.id
+          ? `#${CSS.escape(active.id)}`
+          : active.dataset?.action
+            ? `[data-action="${active.dataset.action}"]`
+            : null
+        : null
+    if (!paint(box, html) || !html) return
+    const verdict = $<HTMLTextAreaElement>('verdict-draft')
+    if (verdict) grow(verdict)
+    if (typing && verdict && !verdict.disabled && sel) {
+      verdict.focus({ preventScroll: true })
+      verdict.setSelectionRange(sel[0], sel[1])
+    }
+    const control = !typing && !wantControl && held && box.querySelector<HTMLElement>(held)
+    if (control && !(control as HTMLButtonElement).disabled) control.focus({ preventScroll: true })
+  }
+
+  /** Focus after a render: the control a dialog step asked for once it can take it (with a dialog
+   * up it waits for it to draw or be enabled; without one, a control not on screen is let go), else,
+   * with a dialog up, the dialog itself when focus is not in it (its control was redrawn or disabled). */
+  function placeFocus() {
+    const layer = $('card-dialog')
+    const up = !!layer && !layer.hidden
+    const wanted = wantControl && document.querySelector<HTMLElement>(wantControl)
     if (wanted && !(wanted as HTMLButtonElement).disabled) {
       wanted.focus({ preventScroll: true })
+      if (wanted instanceof HTMLTextAreaElement)
+        wanted.setSelectionRange(wanted.value.length, wanted.value.length)
       wantControl = null
-    }
+    } else if (!up) wantControl = null
+    if (up && !layer.contains(document.activeElement))
+      $('dialog-box')?.focus({ preventScroll: true })
   }
   let footFocusPending = false
 
@@ -626,7 +698,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (surface === 'sidebar') renderList()
     else renderBoard()
     renderDetail()
+    renderDialog()
     menus.sync()
+    placeFocus()
     const foot = $('foot')
     if (foot) {
       const updated = state.updated
@@ -702,24 +776,45 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     input?.select()
   }
 
-  async function writeAndRefocus(kind: 'note' | 'close') {
-    wantFocus = kind === 'note' ? 'note' : null
-    const ok = kind === 'note' ? await store.note() : await store.close()
-    if (!ok) wantFocus = null
+  async function addNote() {
+    wantFocus = 'note'
+    if (!(await store.note())) wantFocus = null
   }
 
-  /** Send to agent: Cancel or Esc puts focus back on the button that opened it. */
-  function cancelSend() {
-    if (state.sending?.pending) return
-    wantControl = '[data-action="start-send"]'
-    store.cancelSend()
+  /** Shuts the dialog that is up without its action (Cancel, Esc, a click outside, the receipt's
+   * Close); not while its send or close is in flight. Focus goes back to what opened it. */
+  function cancelDialog() {
+    const shut =
+      dialogKind() === 'close'
+        ? store.cancelClose()
+        : state.sending
+          ? store.cancelSend()
+          : (store.dismissSent(), true)
+    if (shut) wantControl = dialogFrom
+  }
+  /** The Close card dialog just opened from `from` (a selector): focus starts in the verdict. */
+  function closeOpened(from: string) {
+    dialogFrom = from
+    wantControl = '#verdict-draft'
+  }
+  /** Close card in the dialog: once written, focus goes where dialogReturn says; on a failure it
+   * goes back to the verdict, for Enter to try again. */
+  async function confirmClose() {
+    const id = state.closing?.id
+    const inDetail = !!id && state.detail?.id === id
+    const ok = await store.close()
+    wantControl = ok ? dialogReturn(dialogFrom ?? '', true, inDetail) : '#verdict-draft'
+    render()
   }
   async function sendCard() {
-    // Focus goes to Show, or for a chat (no terminal to show) to the dismiss button.
+    // Focus goes to Show, or for a chat (no terminal to show) to the dialog's Close; after a failure,
+    // to the refreshed target list.
     if (await store.send())
       wantControl = state.sent?.terminalId
         ? '[data-action="show-agent"]'
         : '[data-action="dismiss-sent"]'
+    else if (state.sending)
+      wantControl = state.sending.targets.length ? '#send-target' : '[data-action="cancel-send"]'
     render()
   }
 
@@ -738,10 +833,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   })
   document.addEventListener('click', (e) => {
     // A click's target is the nearest common ancestor of its press and release, so it is the
-    // backdrop only when both landed there; a keyboard click never targets it.
+    // backdrop only when both landed there; a keyboard click never targets it. A dialog's backdrop
+    // shuts the dialog only, over the card modal too.
+    const onDialog = !!(e.target as Element).classList?.contains('dialog-backdrop')
+    if (onDialog) {
+      if (backdropCloses(onDialog, dialogBusy())) cancelDialog()
+      return
+    }
     const onBackdrop = !!(e.target as Element).classList?.contains('modal-backdrop')
     if (state.openId && onBackdrop) {
-      if (backdropCloses(onBackdrop, !!state.sending?.pending)) closeCard()
+      if (backdropCloses(onBackdrop, dialogBusy())) closeCard()
       return
     }
     const link = mdLink(e)
@@ -778,7 +879,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return render()
     }
     if (t.dataset.phase) return pickPhase(Number(t.dataset.phase))
-    if (t.dataset.move) return void store.move(t.dataset.move as Status)
+    if (t.dataset.move) {
+      // Done opens the Close card dialog; any other status is the move.
+      void store.move(t.dataset.move as Status)
+      if (state.closing) closeOpened(DONE_RADIO)
+      return
+    }
     switch (t.dataset.action ?? t.id) {
       case 'back':
         return closeCard()
@@ -808,24 +914,30 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return render()
       }
       case 'note':
-        return void writeAndRefocus('note')
+        return void addNote()
       case 'start-close':
-        state.closing = true
-        wantFocus = 'verdict'
-        return render()
+        if (state.detail && store.startClose(state.detail.id))
+          closeOpened('[data-action="start-close"]')
+        return
       case 'cancel-close':
-        state.closing = false
-        state.verdictDraft = ''
-        return render()
-      case 'close':
-        return void writeAndRefocus('close')
-      case 'start-send':
-        wantControl = '#send-target'
-        return void store.startSend().then(() => {
-          if (!state.sending) wantControl = null
-        })
       case 'cancel-send':
-        return cancelSend()
+      case 'dismiss-sent':
+        return cancelDialog()
+      case 'close':
+        return void confirmClose()
+      case 'start-send':
+        // Focus starts on the target picker once the preview loads, and goes back to this button.
+        dialogFrom = '[data-action="start-send"]'
+        return void store.startSend().then((current) => {
+          // A dialog cancelled or replaced while its preview loaded leaves focus where it is.
+          if (!current) return render()
+          wantControl = !state.sending
+            ? dialogFrom
+            : state.sending.targets.length
+              ? '#send-target'
+              : '[data-action="cancel-send"]'
+          render()
+        })
       case 'find-prev':
       case 'find-next':
         return stepFind(t.dataset.action === 'find-next' ? 1 : -1)
@@ -842,13 +954,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'more-sessions':
         history.open = true
         return render()
-      case 'dismiss-sent':
-        wantControl = '[data-action="start-send"]'
-        return store.dismissSent()
-      case 'drop-confirm':
-        return void confirmDrop()
-      case 'drop-cancel':
-        return cancelDrop()
       case 'open-tab':
         orca.plugin.request('kanban.openTab').catch((err: unknown) => {
           state.error = message(err)
@@ -872,20 +977,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       find.index = 0
       return runFind(true)
     }
-    if (t.id === 'drop-verdict') {
-      state.dropVerdict = t.value
-      return syncConfirm()
+    if (t.id === 'verdict-draft' && state.closing) {
+      state.closing.verdict = t.value
+      return grow(t as HTMLTextAreaElement)
     }
-    const draft = (t as HTMLElement).dataset?.draft
-    if (draft) {
-      if (draft === 'note') state.noteDraft = t.value
-      else state.verdictDraft = t.value
+    if ((t as HTMLElement).dataset?.draft === 'note') {
+      state.noteDraft = t.value
       grow(t as HTMLTextAreaElement)
-      // Only the send button depends on the draft; a full redraw per key is not needed.
-      const send = document.querySelector<HTMLButtonElement>(
-        `[data-action="${draft === 'note' ? 'note' : 'close'}"]`,
-      )
-      if (send) send.disabled = store.busy || (draft === 'note' && !t.value.trim())
+      // Only the Add note button depends on the draft; a full redraw per key is not needed.
+      const add = document.querySelector<HTMLButtonElement>('[data-action="note"]')
+      if (add) add.disabled = store.busy || !t.value.trim()
     }
   })
 
@@ -905,21 +1006,48 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const modalOpen = () => surface === 'tab' && !!state.openId
   const FOCUSABLE =
     'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable]'
-  function trapFocus(e: KeyboardEvent) {
-    const view = $('detail-view')
-    if (!view) return
-    // The whole modal: the pane and the alert beside it, so the alert's Dismiss is in the Tab order.
-    const items = [...($('detail-modal') ?? view).querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+  /** Keeps Tab within `scope`'s controls; with none, focus stays on `home`. */
+  function trapFocus(e: KeyboardEvent, scope: HTMLElement, home: HTMLElement) {
+    const items = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
       (el) => !el.matches(':disabled') && el.getClientRects().length > 0,
     )
-    const to = trapTab(items.length, items.indexOf(e.target as HTMLElement), e.shiftKey)
+    // From the focused control: a Tab out of a closing menu has the menu's list as target, and it is gone.
+    const to = trapTab(
+      items.length,
+      items.indexOf(document.activeElement as HTMLElement),
+      e.shiftKey,
+    )
     if (to === null) return
     e.preventDefault()
-    ;(items[to] ?? view).focus({ preventScroll: true })
+    ;(items[to] ?? home).focus({ preventScroll: true })
+  }
+
+  /** A key while a dialog is up: it keeps Tab, takes Esc and its action keys, and the page's own
+   * shortcuts wait. */
+  function dialogKeydown(e: KeyboardEvent, kind: DialogKind) {
+    const t = e.target as HTMLElement
+    const layer = $('card-dialog')
+    const box = $('dialog-box')
+    if (!layer || !box || e.isComposing) return
+    const on = t.closest?.('button') ? 'button' : t.id === 'verdict-draft' ? 'field' : 'other'
+    const mods = { shift: e.shiftKey, chord: e.ctrlKey || e.metaKey, repeat: e.repeat }
+    const act = dialogKey(kind, e.key, mods, on)
+    if (act === 'tab') return trapFocus(e, layer, box)
+    if (act === 'pass') return
+    e.preventDefault()
+    if (act === 'hold') return
+    if (act === 'cancel') {
+      if (!dialogBusy()) cancelDialog()
+      return
+    }
+    if (kind === 'close') return void confirmClose()
+    if (state.sending) void sendCard()
   }
 
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
+    const kind = dialogKind()
+    if (kind) return dialogKeydown(e, kind)
     if (modalOpen()) {
       const act = modalKey(
         e.key,
@@ -927,7 +1055,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         !!t.closest?.('#detail-view, #detail-modal'),
       )
       if (act === 'ignore') return
-      if (act === 'tab') return trapFocus(e)
+      // The whole modal: the pane and the alert beside it, so the alert's Dismiss is in the Tab order.
+      const view = $('detail-view')
+      if (act === 'tab') return view ? trapFocus(e, $('detail-modal') ?? view, view) : undefined
     }
     // The pane itself holds focus when the modal opens: the paging keys scroll the body from there.
     if (modalOpen() && t.id === 'detail-view' && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -943,17 +1073,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (drag?.ghost && e.key === 'Escape') {
       e.preventDefault()
       return endDrag(false)
-    }
-    if (t.id === 'drop-verdict') {
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        return void confirmDrop()
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        return cancelDrop()
-      }
-      return
     }
     // Ctrl+F (Cmd+F) finds in the open card; with none open it goes to the board search, like `/`.
     if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
@@ -984,31 +1103,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       if (c && to) void dropCard(c.id, to)
       return
     }
-    // In the send preview, Ctrl+Enter (Cmd+Enter) sends; Esc closes the preview before the detail.
-    if (t.closest?.('.send-box') && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    if (t.dataset?.draft === 'note' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
-      return void sendCard()
-    }
-    if (
-      e.key === 'Escape' &&
-      state.sending &&
-      !state.sending.pending &&
-      (t === document.body || t.closest?.('#detail-view, #detail-modal'))
-    ) {
-      e.preventDefault()
-      return cancelSend()
-    }
-    const draft = t.dataset?.draft
-    if (draft && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault()
-      return void writeAndRefocus(draft === 'note' ? 'note' : 'close')
+      return void addNote()
     }
     if (e.key === 'Escape') {
-      if (draft === 'verdict') {
-        state.closing = false
-        state.verdictDraft = ''
-        return render()
-      }
       if (state.openId) return closeCard()
       if (t.id === 'search') {
         if (ui.query) {
@@ -1066,30 +1165,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
   })
 
-  /** A card let go over column `to` (or moved there from the keyboard). */
+  /** A card let go over column `to` (or moved there from the keyboard). Onto Done it opens the
+   * Close card dialog, and focus comes back to the card when the dialog shuts. */
   async function dropCard(id: string, to: Status) {
     refocus = id
     const result = await store.drop(id, to, columns())
     if (result === 'ask') {
-      askFocus = true
-      return render()
+      refocus = null
+      closeOpened(`#board .card[data-open="${CSS.escape(id)}"]`)
     }
-    render()
-    refocus = null
-  }
-  async function confirmDrop() {
-    const id = state.asking?.id ?? null
-    askFocus = false
-    refocus = id
-    await store.confirmDrop()
-    render()
-    refocus = null
-  }
-  function cancelDrop() {
-    const id = state.asking?.id ?? null
-    askFocus = false
-    store.cancelDrop()
-    refocus = id
     render()
     refocus = null
   }
@@ -1173,7 +1257,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const toEnd = $('scroll-end')
     if (frame && board && toStart && toEnd) attachHScroll(frame, board, toStart, toEnd)
     document.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || drag || store.busy || state.moving || state.asking) return
+      if (e.button !== 0 || drag || store.busy || state.moving || state.closing) return
       const card = (e.target as HTMLElement).closest<HTMLElement>('#board .card[data-open]')
       const c = card && state.cards ? byId(state.cards, card.dataset.open!) : undefined
       if (!card || !c) return
