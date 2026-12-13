@@ -313,7 +313,7 @@ export function stepBeside(
 }
 
 /** The phases on show and the key their choice is remembered under. A roadmap board is one project:
- * its own phases, kept by its file. On a docket board they are the phases of the project in view (the
+ * its own phases, kept by its file. On a kanban board they are the phases of the project in view (the
  * picked one, or the board's only project), kept by file and project; with every project of several
  * in view, or a project without phases, there are none. `project` names whose cards the steps count. */
 export interface PhasesInView {
@@ -343,7 +343,7 @@ export function phasesInView(
   return { phases: [...own.phases], current: own.current, key: `${file}#${project}`, project }
 }
 
-/** The phase a card counts in: its own. On a docket project with phases a card without one counts in
+/** The phase a card counts in: its own. On a kanban project with phases a card without one counts in
  * the phase the project opens on (the current one, else the first), so no card drops out of view. */
 export const phaseOf = (c: Card, v: PhasesInView): number | undefined =>
   c.phase ??

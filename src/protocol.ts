@@ -9,7 +9,7 @@ export interface Note {
 }
 
 /** An Orca agent session that worked a card, with only the keys that are known. A session sent the
- * card through Send to agent (`sent`), or ran `docket move <id> progress` itself inside Orca
+ * card through Send to agent (`sent`), or ran `kanban move <id> progress` itself inside Orca
  * (`picked-up`); a later write from it fills in what its entry lacks. One entry per terminal or chat. */
 export interface Session {
   kind: 'terminal' | 'chat'
@@ -52,7 +52,7 @@ export interface SessionLive {
   reply?: string
 }
 
-/** The live state of every session on a board's cards (`docket.sessions`), by session key:
+/** The live state of every session on a board's cards (`kanban.sessions`), by session key:
  * `terminal:<terminal>` for a terminal session, `chat:<chat>` for a chat. `workspaces` names, for
  * display, each `workspace` and `worktree` id the sessions carry that Orca still knows. */
 export interface LiveSessions {
@@ -60,7 +60,7 @@ export interface LiveSessions {
   workspaces: Record<string, string>
 }
 
-/** One card, as `docket list --json` and `docket show --json` print it. */
+/** One card, as `kanban list --json` and `kanban show --json` print it. */
 export interface Card {
   id: string
   project: string
@@ -82,20 +82,20 @@ export interface Card {
   size?: string | null
   specs?: string[]
   /** The number of the phase the card belongs to (see `Phase`): a roadmap card always has one, a
-   * docket card only when its project has phases and the card is tagged. */
+   * kanban card only when its project has phases and the card is tagged. */
   phase?: number
   /** The Orca sessions that worked it, oldest first; absent when none did. */
   sessions?: Session[]
 }
 
-/** One phase of a roadmap, or of a project on a docket board, in order. A board or project
+/** One phase of a roadmap, or of a project on a kanban board, in order. A board or project
  * without phases has none. */
 export interface Phase {
   n: number
   name: string
 }
 
-/** A project's phases on a docket board, in the shape a roadmap board carries its own. */
+/** A project's phases on a kanban board, in the shape a roadmap board carries its own. */
 export interface ProjectPhases {
   phases: Phase[]
   current: number | null
@@ -108,8 +108,8 @@ export interface BoardRef {
   file: string
   name: string
   root: string
-  /** A docket board (the CLI's) or a roadmap repo's; only a docket card goes to an agent. */
-  kind: 'docket' | 'roadmap'
+  /** A kanban board (the CLI's) or a roadmap repo's; only a kanban card goes to an agent. */
+  kind: 'kanban' | 'roadmap'
 }
 
 /** What a tab bound to one board sends: the root its placeholder holds. The worker accepts only a
@@ -184,17 +184,17 @@ export type Started = {
   warning: string | null
 }
 
-/** Whether agents know about the boards (`docket.agents`). */
+/** Whether agents know about the boards (`kanban.agents`). */
 export type AgentsState = { on: boolean; problem: string | null }
 
 declare module 'orca' {
   interface PluginRequests {
     /** The board of `root` (a bound tab), else of the focused workspace, without reading it. */
-    'docket.where': { input: Bound | undefined; output: Where }
-    /** Every card of the board of `root` or of the focused workspace, archived included (`docket list
+    'kanban.where': { input: Bound | undefined; output: Where }
+    /** Every card of the board of `root` or of the focused workspace, archived included (`kanban list
      * --json -a`), with the board file's mtime; no cards and `board: null` when the workspace has no board.
-     * `phases` and `current` belong to a roadmap board; `projects` to a docket board, for each project with phases. */
-    'docket.list': {
+     * `phases` and `current` belong to a roadmap board; `projects` to a kanban board, for each project with phases. */
+    'kanban.list': {
       input: Bound | undefined
       output: {
         updated: string
@@ -208,28 +208,28 @@ declare module 'orca' {
         statuses: Status[]
       }
     }
-    /** One card (`docket show <id> --json`) of `board`, or of the focused workspace's board. */
-    'docket.show': { input: { id: string; board?: string }; output: { card: Card } }
+    /** One card (`kanban show <id> --json`) of `board`, or of the focused workspace's board. */
+    'kanban.show': { input: { id: string; board?: string }; output: { card: Card } }
     // The writes name the board they target (a `file` the worker gave); any other path is refused.
-    /** `docket move <id> <status>`; answers the card as it is after the write. */
-    'docket.move': { input: { id: string; status: Status; board: string }; output: WriteResult }
-    /** `docket note <id> <text>`. The text reaches the CLI verbatim. */
-    'docket.note': { input: { id: string; text: string; board: string }; output: WriteResult }
-    /** `docket close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done. */
-    'docket.close': { input: { id: string; verdict: string; board: string }; output: WriteResult }
-    /** `docket init` in the focused workspace's folder, when no registered folder holds it. */
-    'docket.init': { output: { board: BoardRef } }
+    /** `kanban move <id> <status>`; answers the card as it is after the write. */
+    'kanban.move': { input: { id: string; status: Status; board: string }; output: WriteResult }
+    /** `kanban note <id> <text>`. The text reaches the CLI verbatim. */
+    'kanban.note': { input: { id: string; text: string; board: string }; output: WriteResult }
+    /** `kanban close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done. */
+    'kanban.close': { input: { id: string; verdict: string; board: string }; output: WriteResult }
+    /** `kanban init` in the focused workspace's folder, when no registered folder holds it. */
+    'kanban.init': { output: { board: BoardRef } }
     /** Opens the board in a tab on the placeholder in the focused workspace's own folder, creating the board first when none exists (the panel's open-tab button). */
-    'docket.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
+    'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
      * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start. */
-    'docket.sendPreview': {
+    'kanban.sendPreview': {
       input: { id: string; board: string }
       output: { prompt: string; targets: SendTarget[]; surface: Surface; canChat: boolean }
     }
     /** Remembers what a new agent starts as, for the next preview; anything but a surface is refused. */
-    'docket.setSurface': { input: { surface: Surface }; output: { surface: Surface } }
+    'kanban.setSurface': { input: { surface: Surface }; output: { surface: Surface } }
     /** Sends card `id` to `target`. The worker builds the prompt again and sends it only when it is the
      * `prompt` the page previewed; the page's text itself never reaches a terminal.
      * `surface` is what a `new` target starts as (the one the page showed; required for `new`, ignored
@@ -237,11 +237,11 @@ declare module 'orca' {
      * `started` says what a `new` target became: `terminal` also when a chat was asked for and Orca
      * fell back to a terminal, then `why` holds Orca's reason (else null); `delivery` says whether the
      * prompt is known to have arrived.
-     * After the send the worker records the session on the card (`docket session`) and, when the
+     * After the send the worker records the session on the card (`kanban session`) and, when the
      * prompt is delivered or pending, moves a pending, blocked or review card to progress in the same
-     * write, then posts `docket.changed`. `cardError` is set only when that write failed: the prompt
+     * write, then posts `kanban.changed`. `cardError` is set only when that write failed: the prompt
      * went out, but the card shows neither the session nor the move. */
-    'docket.send': {
+    'kanban.send': {
       input: { id: string; board: string; target: SendChoice; prompt: string; surface?: Surface }
       output: {
         target: SendTarget
@@ -252,36 +252,36 @@ declare module 'orca' {
     }
     /** Shows a terminal: one this worker sent a card to, or, with `board` and `id`, a terminal
      * session recorded on that card (the worker reads the card and refuses any other terminal). */
-    'docket.showAgent': {
+    'kanban.showAgent': {
       input: { terminalId: string; board?: string; id?: string }
       output: { focused: boolean }
     }
-    /** The live state of the sessions on the cards of `board` (a docket board the worker resolved):
+    /** The live state of the sessions on the cards of `board` (a kanban board the worker resolved):
      * chats from one `orca agent list --json` run, terminals from host `agents.list` for each
      * workspace they name. Empty for a roadmap board. */
-    'docket.sessions': { input: { board: string }; output: LiveSessions }
+    'kanban.sessions': { input: { board: string }; output: LiveSessions }
     /** Resumes the terminal session of card `id` whose agent session id is `resume`, in its own
      * workspace (host `agent.resume`), then records the new terminal on that same entry
-     * (`docket session`) and posts `docket.changed`. `started` is false when an Orca terminal
+     * (`kanban session`) and posts `kanban.changed`. `started` is false when an Orca terminal
      * already runs it; that terminal is recorded the same way. `cardError`: the session resumed,
      * but the card write failed. Refused for any session not recorded on the card. */
-    'docket.resume': {
+    'kanban.resume': {
       input: { id: string; board: string; resume: string }
       output: { terminalId: string; started: boolean; cardError?: string }
     }
-    /** Whether agents know about the boards: Orca Docket's Claude skill is in place. `problem`: what
-     * stands at the skill's path instead, which Orca Docket never writes over or removes. */
-    'docket.agents': { input: undefined; output: AgentsState }
+    /** Whether agents know about the boards: Agent Kanban's Claude skill is in place. `problem`: what
+     * stands at the skill's path instead, which Agent Kanban never writes over or removes. */
+    'kanban.agents': { input: undefined; output: AgentsState }
     /** Add (`on: true`) or Remove the Claude skill; Remove is kept, so a restart does not add it back. */
-    'docket.setAgents': { input: { on: boolean }; output: AgentsState }
+    'kanban.setAgents': { input: { on: boolean }; output: AgentsState }
     /** The board file's mtime in ms and which board that is, resolved on each call. */
-    'docket.mtime': {
+    'kanban.mtime': {
       input: Bound | undefined
       output: { mtime: number; board: string | null }
     }
   }
   interface PluginPanelEvents {
     /** Posted after the worker's own writes and when it creates a board. */
-    'docket.changed': { mtime: number; board: string | null }
+    'kanban.changed': { mtime: number; board: string | null }
   }
 }

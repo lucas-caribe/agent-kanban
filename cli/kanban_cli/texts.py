@@ -3,48 +3,48 @@
 import os
 import shlex
 
-from docket_cli.storage import store
+from kanban_cli.storage import store
 
-# The cli folder's own `docket`, the command to name while the store has no launcher.
-ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "docket")
+# The cli folder's own `kanban`, the command to name while the store has no launcher.
+ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "kanban")
 
-DOC = """A personal task board kept in a central store (~/.local/share/orca-docket, or $DOCKET_HOME).
+DOC = """A personal task board kept in a central store (~/.local/share/agent-kanban, or $KANBAN_HOME).
 
 The store holds registry.json (each registered folder and its board's name) and one <name>.json
-per board; a board may have several registered folders (docket link). The board is the one named by --board, else $DOCKET_FILE, else the one registered for
+per board; a board may have several registered folders (kanban link). The board is the one named by --board, else $KANBAN_FILE, else the one registered for
 the nearest folder at or above the current directory. Every edit goes through this command; notes
 append, never replace.
 
-  docket --board <name> <command> ...    a board command on the registered board <name>, from any folder
+  kanban --board <name> <command> ...    a board command on the registered board <name>, from any folder
                                          (--board <name> or --board=<name>, before the command only)
 
-  docket                                 cards in flight and next up, by project
-  docket list [-p project] [-s status] [-a] every card (-a includes done and archived)
-  docket show <id>                       one card with its notes
-  docket add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps a,b] [--check text] [--parent id] [--phase p]
+  kanban                                 cards in flight and next up, by project
+  kanban list [-p project] [-s status] [-a] every card (-a includes done and archived)
+  kanban show <id>                       one card with its notes
+  kanban add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps a,b] [--check text] [--parent id] [--phase p]
                                          (--phase defaults to the project's current phase)
-  docket move <id> <status>              pending | progress | review | blocked | archived | done
-  docket note <id> <text>                append a dated note
-  docket close <id> [<verdict>]          append the verdict, if any, and move to done
-  docket set <id> <field> <value>        title, description, model, ref, repo, deps, check, parent, project, phase
+  kanban move <id> <status>              pending | progress | review | blocked | archived | done
+  kanban note <id> <text>                append a dated note
+  kanban close <id> [<verdict>]          append the verdict, if any, and move to done
+  kanban set <id> <field> <value>        title, description, model, ref, repo, deps, check, parent, project, phase
                                          (an empty value clears the field)
-  docket phase <project>                 the project's phases in order, with each one's state
-  docket phase <project> add <name>      append a phase; it takes the next number
-  docket phase <project> rename <p> <name>
-  docket phase <project> current <p>     the phase the project is in now
+  kanban phase <project>                 the project's phases in order, with each one's state
+  kanban phase <project> add <name>      append a phase; it takes the next number
+  kanban phase <project> rename <p> <name>
+  kanban phase <project> current <p>     the phase the project is in now
                                          (p: a phase's number or its name)
-  docket session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress]
+  kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress]
                                          what the Orca panel runs after Send to agent: records the
                                          Orca session on the card; --progress also moves a pending,
                                          blocked or review card to progress (alone, it only moves it)
-  docket edit                            open the file in $EDITOR
-  docket where                           the registered folder, the board's name and its file
-  docket prime                           the guide for agents: what a board is, when and how to use it
-  docket init [name] [--nested]          register this folder with a new board (name: the folder's
+  kanban edit                            open the file in $EDITOR
+  kanban where                           the registered folder, the board's name and its file
+  kanban prime                           the guide for agents: what a board is, when and how to use it
+  kanban init [name] [--nested]          register this folder with a new board (name: the folder's
                                          name; --nested: inside another registered folder)
-  docket link <name> [--nested]          register this folder as another root of the board <name>
+  kanban link <name> [--nested]          register this folder as another root of the board <name>
                                          (--nested: inside another registered folder)
-  docket unlink                          take this folder out of the registry, with its tab
+  kanban unlink                          take this folder out of the registry, with its tab
                                          placeholder; never the board, nor its only root
 
 Inside Orca, move <id> progress records the agent session that runs it on the card (a terminal's
@@ -53,12 +53,12 @@ chat or agent session id); move, note, close and set from a session already on t
 what its entry lacks. show lists them.
 
 -h or --help anywhere in the arguments prints the command's usage and changes nothing. Words after
--- are taken as they are: docket add orca -- -h adds a card titled -h.
+-- are taken as they are: kanban add orca -- -h adds a card titled -h.
 """
 
-PRIME = """Orca Docket: how to keep the user's task board
+PRIME = """Agent Kanban: how to keep the user's task board
 
-What it is: the user's task board, which they watch in Orca (the Orca Docket panel in the right
+What it is: the user's task board, which they watch in Orca (the Agent Kanban panel in the right
 sidebar, and its tab). Each card has an id (web-12: project web, card 12), a short title, a
 description, a check, a status and dated notes. Change it only through the commands below, never
 by editing its files.
@@ -133,7 +133,7 @@ def usage(cmd):
     """The docstring's lines for one command (with their continuation lines), or all of it."""
     lines, out, keep = DOC.strip().splitlines(), [], False
     for ln in lines:
-        if ln.startswith("  docket "):
+        if ln.startswith("  kanban "):
             keep = ln.split()[1:2] == [cmd]
         elif not ln.startswith("    "):
             keep = False
@@ -155,10 +155,10 @@ def shell_word(path):
 
 
 def agent_cli():
-    """The command agents run: the launcher Orca Docket writes in the store (<store>/bin/docket),
+    """The command agents run: the launcher Agent Kanban writes in the store (<store>/bin/kanban),
     which follows the plugin wherever it is loaded from; this file while there is none."""
-    launcher = os.path.join(store(), "bin", "docket")
+    launcher = os.path.join(store(), "bin", "kanban")
     if os.path.isfile(launcher):
         return shell_word(launcher)
-    home = os.environ.get("DOCKET_HOME")
-    return (f"DOCKET_HOME={shlex.quote(home)} " if home else "") + shell_word(ENTRY)
+    home = os.environ.get("KANBAN_HOME")
+    return (f"KANBAN_HOME={shlex.quote(home)} " if home else "") + shell_word(ENTRY)

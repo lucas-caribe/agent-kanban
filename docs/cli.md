@@ -1,27 +1,27 @@
-# The docket CLI
+# The kanban CLI
 
-`cli/docket` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/orca-docket/bin/docket`, which runs the copy inside the loaded plugin. To call it yourself, link the launcher onto your `PATH` as `docket`. `docket -h` lists every command and its options; this page covers what the help leaves out.
+`cli/kanban` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/agent-kanban/bin/kanban`, which runs the copy inside the loaded plugin. To call it yourself, link the launcher onto your `PATH` as `kanban`. `kanban -h` lists every command and its options; this page covers what the help leaves out.
 
 ## Quick start
 
 ```sh
 cd ~/code/my-app
-docket init                                # register this folder with a new board
-docket phase app add Prototype             # phase 1 of the project "app"
-docket add app "Sign-in page" --model sonnet
-docket move app-1 progress
-docket note app-1 "Form and validation done"
-docket close app-1 "Merged"                # adds the verdict and moves the card to done
-docket -h                                  # every command
+kanban init                                # register this folder with a new board
+kanban phase app add Prototype             # phase 1 of the project "app"
+kanban add app "Sign-in page" --model sonnet
+kanban move app-1 progress
+kanban note app-1 "Form and validation done"
+kanban close app-1 "Merged"                # adds the verdict and moves the card to done
+kanban -h                                  # every command
 ```
 
 ## Where boards live
 
-Boards live outside the workspaces, in `~/.local/share/orca-docket` (`$DOCKET_HOME` overrides it). Each board file has a `.lock` beside it.
+Boards live outside the workspaces, in `~/.local/share/agent-kanban` (`$KANBAN_HOME` overrides it). Each board file has a `.lock` beside it.
 
-`docket link <name>` lets a folder outside the board's first one use it too, such as another repo or a worktree elsewhere. `link` refuses what `init` refuses: a folder already registered, and one under a registered folder unless `--nested`. It also refuses a board name that is not registered.
+`kanban link <name>` lets a folder outside the board's first one use it too, such as another repo or a worktree elsewhere. `link` refuses what `init` refuses: a folder already registered, and one under a registered folder unless `--nested`. It also refuses a board name that is not registered.
 
-`docket unlink` runs only in a registered folder itself, not below one. It refuses when no other folder of the board still exists. It removes the placeholder and its `.gitignore` only while they hold exactly what the CLI wrote, then the `.orca-docket` folder when nothing else is left in it. The registry stays locked until each command's placeholder is written or removed.
+`kanban unlink` runs only in a registered folder itself, not below one. It refuses when no other folder of the board still exists. It removes the placeholder and its `.gitignore` only while they hold exactly what the CLI wrote, then the `.agent-kanban` folder when nothing else is left in it. The registry stays locked until each command's placeholder is written or removed.
 
 The sidebar finds the board the way the CLI does: the nearest registered folder at or above the workspace, a linked one like any other. A repo with `roadmap/board.js` is a roadmap board in its own right, with no registration.
 
@@ -31,13 +31,13 @@ The plugin's worker runs its own copy, found from its location in the plugin fol
 
 ## Cards
 
-A card's title is a short name: one line, at most 60 characters. `add` and `set <id> title` refuse a longer one or one with a line break and change nothing; a card whose title is already longer still takes every other command. The details go in the optional description, Markdown that may span lines: `docket add app "Sign-in page" --description "..."`, or `docket set app-1 description "..."` (an empty value clears it). A description is at most 4000 characters, and one longer is refused; the panel's board list carries no descriptions, only the open card does. The panel shows it in its own section above the check, folded when it is long, and Find in card searches it.
+A card's title is a short name: one line, at most 60 characters. `add` and `set <id> title` refuse a longer one or one with a line break and change nothing; a card whose title is already longer still takes every other command. The details go in the optional description, Markdown that may span lines: `kanban add app "Sign-in page" --description "..."`, or `kanban set app-1 description "..."` (an empty value clears it). A description is at most 4000 characters, and one longer is refused; the panel's board list carries no descriptions, only the open card does. The panel shows it in its own section above the check, folded when it is long, and Find in card searches it.
 
 `show` prints the description after the title. The second and later lines of a multi-line description, check or note are indented by two spaces. `list --json` and `show --json` carry `description` (null when there is none); `list` is unchanged. A board without descriptions needs no migration.
 
 ## Sessions
 
-Inside Orca, `move <id> progress` records the agent session that runs it on the card: a terminal agent by its `ORCA_TERMINAL_HANDLE` (with `ORCA_PANE_KEY` and `ORCA_WORKSPACE_ID`, kept as `worktree`), else a chat by its `ORCA_AGENT_SESSION_ID`, and with `CLAUDE_CODE_SESSION_ID` the agent's own session id. Each session is recorded once: the same terminal, the same chat or the same agent session id. A session found by its agent session id in another terminal (the conversation reopened there) takes that terminal and its pane. A `move`, `note`, `close` or `set` from a session already on the card fills in the keys its entry lacks; from any other session it records nothing. `docket session` is what the panel runs after Send to agent: it records the session the card went to, and with `--progress` moves a pending, blocked or review card to progress in the same write. `--progress` alone, for a send Orca named no session for, only moves the card.
+Inside Orca, `move <id> progress` records the agent session that runs it on the card: a terminal agent by its `ORCA_TERMINAL_HANDLE` (with `ORCA_PANE_KEY` and `ORCA_WORKSPACE_ID`, kept as `worktree`), else a chat by its `ORCA_AGENT_SESSION_ID`, and with `CLAUDE_CODE_SESSION_ID` the agent's own session id. Each session is recorded once: the same terminal, the same chat or the same agent session id. A session found by its agent session id in another terminal (the conversation reopened there) takes that terminal and its pane. A `move`, `note`, `close` or `set` from a session already on the card fills in the keys its entry lacks; from any other session it records nothing. `kanban session` is what the panel runs after Send to agent: it records the session the card went to, and with `--progress` moves a pending, blocked or review card to progress in the same write. `--progress` alone, for a send Orca named no session for, only moves the card.
 
 `show` prints one line per session; `list --json` and `show --json` carry them as `sessions`, absent on a card without any. A board without sessions needs no migration.
 

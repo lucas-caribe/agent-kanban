@@ -14,11 +14,11 @@ const skip = spawnSync('shellcheck', ['--version'], { env: isolatedEnv() }).erro
   : false
 
 test('the launcher passes shellcheck, with and without a store of its own', { skip }, () => {
-  const dir = mkdtempSync(join(tmpdir(), 'docket-shellcheck-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kanban-shellcheck-'))
   try {
     for (const [name, text] of [
-      ['default', launcherText('/plugin dir/cli/docket')],
-      ['store', launcherText('/plugin dir/cli/docket', '/store dir')],
+      ['default', launcherText('/plugin dir/cli/kanban')],
+      ['store', launcherText('/plugin dir/cli/kanban', '/store dir')],
     ]) {
       const file = join(dir, name)
       writeFileSync(file, text)

@@ -1,5 +1,5 @@
-// The live state of a card's sessions (src/live.ts), and the worker's docket.sessions, Show and
-// Resume over a mock host, a stand-in docket CLI and a stand-in Orca CLI. No test lists, focuses or
+// The live state of a card's sessions (src/live.ts), and the worker's kanban.sessions, Show and
+// Resume over a mock host, a stand-in kanban CLI and a stand-in Orca CLI. No test lists, focuses or
 // resumes a real session.
 import './testenv'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -205,17 +205,17 @@ test('only a session that needs you carries the last reply, cut to a few lines',
   assert.equal(out.sessions['chat:c2'].reply?.length, 500)
 })
 
-// The worker over a stand-in docket CLI that lists and shows the cards in CARDS (a JSON file), and
+// The worker over a stand-in kanban CLI that lists and shows the cards in CARDS (a JSON file), and
 // logs each `session` write; and a stand-in Orca CLI whose `agent list --json` answers CHATS, or
 // fails while FAIL exists.
-const STUBS = mkdtempSync(join(tmpdir(), 'docket-live-stub-'))
+const STUBS = mkdtempSync(join(tmpdir(), 'kanban-live-stub-'))
 const CARDS = join(STUBS, 'cards.json')
 const WRITES = join(STUBS, 'writes.json')
 const WRITE_FAIL = join(STUBS, 'write-fail')
 const CHATS = join(STUBS, 'chats.json')
 const FAIL = join(STUBS, 'orca-fail')
 const LISTS = join(STUBS, 'orca-lists')
-const CLI = join(STUBS, 'docket')
+const CLI = join(STUBS, 'kanban')
 writeFileSync(
   CLI,
   `#!/usr/bin/env node
@@ -223,11 +223,11 @@ const fs = require('fs'); const a = process.argv.slice(2)
 const cards = JSON.parse(fs.readFileSync(${JSON.stringify(CARDS)}, 'utf8'))
 if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards }))
 else if (a[0] === 'session') {
-  if (fs.existsSync(${JSON.stringify(WRITE_FAIL)})) { console.error('docket: the board is locked'); process.exit(1) }
+  if (fs.existsSync(${JSON.stringify(WRITE_FAIL)})) { console.error('kanban: the board is locked'); process.exit(1) }
   const log = ${JSON.stringify(WRITES)}
   fs.writeFileSync(log, JSON.stringify([...(fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : []), a]))
 } else if (a[0] === 'show' && cards.some((c) => c.id === a[1])) console.log(JSON.stringify(cards.find((c) => c.id === a[1])))
-else { console.error('docket: no card ' + a[1]); process.exit(1) }
+else { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
 )
 chmodSync(CLI, 0o755)
@@ -243,7 +243,7 @@ process.stdout.write(JSON.stringify({ ok: true, result: { agents: JSON.parse(fs.
 )
 chmodSync(ORCA, 0o755)
 
-const STORE = mkdtempSync(join(tmpdir(), 'docket-live-store-'))
+const STORE = mkdtempSync(join(tmpdir(), 'kanban-live-store-'))
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'live-board-')))
 writeFileSync(join(STORE, 'registry.json'), JSON.stringify({ [ROOT]: 'live' }))
 writeFileSync(join(STORE, 'live.json'), '{}')
@@ -339,14 +339,14 @@ const plugin = {
 }
 async function worker(h = host()) {
   const w = await mountWorker(plugin, { host: h })
-  const list = await w.request('docket.list', { root: ROOT })
+  const list = await w.request('kanban.list', { root: ROOT })
   assert.equal(list.board?.file, FILE)
   return w
 }
 const changes = (w: Awaited<ReturnType<typeof worker>>) =>
-  w.posts.filter((p) => p.event === 'docket.changed').length
+  w.posts.filter((p) => p.event === 'kanban.changed').length
 
-test('docket.sessions: one Orca CLI run and one agents.list per workspace the terminals name', async () => {
+test('kanban.sessions: one Orca CLI run and one agents.list per workspace the terminals name', async () => {
   world(
     [
       card('web-1', [chat(1), term(1)]),
@@ -361,7 +361,7 @@ test('docket.sessions: one Orca CLI run and one agents.list per workspace the te
   })
   const w = await worker(h)
   try {
-    const out = await w.request('docket.sessions', { board: FILE })
+    const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'chat:c1': { state: 'working', since: 9 },
       'terminal:t1': { state: 'needs-you', since: 4 },
@@ -383,7 +383,7 @@ test('docket.sessions: one Orca CLI run and one agents.list per workspace the te
   }
 })
 
-test('docket.sessions: a failed listing leaves its sessions unknown; the others still answer', async () => {
+test('kanban.sessions: a failed listing leaves its sessions unknown; the others still answer', async () => {
   world([card('web-1', [chat(1), term(1), term(2, { workspace: 'identity:api' })])], [], true)
   const w = await worker(
     host({
@@ -392,7 +392,7 @@ test('docket.sessions: a failed listing leaves its sessions unknown; the others 
     }),
   )
   try {
-    const out = await w.request('docket.sessions', { board: FILE })
+    const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'chat:c1': { state: null },
       'terminal:t1': { state: null },
@@ -403,7 +403,7 @@ test('docket.sessions: a failed listing leaves its sessions unknown; the others 
   }
 })
 
-test('docket.sessions: without agent:read nothing is read of Orca and every session is unknown', async () => {
+test('kanban.sessions: without agent:read nothing is read of Orca and every session is unknown', async () => {
   world(
     [card('web-1', [term(1), term(2, { workspace: 'w-gone', pane: 'p2' }), chat(3)])],
     [row({ orcaSessionId: 'c3', state: 'working' })],
@@ -414,7 +414,7 @@ test('docket.sessions: without agent:read nothing is read of Orca and every sess
   )
   const w = await worker(h)
   try {
-    const out = await w.request('docket.sessions', { board: FILE })
+    const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'terminal:t1': { state: null },
       'terminal:t2': { state: null },
@@ -429,19 +429,19 @@ test('docket.sessions: without agent:read nothing is read of Orca and every sess
   }
 })
 
-test('docket.sessions: a board with no sessions asks Orca nothing; another board is refused', async () => {
+test('kanban.sessions: a board with no sessions asks Orca nothing; another board is refused', async () => {
   world([card('web-1')])
   const h = host()
   const w = await worker(h)
   try {
-    assert.deepEqual(await w.request('docket.sessions', { board: FILE }), {
+    assert.deepEqual(await w.request('kanban.sessions', { board: FILE }), {
       sessions: {},
       workspaces: {},
     })
     assert.equal(orcaRuns(), 0)
     assert.deepEqual(h.callsOf('agents.list'), [])
     await assert.rejects(
-      w.request('docket.sessions', { board: '/elsewhere.json' }),
+      w.request('kanban.sessions', { board: '/elsewhere.json' }),
       /Unknown board/,
     )
   } finally {
@@ -449,11 +449,11 @@ test('docket.sessions: a board with no sessions asks Orca nothing; another board
   }
 })
 
-test('docket.sessions: a truncated workspace list closes no session for its workspace alone', async () => {
+test('kanban.sessions: a truncated workspace list closes no session for its workspace alone', async () => {
   world([card('web-1', [term(1), term(2, { workspace: 'w-gone' })])])
   const w = await worker(host({ 'w-web': [] }, GRANTED, true))
   try {
-    const out = await w.request('docket.sessions', { board: FILE })
+    const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'terminal:t1': { state: 'closed' },
       'terminal:t2': { state: null },
@@ -469,7 +469,7 @@ test('Show focuses a terminal recorded on the card it names, and nothing else', 
   const w = await worker(h)
   try {
     assert.deepEqual(
-      await w.request('docket.showAgent', { terminalId: 't1', board: FILE, id: 'web-1' }),
+      await w.request('kanban.showAgent', { terminalId: 't1', board: FILE, id: 'web-1' }),
       { focused: true },
     )
     for (const [input, why] of [
@@ -481,7 +481,7 @@ test('Show focuses a terminal recorded on the card it names, and nothing else', 
       // Without a card, only a terminal this worker sent a card to.
       [{ terminalId: 't1' }, /Only an agent a card was sent to/],
     ] as const)
-      await assert.rejects(w.request('docket.showAgent', input as never), why)
+      await assert.rejects(w.request('kanban.showAgent', input as never), why)
     assert.deepEqual(h.callsOf('terminal.focus'), [{ terminalId: 't1' }])
   } finally {
     await w.deactivate()
@@ -499,9 +499,9 @@ test('Resume starts the recorded session in its workspace and records the new te
   const w = await worker(h)
   try {
     const before = changes(w)
-    const one = await w.request('docket.resume', { id: 'web-1', board: FILE, resume: 'r1' })
+    const one = await w.request('kanban.resume', { id: 'web-1', board: FILE, resume: 'r1' })
     assert.deepEqual(one, { terminalId: 't-new-r1', started: true })
-    await w.request('docket.resume', { id: 'web-1', board: FILE, resume: 'r2' })
+    await w.request('kanban.resume', { id: 'web-1', board: FILE, resume: 'r2' })
     assert.deepEqual(h.callsOf('agent.resume'), [
       { workspaceId: 'w-web', agent: 'claude', sessionId: 'r1' },
       { workspaceId: 'uuid::/w/api', agent: 'codex', sessionId: 'r2' },
@@ -534,7 +534,7 @@ test('Resume of a session Orca already runs records that terminal the same way',
   })
   const w = await worker(h)
   try {
-    assert.deepEqual(await w.request('docket.resume', { id: 'web-1', board: FILE, resume: 'r1' }), {
+    assert.deepEqual(await w.request('kanban.resume', { id: 'web-1', board: FILE, resume: 'r1' }), {
       terminalId: 't-running',
       started: false,
     })
@@ -568,9 +568,9 @@ test('Resume refuses a session not on the card, a chat, and one without an agent
       ['r4', /cannot resume my-own-agent sessions/],
       ['r5', /which workspace/],
     ] as const)
-      await assert.rejects(w.request('docket.resume', { id: 'web-1', board: FILE, resume }), why)
+      await assert.rejects(w.request('kanban.resume', { id: 'web-1', board: FILE, resume }), why)
     await assert.rejects(
-      w.request('docket.resume', { id: 'web-1', board: '/elsewhere.json', resume: 'r1' }),
+      w.request('kanban.resume', { id: 'web-1', board: '/elsewhere.json', resume: 'r1' }),
       /Unknown board/,
     )
     assert.deepEqual(h.callsOf('agent.resume'), [])
@@ -584,11 +584,11 @@ test('a Resume whose card write fails still answers the terminal, and says the c
   world([card('web-1', [term(1)])], [], false, true)
   const w = await worker(host())
   try {
-    const out = await w.request('docket.resume', { id: 'web-1', board: FILE, resume: 'r1' })
+    const out = await w.request('kanban.resume', { id: 'web-1', board: FILE, resume: 'r1' })
     assert.equal(out.terminalId, 't-new-r1')
     assert.match(
       out.cardError ?? '',
-      /^Resumed, but the card could not be updated: docket: the board is locked/,
+      /^Resumed, but the card could not be updated: kanban: the board is locked/,
     )
   } finally {
     await w.deactivate()

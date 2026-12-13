@@ -51,10 +51,10 @@ const CARD = {
 }
 
 test('the prompt carries only the card id, the board name and the CLI path, never card text', () => {
-  const prompt = buildPrompt('web-96', 'projects', '~/Documents/orca-docket/cli/docket')
+  const prompt = buildPrompt('web-96', 'projects', '~/Documents/agent-kanban/cli/kanban')
   assert.equal(
     prompt,
-    'Board card web-96: first run ~/Documents/orca-docket/cli/docket prime and follow it, then ~/Documents/orca-docket/cli/docket --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
+    'Board card web-96: first run ~/Documents/agent-kanban/cli/kanban prime and follow it, then ~/Documents/agent-kanban/cli/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
   )
   // One line, so it goes in as a single message; the workflow is named in it. The send itself
   // moves the card to progress, so the prompt does not ask for it.
@@ -66,14 +66,14 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
   ])
     assert.ok(prompt.includes(step), step)
   assert.ok(!prompt.includes('progress'))
-  assert.throws(() => buildPrompt('web-96', '-rf', '/x/docket'), /Invalid board name/)
-  assert.throws(() => buildPrompt('$(id)', 'projects', '/x/docket'), /Invalid card id/)
+  assert.throws(() => buildPrompt('web-96', '-rf', '/x/kanban'), /Invalid board name/)
+  assert.throws(() => buildPrompt('$(id)', 'projects', '/x/kanban'), /Invalid card id/)
   for (const bad of [
-    '/home/me/my plugins/docket',
-    '/x/$(id)/docket',
-    '/x/`id`/docket',
-    "/x/a'b/docket",
-    '/x/a;b/docket',
+    '/home/me/my plugins/kanban',
+    '/x/$(id)/kanban',
+    '/x/`id`/kanban',
+    "/x/a'b/kanban",
+    '/x/a;b/kanban',
   ]) {
     assert.throws(() => buildPrompt('web-96', 'projects', bad), /cannot carry as one word/)
   }
@@ -81,13 +81,13 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
 
 test('the CLI path shows the home folder as ~', () => {
   assert.equal(
-    shownPath('/home/me/Documents/orca-docket/cli/docket', '/home/me'),
-    '~/Documents/orca-docket/cli/docket',
+    shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me'),
+    '~/Documents/agent-kanban/cli/kanban',
   )
-  assert.equal(shownPath('/home/meant/cli/docket', '/home/me'), '/home/meant/cli/docket')
+  assert.equal(shownPath('/home/meant/cli/kanban', '/home/me'), '/home/meant/cli/kanban')
   assert.equal(
-    shownPath('/opt/orca/plugins/docket/cli/docket', '/home/me/'),
-    '/opt/orca/plugins/docket/cli/docket',
+    shownPath('/opt/orca/plugins/kanban/cli/kanban', '/home/me/'),
+    '/opt/orca/plugins/kanban/cli/kanban',
   )
 })
 
@@ -129,10 +129,10 @@ test("a workspace reads as its folder, with Orca's name when that differs", () =
 
 // The worker over a stub CLI that answers `show <id> --json` with CARD and `list` with it. A `session`
 // call appends its argv, and the Orca session variables it received, to CLI_LOG; CLI_FAIL makes it fail.
-const STUBS = mkdtempSync(join(tmpdir(), 'docket-send-stub-'))
-const CLI = join(STUBS, 'docket')
-const CLI_LOG = join(STUBS, 'docket-sessions.json')
-const CLI_FAIL = join(STUBS, 'docket-fail')
+const STUBS = mkdtempSync(join(tmpdir(), 'kanban-send-stub-'))
+const CLI = join(STUBS, 'kanban')
+const CLI_LOG = join(STUBS, 'kanban-sessions.json')
+const CLI_FAIL = join(STUBS, 'kanban-fail')
 writeFileSync(
   CLI,
   `#!/usr/bin/env node
@@ -140,26 +140,26 @@ const fs = require('fs'); const a = process.argv.slice(2)
 const card = ${JSON.stringify(CARD)}
 if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards: [card] }))
 else if (a[0] === 'session') {
-  if (fs.existsSync(${JSON.stringify(CLI_FAIL)})) { console.error('docket: another write held the board for 30s'); process.exit(1) }
+  if (fs.existsSync(${JSON.stringify(CLI_FAIL)})) { console.error('kanban: another write held the board for 30s'); process.exit(1) }
   const log = ${JSON.stringify(CLI_LOG)}
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(ORCA_TERMINAL_HANDLE|ORCA_PANE_KEY|ORCA_WORKSPACE_ID|ORCA_AGENT_SESSION_ID|CLAUDE_CODE_SESSION_ID)$/.test(k)))
   fs.writeFileSync(log, JSON.stringify([...(fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : []), { a, env }]))
 } else if (a[1] === 'web-96') console.log(JSON.stringify(card))
-else { console.error('docket: no card ' + a[1]); process.exit(1) }
+else { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
 )
 chmodSync(CLI, 0o755)
-/** The `docket session` calls since the last cliWorld(), and the session variables each received. */
+/** The `kanban session` calls since the last cliWorld(), and the session variables each received. */
 const cliSessions = (): { a: string[]; env: Record<string, string> }[] =>
   existsSync(CLI_LOG) ? JSON.parse(readFileSync(CLI_LOG, 'utf8')) : []
-/** The `docket session` argument lists since the last cliWorld(). */
+/** The `kanban session` argument lists since the last cliWorld(). */
 const links = () => cliSessions().map((c) => c.a)
 function cliWorld(fail = false) {
   rmSync(CLI_LOG, { force: true })
   if (fail) writeFileSync(CLI_FAIL, '')
   else rmSync(CLI_FAIL, { force: true })
 }
-const STORE = mkdtempSync(join(tmpdir(), 'docket-send-store-'))
+const STORE = mkdtempSync(join(tmpdir(), 'kanban-send-store-'))
 // A stand-in for Orca's CLI: `agent list --json` answers the chats in ORCA_CHATS, `agent send` answers
 // accepted and `agent launch` a started chat; ORCA_MODE makes them fail, hang or answer otherwise. Every call's argv goes to ORCA_LOG.
 // No test runs the real Orca CLI, so no real session is ever listed or sent to.
@@ -336,12 +336,12 @@ function host(
     },
   })
 }
-/** A worker that has resolved the board (as a page's docket.list does first). */
+/** A worker that has resolved the board (as a page's kanban.list does first). */
 async function worker(h = host(), plugin = stubbed) {
   const w = await mountWorker(plugin, { host: h })
-  const list: any = await w.request('docket.list', { root: BOARD_ROOT })
+  const list: any = await w.request('kanban.list', { root: BOARD_ROOT })
   assert.equal(list.board.file, FILE)
-  assert.equal(list.board.kind, 'docket')
+  assert.equal(list.board.kind, 'kanban')
   return w
 }
 // The tests' store is not the default one, so the prompt names it.
@@ -352,15 +352,15 @@ const send = (
   target: unknown,
   extra: Record<string, unknown> = {},
 ) =>
-  w.request('docket.send', { id: 'web-96', board: FILE, prompt: PROMPT, target, ...extra } as any)
+  w.request('kanban.send', { id: 'web-96', board: FILE, prompt: PROMPT, target, ...extra } as any)
 
 test('the preview builds the prompt from the card the worker reads, and offers only the focused workspace', async () => {
   const h = host()
   const w = await worker(h)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.equal(
     out.prompt,
-    `Board card web-96: first run DOCKET_HOME=${STORE} ${STORE}/bin/docket prime and follow it, then DOCKET_HOME=${STORE} ${STORE}/bin/docket --board send show web-96 for the details. Note what you do as you go, and move the card to review when you report back.`,
+    `Board card web-96: first run KANBAN_HOME=${STORE} ${STORE}/bin/kanban prime and follow it, then KANBAN_HOME=${STORE} ${STORE}/bin/kanban --board send show web-96 for the details. Note what you do as you go, and move the card to review when you report back.`,
   )
   assert.equal(out.prompt.includes('touch'), false)
   assert.deepEqual(
@@ -386,7 +386,7 @@ test('send types the prompt into an idle agent, or launches a new agent with it'
   assert.deepEqual(h.callsOf('agent.launch'), [
     { workspaceId: 'focus', agent: 'claude', prompt: PROMPT },
   ])
-  assert.deepEqual(await w.request('docket.showAgent', { terminalId: 't-new' }), { focused: true })
+  assert.deepEqual(await w.request('kanban.showAgent', { terminalId: 't-new' }), { focused: true })
   assert.deepEqual(h.refusals, [])
   await w.deactivate()
 })
@@ -414,7 +414,7 @@ test('the worker never sends to a terminal Orca does not list as an idle agent i
   }
   // Previewed while idle, then busy by the time Send is pressed: refused, and the new preview drops it.
   assert.deepEqual(
-    ((await w.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
+    ((await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
       (t: any) => t.key,
     ),
     ['agent:t-idle', 'new:focus'],
@@ -425,7 +425,7 @@ test('the worker never sends to a terminal Orca does not list as an idle agent i
     /That session is not an agent waiting at its prompt in .* now\. Nothing was sent/,
   )
   assert.deepEqual(
-    ((await w.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
+    ((await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
       (t: any) => t.key,
     ),
     ['new:focus'],
@@ -441,13 +441,13 @@ test('the worker never sends to a terminal Orca does not list as an idle agent i
   // A remote workspace in focus offers nothing.
   state.focus = 'remote'
   assert.deepEqual(
-    ((await w.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).targets,
+    ((await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).targets,
     [],
   )
   assert.deepEqual(h.callsOf('terminal.sendText'), [])
   assert.deepEqual(h.callsOf('agent.launch'), [])
   await assert.rejects(
-    () => w.request('docket.showAgent', { terminalId: 't-idle' }),
+    () => w.request('kanban.showAgent', { terminalId: 't-idle' }),
     /Only an agent a card was sent to/,
   )
   await w.deactivate()
@@ -472,7 +472,7 @@ test('send refuses a changed prompt, a board the worker did not resolve, an unkn
 test('targets follow the grants: without agent:read and terminal:send no agent is listed or typed into', async () => {
   const h = host(world(), ['storage:own', 'workspace:write', 'workspace:read', 'agent:launch'])
   const w = await worker(h)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
     ['new:focus'],
@@ -642,7 +642,7 @@ test("the preview offers the focused workspace's chats first; a chat send goes t
   orcaWorld(CHATS)
   const h = host()
   const w = await worker(h)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
     [`chat:${sid(2)}`, `chat:${sid(1)}`, 'agent:t-idle', 'new:focus'],
@@ -663,7 +663,7 @@ test("the preview offers the focused workspace's chats first; a chat send goes t
   assert.equal(orcaCalls().filter((a) => a[1] === 'list').length, 3)
   assert.deepEqual(h.callsOf('terminal.sendText'), [])
   await assert.rejects(
-    () => w.request('docket.showAgent', { terminalId: sid(1) }),
+    () => w.request('kanban.showAgent', { terminalId: sid(1) }),
     /Only an agent a card was sent to/,
   )
   await w.deactivate()
@@ -683,7 +683,7 @@ test('a chat that is blocked, waiting, elsewhere, remote, unknown, gone or block
     /Nothing was sent/,
   )
   // Previewed idle, then gone; previewed working, then blocked.
-  await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   orcaWorld([chat(2, { state: 'blocked' })])
   await assert.rejects(() => send(w, { kind: 'chat', sessionId: sid(1) }), /Nothing was sent/)
   await assert.rejects(() => send(w, { kind: 'chat', sessionId: sid(2) }), /Nothing was sent/)
@@ -704,7 +704,7 @@ test('a chat that is blocked, waiting, elsewhere, remote, unknown, gone or block
 test("without Orca's CLI, or when it fails, the preview has no chats and a chat send says why; a refused send says so", async () => {
   orcaWorld(CHATS)
   const none = await worker(host(), noOrca)
-  const out: any = await none.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await none.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
     ['agent:t-idle', 'new:focus'],
@@ -717,7 +717,7 @@ test("without Orca's CLI, or when it fails, the preview has no chats and a chat 
   orcaWorld(CHATS, 'fail-list')
   const down = await worker()
   assert.deepEqual(
-    ((await down.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
+    ((await down.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
       (t: any) => t.key,
     ),
     ['agent:t-idle', 'new:focus'],
@@ -823,14 +823,14 @@ test('chats with real Orca session ids and workspace ids: UUIDs and claude_ ids,
   assert.equal(inWorkspace(null, folderWs), false)
 })
 
-test('the prompt names a store other than the default as DOCKET_HOME, an absolute path', () => {
+test('the prompt names a store other than the default as KANBAN_HOME, an absolute path', () => {
   assert.equal(
-    buildPrompt('web-96', 'projects', '~/x/docket', '/srv/boards'),
-    'Board card web-96: first run DOCKET_HOME=/srv/boards ~/x/docket prime and follow it, then DOCKET_HOME=/srv/boards ~/x/docket --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
+    buildPrompt('web-96', 'projects', '~/x/kanban', '/srv/boards'),
+    'Board card web-96: first run KANBAN_HOME=/srv/boards ~/x/kanban prime and follow it, then KANBAN_HOME=/srv/boards ~/x/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
   )
-  assert.throws(() => buildPrompt('web-96', 'projects', '~/x/docket', 'boards'), /absolute path/)
+  assert.throws(() => buildPrompt('web-96', 'projects', '~/x/kanban', 'boards'), /absolute path/)
   assert.throws(
-    () => buildPrompt('web-96', 'projects', '~/x/docket', '/srv/my boards'),
+    () => buildPrompt('web-96', 'projects', '~/x/kanban', '/srv/my boards'),
     /absolute path/,
   )
 })
@@ -904,7 +904,7 @@ test("a terminal agent's state is read after the chat listing, right before it i
     },
   })
   const w = await worker(h)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.ok(out.targets.some((t: any) => t.key === 'agent:t-idle'))
   await assert.rejects(
     () => send(w, { kind: 'agent', terminalId: 't-idle' }),
@@ -930,14 +930,14 @@ test('the remembered surface is chat until a pick is saved, and the preview retu
   const h = hostAt()
   const w = await worker(h)
   const preview = async () =>
-    ((await w.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).surface
+    ((await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).surface
   assert.equal(await preview(), 'chat')
-  assert.deepEqual(await w.request('docket.setSurface', { surface: 'terminal' }), {
+  assert.deepEqual(await w.request('kanban.setSurface', { surface: 'terminal' }), {
     surface: 'terminal',
   })
   assert.equal(h.data().storage[main.SURFACE_KEY], 'terminal')
   assert.equal(await preview(), 'terminal')
-  await w.request('docket.setSurface', { surface: 'chat' })
+  await w.request('kanban.setSurface', { surface: 'chat' })
   assert.equal(await preview(), 'chat')
   assert.deepEqual(h.refusals, [])
   await w.deactivate()
@@ -958,7 +958,7 @@ test('the remembered surface is chat until a pick is saved, and the preview retu
   })
   const o = await worker(odd)
   assert.equal(
-    ((await o.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).surface,
+    ((await o.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).surface,
     'chat',
   )
   await o.deactivate()
@@ -970,7 +970,7 @@ test('an invalid surface is refused when saved and when sent for a new agent', a
   const w = await worker(h)
   for (const surface of ['tab', '', null, undefined, 1, 'CHAT', { x: 1 }])
     await assert.rejects(
-      () => w.request('docket.setSurface', { surface } as any),
+      () => w.request('kanban.setSurface', { surface } as any),
       /surface must be chat or terminal/,
     )
   assert.equal(h.data().storage[main.SURFACE_KEY], undefined)
@@ -982,7 +982,7 @@ test('an invalid surface is refused when saved and when sent for a new agent', a
   assert.deepEqual(launches(), [])
   assert.deepEqual(h.callsOf('agent.launch'), [])
   // The stored pick does not stand in for the page's: terminal is stored, nothing is sent without one.
-  await w.request('docket.setSurface', { surface: 'terminal' })
+  await w.request('kanban.setSurface', { surface: 'terminal' })
   await assert.rejects(() => send(w, NEW), /Say whether/)
   assert.deepEqual(h.callsOf('agent.launch'), [])
   await w.deactivate()
@@ -993,7 +993,7 @@ test('a chat launch runs Orca CLI with exactly the expected arguments and no hos
   const h = hostAt()
   const w = await worker(h)
   // The stored pick is terminal; the surface the page sent is what runs.
-  await w.request('docket.setSurface', { surface: 'terminal' })
+  await w.request('kanban.setSurface', { surface: 'terminal' })
   const out: any = await send(w, NEW, { surface: 'chat' })
   assert.deepEqual(launches(), [
     [
@@ -1040,7 +1040,7 @@ test('the CLI choice launches through the host as before, whatever is stored', a
     delivery: 'pending',
     warning: null,
   })
-  assert.deepEqual(await w.request('docket.showAgent', { terminalId: 't-new' }), { focused: true })
+  assert.deepEqual(await w.request('kanban.showAgent', { terminalId: 't-new' }), { focused: true })
   await w.deactivate()
 })
 
@@ -1057,7 +1057,7 @@ test('a chat that Orca opened as a terminal is a sent card, with the reason and 
     warning: 'The prompt was not typed.',
   })
   await assert.rejects(
-    () => w.request('docket.showAgent', { terminalId: 'term_1' }),
+    () => w.request('kanban.showAgent', { terminalId: 'term_1' }),
     /Only an agent a card was sent to/,
   )
   orcaWorld()
@@ -1363,7 +1363,7 @@ test('a rejecting storage read gives a preview that defaults to chat', async () 
     },
   })
   const w = await worker(h)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.equal(out.surface, 'chat')
   assert.ok(out.prompt.startsWith('Board card web-96'))
   await w.deactivate()
@@ -1387,7 +1387,7 @@ test('a spawn error is a plain failure: the CLI never ran, so nothing was sent',
 test("without Orca's command line the preview says no chat can start, and a chat send is refused", async () => {
   const h = hostAt()
   const w = await worker(h, noOrca)
-  const out: any = await w.request('docket.sendPreview', { id: 'web-96', board: FILE })
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.equal(out.canChat, false)
   assert.equal(out.surface, 'chat')
   // Nothing is saved by the preview: the stored pick stays as it was.
@@ -1404,16 +1404,16 @@ test("without Orca's command line the preview says no chat can start, and a chat
   orcaWorld()
   const w2 = await worker(hostAt())
   assert.equal(
-    ((await w2.request('docket.sendPreview', { id: 'web-96', board: FILE })) as any).canChat,
+    ((await w2.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).canChat,
     true,
   )
   await w2.deactivate()
 })
 
-// After a send the worker records the session on the card with `docket session`, and moves the card
+// After a send the worker records the session on the card with `kanban session`, and moves the card
 // to progress in the same write when the prompt is known to be going.
 const changes = (w: Awaited<ReturnType<typeof worker>>) =>
-  w.posts.filter((p) => p.event === 'docket.changed').length
+  w.posts.filter((p) => p.event === 'kanban.changed').length
 
 test('each kind of send records the session it reached and moves the card, in one write', async () => {
   const before = main.SEND_COOLDOWN.ms
@@ -1468,7 +1468,7 @@ test('each kind of send records the session it reached and moves the card, in on
         '--progress',
       ],
     ])
-    // Each write is followed by docket.changed, so the pages show the moved card.
+    // Each write is followed by kanban.changed, so the pages show the moved card.
     assert.equal(changes(w) - posted, 3)
   } finally {
     main.SEND_COOLDOWN.ms = before
@@ -1552,7 +1552,7 @@ test('a send whose card write fails still answers sent, and says the card was no
     assert.equal(out.target.key, 'agent:t-idle')
     assert.match(
       out.cardError,
-      /^Sent, but the card could not be updated: docket: another write held the board/,
+      /^Sent, but the card could not be updated: kanban: another write held the board/,
     )
     assert.equal(h.callsOf('terminal.sendText').length, 1)
     assert.equal(changes(w), posted)

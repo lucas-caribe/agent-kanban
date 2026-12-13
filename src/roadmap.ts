@@ -1,4 +1,4 @@
-// A board kept as a repo roadmap (roadmap/board.js and roadmap/board-done.js) instead of in the docket store:
+// A board kept as a repo roadmap (roadmap/board.js and roadmap/board-done.js) instead of in the kanban store:
 // how the worker tells one from the other, how its cards map onto the Card type, and the commands
 // that read and write it. The roadmap's own card CLI (`npm run card`) stays the only reader and writer.
 import { existsSync, statSync } from 'node:fs'

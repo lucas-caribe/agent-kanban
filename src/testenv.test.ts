@@ -24,36 +24,36 @@ function mtimes(dir: string): string[] {
   return out.sort()
 }
 
-test('the test process has a temporary HOME, store and XDG folders, and no DOCKET_FILE', () => {
+test('the test process has a temporary HOME, store and XDG folders, and no KANBAN_FILE', () => {
   assert.notEqual(TEST_HOME, REAL_HOME)
   assert.equal(process.env.HOME, TEST_HOME)
   assert.equal(homedir(), TEST_HOME)
-  assert.equal(process.env.DOCKET_HOME, TEST_STORE)
+  assert.equal(process.env.KANBAN_HOME, TEST_STORE)
   assert.ok(TEST_HOME.startsWith(tmpdir()) && TEST_STORE.startsWith(tmpdir()))
   assert.ok(process.env.XDG_CONFIG_HOME!.startsWith(TEST_HOME))
   assert.ok(process.env.XDG_DATA_HOME!.startsWith(TEST_HOME))
-  assert.equal(process.env.DOCKET_FILE, undefined)
+  assert.equal(process.env.KANBAN_FILE, undefined)
 })
 
-test('isolatedEnv replaces an inherited HOME, DOCKET_HOME and DOCKET_FILE, then applies the extras', () => {
+test('isolatedEnv replaces an inherited HOME, KANBAN_HOME and KANBAN_FILE, then applies the extras', () => {
   const saved = { ...process.env }
   try {
     process.env.HOME = '/real/home'
-    process.env.DOCKET_HOME = '/real/store'
-    process.env.DOCKET_FILE = '/real/board.json'
+    process.env.KANBAN_HOME = '/real/store'
+    process.env.KANBAN_FILE = '/real/board.json'
     const env = isolatedEnv()
     assert.equal(env.HOME, TEST_HOME)
-    assert.equal(env.DOCKET_HOME, TEST_STORE)
-    assert.equal(env.DOCKET_FILE, undefined)
-    const own = isolatedEnv({ DOCKET_HOME: '/mine', DOCKET_FILE: '/mine/b.json', PATH: undefined })
-    assert.equal(own.DOCKET_HOME, '/mine')
-    assert.equal(own.DOCKET_FILE, '/mine/b.json')
+    assert.equal(env.KANBAN_HOME, TEST_STORE)
+    assert.equal(env.KANBAN_FILE, undefined)
+    const own = isolatedEnv({ KANBAN_HOME: '/mine', KANBAN_FILE: '/mine/b.json', PATH: undefined })
+    assert.equal(own.KANBAN_HOME, '/mine')
+    assert.equal(own.KANBAN_FILE, '/mine/b.json')
     assert.equal(own.PATH, undefined)
     assert.equal(own.HOME, TEST_HOME)
   } finally {
     process.env.HOME = saved.HOME
-    process.env.DOCKET_HOME = saved.DOCKET_HOME
-    delete process.env.DOCKET_FILE
+    process.env.KANBAN_HOME = saved.KANBAN_HOME
+    delete process.env.KANBAN_FILE
   }
 })
 
@@ -84,15 +84,15 @@ test(
   'the CLI, run with the test environment, never names or touches the real store',
   { skip },
   () => {
-    const realStore = join(REAL_HOME ?? '/nonexistent', '.local', 'share', 'orca-docket')
+    const realStore = join(REAL_HOME ?? '/nonexistent', '.local', 'share', 'agent-kanban')
     const realSkills = join(REAL_HOME ?? '/nonexistent', '.claude', 'skills')
     const before = [...mtimes(realStore), ...mtimes(realSkills)]
     const env = isolatedEnv()
     const run = (...args: string[]) =>
       execFileSync(CLI, args, { cwd: TEST_HOME, env, encoding: 'utf8', stdio: 'pipe' })
     const prime = run('prime')
-    assert.ok(!prime.includes('.local/share/orca-docket/bin/docket'), 'the real launcher is named')
-    assert.ok(prime.includes(`DOCKET_HOME=${TEST_STORE} `), prime)
+    assert.ok(!prime.includes('.local/share/agent-kanban/bin/kanban'), 'the real launcher is named')
+    assert.ok(prime.includes(`KANBAN_HOME=${TEST_STORE} `), prime)
     assert.match(run('init'), /registered/)
     assert.ok(existsSync(join(TEST_STORE, 'registry.json')))
     assert.deepEqual([...mtimes(realStore), ...mtimes(realSkills)], before)

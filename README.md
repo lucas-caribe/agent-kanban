@@ -1,10 +1,10 @@
-# Orca Docket
+# Agent Kanban
 
-[![CI](https://github.com/lucas-caribe/orca-docket/actions/workflows/ci.yml/badge.svg)](https://github.com/lucas-caribe/orca-docket/actions/workflows/ci.yml)
+[![CI](https://github.com/lucas-caribe/agent-kanban/actions/workflows/ci.yml/badge.svg)](https://github.com/lucas-caribe/agent-kanban/actions/workflows/ci.yml)
 
-With agents doing the work, the hard part is knowing where it stands. Orca Docket is the board they keep for you.
+With agents doing the work, the hard part is knowing where it stands. Agent Kanban is the board they keep for you.
 
-![The Orca Docket icon and name beside the kanban tab](images/cover.webp)
+![The Agent Kanban icon and name beside the kanban tab](images/cover.webp)
 
 | | |
 |---|---|
@@ -23,7 +23,7 @@ Using Jira or another tracker? Point the agent at a ticket too.
 ## Install
 
 ```sh
-orca plugin install lucas-caribe/orca-docket
+orca plugin install lucas-caribe/agent-kanban
 ```
 
 Orca lists the access the plugin asks for and prints the command that approves it. Approving lets the plugin run with your user's access, so it can keep your boards and hand cards to your agents. It needs Orca 1.4.291 or later and Python 3.
@@ -34,11 +34,11 @@ Agents learn the board on their own. The plugin installs a Claude skill, and age
 
 ## Your data
 
-Boards live in `~/.local/share/orca-docket`, outside your repos. A repo gets only a small `.orca-docket` folder that keeps itself out of git.
+Boards live in `~/.local/share/agent-kanban`, outside your repos. A repo gets only a small `.agent-kanban` folder that keeps itself out of git.
 
 ## Learn more
 
-Agents drive the board through a bundled `docket` command, and `docket -h` lists everything. The [CLI reference](docs/cli.md) and [how the plugin works](docs/internals.md) go deeper.
+Agents drive the board through a bundled `kanban` command, and `kanban -h` lists everything. The [CLI reference](docs/cli.md) and [how the plugin works](docs/internals.md) go deeper.
 
 ## Develop
 

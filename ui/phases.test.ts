@@ -1,4 +1,4 @@
-// A docket board's phases on the pages: which phases are in view (ui/model.ts phasesInView), the
+// A kanban board's phases on the pages: which phases are in view (ui/model.ts phasesInView), the
 // store carrying them (ui/store.ts), and the same step row a roadmap draws (ui/view.ts).
 import { assert, test } from 'orca/testing'
 import {
@@ -36,15 +36,15 @@ const WEB = {
   ],
   current: 2,
 }
-const docket = { phases: [], current: null, projects: { web: WEB } }
+const kanban = { phases: [], current: null, projects: { web: WEB } }
 const cards = [
   card('web-1', 'done', { phase: 1 }),
   card('web-2', 'progress', { phase: 2 }),
   card('orca-1', 'pending'),
 ]
 
-test('a docket board shows the phases of the picked project, kept by file and project', () => {
-  assert.deepEqual(phasesInView(docket, '/s/projects.json', cards, 'web'), {
+test('a kanban board shows the phases of the picked project, kept by file and project', () => {
+  assert.deepEqual(phasesInView(kanban, '/s/projects.json', cards, 'web'), {
     ...WEB,
     key: '/s/projects.json#web',
     project: 'web',
@@ -52,15 +52,15 @@ test('a docket board shows the phases of the picked project, kept by file and pr
 })
 
 test('with every project of several in view, or a project without phases, there are none', () => {
-  assert.deepEqual(phasesInView(docket, '/f', cards, '').phases, [])
-  const orca = phasesInView(docket, '/f', cards, 'orca')
+  assert.deepEqual(phasesInView(kanban, '/f', cards, '').phases, [])
+  const orca = phasesInView(kanban, '/f', cards, 'orca')
   assert.deepEqual([orca.phases, orca.current, orca.key], [[], null, '/f'])
   assert.equal(phaseChoice(orca.phases, orca.current, undefined), null)
 })
 
 test('a board with one project shows its phases without a pick', () => {
   const v = phasesInView(
-    docket,
+    kanban,
     '/f',
     cards.filter((c) => c.project === 'web'),
     '',
@@ -79,7 +79,7 @@ test('a roadmap board keeps its own phases and its file as the key, whatever pro
 
 test('the pick is remembered per project: another project on the same board keeps its own', () => {
   const two = {
-    ...docket,
+    ...kanban,
     projects: { web: WEB, orca: { phases: [{ n: 1, name: 'Plugin' }], current: 1 } },
   }
   const web = phasesInView(two, '/f', cards, 'web')
@@ -92,7 +92,7 @@ test('the pick is remembered per project: another project on the same board keep
 
 test("the steps count only the project's own cards, so another project's phase 1 does not count", () => {
   const all = [...cards, card('orca-2', 'pending', { phase: 1 })]
-  const v = phasesInView(docket, '/f', all, 'web')
+  const v = phasesInView(kanban, '/f', all, 'web')
   const steps = phaseSteps(
     v.phases,
     v.current,
@@ -107,8 +107,8 @@ test("the steps count only the project's own cards, so another project's phase 1
   )
 })
 
-test("a docket project draws the roadmap's phase row and bar, and the board name toggles all phases", () => {
-  const v = phasesInView(docket, '/f', cards, 'web')
+test("a kanban project draws the roadmap's phase row and bar, and the board name toggles all phases", () => {
+  const v = phasesInView(kanban, '/f', cards, 'web')
   const html = phasesHtml(
     cards.filter((c) => c.phase === 2),
     phaseSteps(
@@ -131,7 +131,7 @@ test("a docket project draws the roadmap's phase row and bar, and the board name
   )
 })
 
-test("the store carries a docket board's project phases and drops them on a board without", async () => {
+test("the store carries a kanban board's project phases and drops them on a board without", async () => {
   let answer: any = {
     updated: 'u',
     mtime: 1,
@@ -154,7 +154,7 @@ test("an untagged card of the project in view counts in its current phase, else 
     card('web-3', 'pending'),
     card('orca-1', 'pending'),
   ]
-  const v = phasesInView(docket, '/f', all, 'web')
+  const v = phasesInView(kanban, '/f', all, 'web')
   assert.deepEqual(
     all.map((c) => phaseOf(c, v)),
     [1, 2, undefined],
@@ -174,7 +174,7 @@ test("an untagged card of the project in view counts in its current phase, else 
     ],
   )
   const noCurrent = phasesInView(
-    { ...docket, projects: { web: { ...WEB, current: null } } },
+    { ...kanban, projects: { web: { ...WEB, current: null } } },
     '/f',
     all,
     'web',
@@ -187,7 +187,7 @@ test("an untagged card of the project in view counts in its current phase, else 
 test('a project named like an Object.prototype member has no phases and does not throw', () => {
   const named = [card('constructor-1', 'pending'), card('toString-1', 'pending')]
   for (const p of ['constructor', 'toString']) {
-    const v = phasesInView(docket, '/f', named, p)
+    const v = phasesInView(kanban, '/f', named, p)
     assert.deepEqual([v.phases, v.current, v.key, v.project], [[], null, '/f', ''])
   }
 })

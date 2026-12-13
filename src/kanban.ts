@@ -1,9 +1,9 @@
-// A docket board's list (`docket list --json -a`) as the pages read it: the cards, and the phases of
+// A kanban board's list (`kanban list --json -a`) as the pages read it: the cards, and the phases of
 // each project that has them, in the shape a roadmap board carries its own (src/roadmap.ts).
 import type { Card, Phase, ProjectPhases } from './protocol'
 
-/** What `docket list --json` prints; `projects` only on a board where a project has phases. */
-export interface DocketJson {
+/** What `kanban list --json` prints; `projects` only on a board where a project has phases. */
+export interface KanbanJson {
   updated?: string | null
   cards: Card[]
   projects?: Record<string, { phases?: unknown; current?: unknown }>
@@ -17,7 +17,7 @@ const isPhase = (p: unknown): p is Phase =>
 
 /** The cards with `phase` kept only as a whole number, and each project's well-formed phases; a
  * current phase the project does not have reads as none. A board without phases maps to no `projects`. */
-export function mapDocket(json: DocketJson): {
+export function mapKanban(json: KanbanJson): {
   updated: string
   cards: Card[]
   projects?: Record<string, ProjectPhases>

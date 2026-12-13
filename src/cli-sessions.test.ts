@@ -1,5 +1,5 @@
-// The bundled docket CLI's record of the Orca sessions that worked a card: a move to progress inside
-// Orca records the calling terminal or chat, `docket session` records one the panel sent the card to,
+// The bundled kanban CLI's record of the Orca sessions that worked a card: a move to progress inside
+// Orca records the calling terminal or chat, `kanban session` records one the panel sent the card to,
 // one entry per session, filled in by its later writes; show and its JSON carry them.
 import './testenv'
 import { execFileSync } from 'node:child_process'
@@ -25,7 +25,7 @@ const card = (id: string, status = 'pending', extra: object = {}) => ({
 
 /** A board file with `cards` on it, and the CLI run against it, with `env` as the Orca session. */
 function boardOf(cards: object[] = [card('web-1')]) {
-  const dir = mkdtempSync(join(tmpdir(), 'docket-sessions-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kanban-sessions-'))
   const file = join(dir, 'b.json')
   writeFileSync(file, JSON.stringify({ updated: null, cards }))
   const run = (
@@ -36,7 +36,7 @@ function boardOf(cards: object[] = [card('web-1')]) {
       return {
         out: execFileSync(CLI, args, {
           cwd: dir,
-          env: isolatedEnv({ DOCKET_FILE: file, ...env }),
+          env: isolatedEnv({ KANBAN_FILE: file, ...env }),
           encoding: 'utf8',
           stdio: 'pipe',
         }),
@@ -213,7 +213,7 @@ test(
 )
 
 test(
-  'docket session records a sent session, and with --progress moves a pending, blocked or review card',
+  'kanban session records a sent session, and with --progress moves a pending, blocked or review card',
   { skip },
   () => {
     const statuses = ['pending', 'blocked', 'review', 'progress', 'done', 'archived']
@@ -244,7 +244,7 @@ test(
 )
 
 test(
-  'docket session takes every key, keeps one entry per session and fills it in',
+  'kanban session takes every key, keeps one entry per session and fills it in',
   { skip },
   () => {
     const b = boardOf()
@@ -365,7 +365,7 @@ test(
   },
 )
 
-test('docket session --progress alone moves the card and records no session', { skip }, () => {
+test('kanban session --progress alone moves the card and records no session', { skip }, () => {
   const statuses = ['pending', 'blocked', 'review', 'progress', 'done', 'archived']
   const now: Record<string, string> = {}
   for (const status of statuses) {
@@ -394,7 +394,7 @@ test('docket session --progress alone moves the card and records no session', { 
   assert.equal(b.raw(), before)
 })
 
-test('docket session refuses what does not name one session, and changes nothing', { skip }, () => {
+test('kanban session refuses what does not name one session, and changes nothing', { skip }, () => {
   const b = boardOf()
   const before = b.raw()
   for (const args of [
@@ -413,10 +413,10 @@ test('docket session refuses what does not name one session, and changes nothing
   ]) {
     const r = b.run(OUTSIDE, 'session', ...args)
     assert.notEqual(r.code, 0, args.join(' '))
-    assert.match(r.err, /docket: /, args.join(' '))
+    assert.match(r.err, /kanban: /, args.join(' '))
   }
   // Help changes nothing; after --, a value that reads as an option is a value.
-  assert.match(b.run(OUTSIDE, 'session', '-h').out, /docket session <id> \(--terminal/)
+  assert.match(b.run(OUTSIDE, 'session', '-h').out, /kanban session <id> \(--terminal/)
   assert.equal(b.raw(), before)
   assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', '-h').code, 0)
   assert.equal(b.sessions()[0].chat, '-h')

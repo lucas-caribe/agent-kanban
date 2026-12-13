@@ -1,4 +1,4 @@
-// The Orca Docket tab (a custom editor for files named "Orca Docket"): the kanban, with a card's
+// The Agent Kanban tab (a custom editor for files named "Agent Kanban"): the kanban, with a card's
 // detail on the right. The placeholder holds the root of its board ({ "root": ... }), which binds
 // the tab to that board; a file that names none leaves the tab following the focused workspace.
 import { startApp } from './app'

@@ -139,8 +139,8 @@ test("the tab shows the board's own columns; Shift+arrow walks to the one beside
 })
 
 test('folded groups and columns are kept per board; a board with none folded drops out', () => {
-  const studio = '/work/studio/.docket.json'
-  const arcade = '/work/arcade/.docket.json'
+  const studio = '/work/studio/.kanban.json'
+  const arcade = '/work/arcade/.kanban.json'
   let map: Collapsed = {}
   map = toggleCollapsed(map, studio, 'done')
   map = toggleCollapsed(map, arcade, 'review')
@@ -204,12 +204,12 @@ test('the phase on show defaults to the current one and follows the remembered c
 })
 
 test('remembered choices are kept per board and read back only when well formed', () => {
-  const a = rememberPhase({}, '/a/.docket.json', 2)
-  const b = rememberPhase(a, '/b/.docket.json', 'all')
-  assert.deepEqual<PhaseChoices>(b, { '/a/.docket.json': 2, '/b/.docket.json': 'all' })
-  assert.equal(phaseChoice(phs, 3, b['/a/.docket.json']), 2)
-  assert.equal(phaseChoice(phs, 3, b['/b/.docket.json']), 'all')
-  assert.equal(phaseChoice(phs, 3, b['/c/.docket.json']), 3)
+  const a = rememberPhase({}, '/a/.kanban.json', 2)
+  const b = rememberPhase(a, '/b/.kanban.json', 'all')
+  assert.deepEqual<PhaseChoices>(b, { '/a/.kanban.json': 2, '/b/.kanban.json': 'all' })
+  assert.equal(phaseChoice(phs, 3, b['/a/.kanban.json']), 2)
+  assert.equal(phaseChoice(phs, 3, b['/b/.kanban.json']), 'all')
+  assert.equal(phaseChoice(phs, 3, b['/c/.kanban.json']), 3)
   assert.ok(isPhaseChoices(b) && isPhaseChoices({}))
   assert.equal(isPhaseChoices({ x: 'nope' }), false)
   assert.equal(isPhaseChoices({ x: 1.5 }), false)
@@ -235,7 +235,7 @@ test('a tab placeholder names its root only as an absolute path in JSON', () => 
   )
   for (const text of [
     '',
-    '# Opens in the Orca Docket tab',
+    '# Opens in the Agent Kanban tab',
     '{"root": "relative"}',
     '{"root": 3}',
     'null',
@@ -249,13 +249,13 @@ test('a repo picks the project whose cards name it most often, comma-separated r
     card('web-1', 'done', { repo: 'site-backend' }),
     card('web-2', 'pending', { repo: 'site-compose, site-backend' }),
     card('web-3', 'archived', { repo: 'SITE-Backend,acme-django' }),
-    card('o-1', 'progress', { project: 'orca', repo: 'orca-docket' }),
+    card('o-1', 'progress', { project: 'orca', repo: 'agent-kanban' }),
     card('o-2', 'pending', { project: 'orca', repo: 'site-backend' }),
     card('t-1', 'pending', { project: 'pantry', repo: null }),
   ]
   assert.deepEqual(projectForRepo(cards, 'site-backend'), { project: 'web', tied: [] })
   assert.deepEqual(projectForRepo(cards, 'acme-django'), { project: 'web', tied: [] })
-  assert.deepEqual(projectForRepo(cards, 'orca-docket'), { project: 'orca', tied: [] })
+  assert.deepEqual(projectForRepo(cards, 'agent-kanban'), { project: 'orca', tied: [] })
   // A repo named inside another one's name is not that repo.
   assert.deepEqual(projectForRepo(cards, 'site'), { project: null, tied: [] })
   assert.deepEqual(projectForRepo(cards, 'projects'), { project: null, tied: [] })
@@ -266,7 +266,7 @@ test('a repo picks the project whose cards name it most often, comma-separated r
 test('a repo two projects name equally often picks neither and names both', () => {
   const cards = [
     card('web-1', 'pending', { repo: 'shared' }),
-    card('o-1', 'pending', { project: 'orca', repo: 'shared,orca-docket' }),
+    card('o-1', 'pending', { project: 'orca', repo: 'shared,agent-kanban' }),
     card('t-1', 'pending', { project: 'pantry', repo: 'other' }),
   ]
   assert.deepEqual(projectForRepo(cards, 'shared'), { project: null, tied: ['orca', 'web'] })
@@ -280,13 +280,13 @@ test('a repo two projects name equally often picks neither and names both', () =
   )
 })
 
-// A board's shape: pantry's cards name pantry-webapp-nextjs, web's the site and acme repos, orca's orca-docket.
+// A board's shape: pantry's cards name pantry-webapp-nextjs, web's the site and acme repos, orca's agent-kanban.
 const BOARD = [
   card('pantry-1', 'pending', { project: 'pantry', repo: 'pantry-webapp-nextjs' }),
   card('web-1', 'done', { repo: 'site-backend' }),
   card('web-2', 'done', { repo: 'site-backend, site-compose' }),
   card('web-3', 'done', { repo: 'acme-ansible,acme-django' }),
-  card('orca-1', 'progress', { project: 'orca', repo: 'orca-docket' }),
+  card('orca-1', 'progress', { project: 'orca', repo: 'agent-kanban' }),
   card('orca-2', 'done', { project: 'orca', repo: 'orca-board-plugin' }),
 ]
 
@@ -304,13 +304,13 @@ test("signal 1, the folder below the board's root: pantry/pantry-workspace picks
   })
 })
 
-test('signal 2, the repo: a site-backend worktree picks web, the orca-docket folder picks orca', () => {
+test('signal 2, the repo: a site-backend worktree picks web, the agent-kanban folder picks orca', () => {
   assert.deepEqual(projectForWorkspace(BOARD, { folder: null, repo: 'site-backend' }), {
     project: 'web',
     tied: [],
     by: 'repo',
   })
-  assert.deepEqual(projectForWorkspace(BOARD, { folder: null, repo: 'orca-docket' }), {
+  assert.deepEqual(projectForWorkspace(BOARD, { folder: null, repo: 'agent-kanban' }), {
     project: 'orca',
     tied: [],
     by: 'repo',

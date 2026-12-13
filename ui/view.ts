@@ -461,10 +461,10 @@ export function noFollowHtml(repo: string | null, tied: readonly string[]): stri
 
 /** A failed load offers a retry; a failed write keeps its draft, so its message is only dismissed. */
 /** The skill's folder, as the person would look for it. */
-const SKILL_PATH = '~/.claude/skills/orca-docket'
+const SKILL_PATH = '~/.claude/skills/agent-kanban'
 
 /** The panel's footer: when the board was updated, only while cards are listed (`listed`), then
- * whether agents know about the boards (Orca Docket's Claude skill), with Remove or Add, in every
+ * whether agents know about the boards (Agent Kanban's Claude skill), with Remove or Add, in every
  * state. Nothing for the agents line until the worker answers. */
 export function footHtml(
   updated: string,
@@ -477,7 +477,7 @@ export function footHtml(
   const failed = error ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
   if (agents?.problem) {
     parts.push(
-      `<div class="foot-line foot-agents is-off" title="Orca Docket writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
+      `<div class="foot-line foot-agents is-off" title="Agent Kanban writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
     )
   } else if (agents) {
     const [text, label, action, tip] = agents.on
@@ -563,7 +563,7 @@ export type DetailState = {
   statuses: readonly Status[]
   /** The phases of the card's project (a roadmap's own), so the Phase row names the phase. */
   phases?: readonly Phase[]
-  /** Send to agent: offered on a docket board (a roadmap card has no docket CLI to name). */
+  /** Send to agent: offered on a kanban board (a roadmap card has no kanban CLI to name). */
   canSend: boolean
   sending: Sending | null
   sent: Sent | null
@@ -575,7 +575,7 @@ export type DetailState = {
   descLong?: boolean
   /** A long description shown in full, until the card's detail closes. */
   descOpen?: boolean
-  /** The live state of the board's sessions (`docket.sessions`). */
+  /** The live state of the board's sessions (`kanban.sessions`). */
   live?: LiveSessions
   /** Every earlier session listed, not only the newest SESSIONS_SHOWN, until the detail closes. */
   sessionsOpen?: boolean

@@ -16,8 +16,8 @@ import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
-const STUBS = mkdtempSync(join(tmpdir(), 'docket-reads-stub-'))
-const STORE = mkdtempSync(join(tmpdir(), 'docket-reads-store-'))
+const STUBS = mkdtempSync(join(tmpdir(), 'kanban-reads-stub-'))
+const STORE = mkdtempSync(join(tmpdir(), 'kanban-reads-store-'))
 const lines = (f: string): number =>
   existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0
 const later = (f: string, s: number) =>
@@ -45,10 +45,10 @@ const hostAt = (dir: string, results: Record<string, (p: any) => unknown> = {}) 
     },
   })
 
-test('a docket board change costs one CLI list for the panel and the tab together; a new mtime reads again', async () => {
+test('a kanban board change costs one CLI list for the panel and the tab together; a new mtime reads again', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'reads-d-')))
-  const runs = join(STUBS, 'docket-runs')
-  const cli = join(STUBS, 'docket')
+  const runs = join(STUBS, 'kanban-runs')
+  const cli = join(STUBS, 'kanban')
   writeFileSync(
     cli,
     `#!/bin/sh\nif [ "$1" = list ]; then echo list >> ${runs}; sleep 0.2; echo '{"updated":"u","cards":[{"id":"a-1"}]}'; else echo '{"id":"a-1"}'; fi\n`,
@@ -66,20 +66,20 @@ test('a docket board change costs one CLI list for the panel and the tab togethe
   )
   // Two pages ask at once.
   const [a, b]: any[] = await Promise.all([
-    worker.request('docket.list'),
-    worker.request('docket.list', { root: dir }),
+    worker.request('kanban.list'),
+    worker.request('kanban.list', { root: dir }),
   ])
   assert.equal(a.cards[0].id, 'a-1')
   assert.equal(b.cards[0].id, 'a-1')
   assert.equal(lines(runs), 1)
   // A third, later, with the file unchanged.
-  await worker.request('docket.list')
+  await worker.request('kanban.list')
   assert.equal(lines(runs), 1)
   // The file moves: the next two pages read once more, together.
   later(file, 10)
   const [c, d]: any[] = await Promise.all([
-    worker.request('docket.list'),
-    worker.request('docket.list', { root: dir }),
+    worker.request('kanban.list'),
+    worker.request('kanban.list', { root: dir }),
   ])
   assert.equal(lines(runs), 2)
   assert.notEqual(c.mtime, a.mtime)
@@ -87,8 +87,8 @@ test('a docket board change costs one CLI list for the panel and the tab togethe
   // A failed read is not kept.
   writeFileSync(cli, `#!/bin/sh\necho list >> ${runs}; echo broken >&2; exit 1\n`)
   later(file, 20)
-  await assert.rejects(() => worker.request('docket.list'))
-  await assert.rejects(() => worker.request('docket.list'))
+  await assert.rejects(() => worker.request('kanban.list'))
+  await assert.rejects(() => worker.request('kanban.list'))
   assert.equal(lines(runs), 4)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
@@ -115,31 +115,31 @@ else { const t = new Date(Date.now() + 60000 * (1 + fs.readdirSync(${JSON.string
     {
       ...main,
       default: (o: Parameters<typeof main.default>[0]) =>
-        main.default(o, join(STUBS, 'docket'), STORE, null),
+        main.default(o, join(STUBS, 'kanban'), STORE, null),
     },
     { host: hostAt(dir) },
   )
   const [a, b]: any[] = await Promise.all([
-    worker.request('docket.list'),
-    worker.request('docket.list', { root: dir }),
+    worker.request('kanban.list'),
+    worker.request('kanban.list', { root: dir }),
   ])
   assert.equal(lines(runs), 1)
   const board = a.board.file as string
   assert.equal(b.board.file, board)
   // Opening a card reads nothing, and still answers the full card.
-  const shown: any = ((await worker.request('docket.show', { id: 'x-1' })) as any).card
+  const shown: any = ((await worker.request('kanban.show', { id: 'x-1' })) as any).card
   assert.equal(shown.what, 'Why')
   assert.equal(shown.check, 'It holds.')
-  await worker.request('docket.show', { id: 'x-1', board })
+  await worker.request('kanban.show', { id: 'x-1', board })
   assert.equal(lines(runs), 1)
   // A write is one change: one read after it, shared by both pages' reloads.
-  await worker.request('docket.move', { id: 'x-1', status: 'review', board })
-  await Promise.all([worker.request('docket.list'), worker.request('docket.list', { root: dir })])
-  await worker.request('docket.show', { id: 'x-1', board })
+  await worker.request('kanban.move', { id: 'x-1', status: 'review', board })
+  await Promise.all([worker.request('kanban.list'), worker.request('kanban.list', { root: dir })])
+  await worker.request('kanban.show', { id: 'x-1', board })
   assert.equal(lines(runs), 2)
   // A change to the done file alone (the roadmap tracks both) invalidates too.
   later(doneFile, 3600)
-  await Promise.all([worker.request('docket.list'), worker.request('docket.list', { root: dir })])
+  await Promise.all([worker.request('kanban.list'), worker.request('kanban.list', { root: dir })])
   assert.equal(lines(runs), 3)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
@@ -147,7 +147,7 @@ else { const t = new Date(Date.now() + 60000 * (1 + fs.readdirSync(${JSON.string
 
 test("Orca's agent list runs when the send menu opens and when a send is checked, never to show the button or open a card", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'reads-s-')))
-  const cli = join(STUBS, 'docket-s')
+  const cli = join(STUBS, 'kanban-s')
   writeFileSync(
     cli,
     `#!/bin/sh\nif [ "$1" = list ]; then echo '{"updated":"u","cards":[{"id":"s-1"}]}'; else echo '{"id":"s-1","title":"T","status":"pending"}'; fi\n`,
@@ -169,16 +169,16 @@ test("Orca's agent list runs when the send menu opens and when a send is checked
     },
     { host: hostAt(dir) },
   )
-  const list: any = await worker.request('docket.list')
+  const list: any = await worker.request('kanban.list')
   const board = list.board.file as string
-  await worker.request('docket.where')
-  await worker.request('docket.show', { id: 's-1', board })
-  await worker.request('docket.mtime')
+  await worker.request('kanban.where')
+  await worker.request('kanban.show', { id: 's-1', board })
+  await worker.request('kanban.mtime')
   assert.equal(lines(lists), 0)
-  const preview: any = await worker.request('docket.sendPreview', { id: 's-1', board })
+  const preview: any = await worker.request('kanban.sendPreview', { id: 's-1', board })
   assert.equal(lines(lists), 1)
   const target = preview.targets.find((t: any) => t.kind === 'new')
-  await worker.request('docket.send', {
+  await worker.request('kanban.send', {
     id: 's-1',
     board,
     prompt: preview.prompt,

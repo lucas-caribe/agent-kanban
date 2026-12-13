@@ -1,4 +1,4 @@
-// The bundled docket CLI's card description and title rules: `add --description`, `set <id>
+// The bundled kanban CLI's card description and title rules: `add --description`, `set <id>
 // description`, the 60-character and one-line titles, and what show and its JSON print.
 import './testenv'
 import { execFileSync } from 'node:child_process'
@@ -15,7 +15,7 @@ const skip = !existsSync(CLI)
 
 /** A board file with `cards` on it, and the CLI run against it. */
 function boardOf(cards: object[] = []) {
-  const dir = mkdtempSync(join(tmpdir(), 'docket-desc-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kanban-desc-'))
   const file = join(dir, 'b.json')
   writeFileSync(file, JSON.stringify({ updated: null, cards }))
   const run = (...args: string[]): { out: string; err: string; code: number } => {
@@ -23,7 +23,7 @@ function boardOf(cards: object[] = []) {
       return {
         out: execFileSync(CLI, args, {
           cwd: dir,
-          env: isolatedEnv({ DOCKET_FILE: file }),
+          env: isolatedEnv({ KANBAN_FILE: file }),
           encoding: 'utf8',
           stdio: 'pipe',
         }),
@@ -86,7 +86,7 @@ test(
     const setLong = b.run('set', 'web-1', 'title', long(142))
     assert.notEqual(setLong.code, 0)
     assert.match(setLong.err, /this one has 142/)
-    assert.match(setLong.err, /docket set web-1 description/)
+    assert.match(setLong.err, /kanban set web-1 description/)
     const broken = b.run('add', 'web', 'two\nlines')
     assert.notEqual(broken.code, 0)
     assert.match(broken.err, /A title is one line\./)

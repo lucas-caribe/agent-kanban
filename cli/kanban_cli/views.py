@@ -3,9 +3,9 @@
 import json
 import os
 
-from docket_cli.model import STATUSES, card, phases_of
-from docket_cli.storage import read_registry, roots_of, store, valid_name
-from docket_cli.texts import agent_cli
+from kanban_cli.model import STATUSES, card, phases_of
+from kanban_cli.storage import read_registry, roots_of, store, valid_name
+from kanban_cli.texts import agent_cli
 
 
 def card_json(c):
@@ -58,7 +58,7 @@ def print_cards(cards):
 
 
 def show_footer(path, cid):
-    """The one line that ends docket show: the commands that update the card."""
+    """The one line that ends kanban show: the commands that update the card."""
     cli = agent_cli()
     name = os.path.basename(path)[: -len(".json")] if path.endswith(".json") else ""
     if (
@@ -87,11 +87,11 @@ def print_in_flight(data):
             nxt[c["project"]] = c
     print_cards(live + list(nxt.values()))
     if not live and not nxt:
-        print("docket: nothing in flight or pending")
+        print("kanban: nothing in flight or pending")
 
 
 def listed(data, o, rest):
-    """The cards docket list shows: -p and -s narrow them; done and archived need -a or -s."""
+    """The cards kanban list shows: -p and -s narrow them; done and archived need -a or -s."""
     return [
         c
         for c in data["cards"]

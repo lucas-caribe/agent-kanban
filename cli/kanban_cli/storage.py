@@ -17,16 +17,16 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 RESERVED = {"registry"}
 # The tab placeholder the Orca plugin opens (its custom editor matches the file name), in a folder
 # that keeps itself out of git. It holds the folder's path, which binds the tab to this board.
-PLACEHOLDER_DIR = ".orca-docket"
-PLACEHOLDER = "Orca Docket"
+PLACEHOLDER_DIR = ".agent-kanban"
+PLACEHOLDER = "Agent Kanban"
 
 
 def store():
-    home = os.environ.get("DOCKET_HOME")
+    home = os.environ.get("KANBAN_HOME")
     if not home:
-        return os.path.join(os.path.expanduser("~"), ".local", "share", "orca-docket")
+        return os.path.join(os.path.expanduser("~"), ".local", "share", "agent-kanban")
     if not os.path.isabs(home):
-        sys.exit(f"docket: DOCKET_HOME must be an absolute path, not {home}")
+        sys.exit(f"kanban: KANBAN_HOME must be an absolute path, not {home}")
     return home
 
 
@@ -74,30 +74,30 @@ def named_board(name):
     """The registered folders and board file of the board called name, or a plain refusal."""
     if not valid_name(name):
         sys.exit(
-            f'docket: "{name}" cannot name a board (letters, digits, dot, dash, underscore; not "registry")'
+            f'kanban: "{name}" cannot name a board (letters, digits, dot, dash, underscore; not "registry")'
         )
     roots = roots_of(name, read_registry())
     if not roots:
-        sys.exit(f"docket: no board named {name} is registered (docket where names the board here)")
+        sys.exit(f"kanban: no board named {name} is registered (kanban where names the board here)")
     path = board_path(name)
     if not os.path.exists(path):
-        sys.exit(f"docket: board {name} for {roots[0]} is missing; run docket init there")
+        sys.exit(f"kanban: board {name} for {roots[0]} is missing; run kanban init there")
     return roots, path
 
 
 def find_file():
     if BOARD:
         return BOARD[1]
-    if os.environ.get("DOCKET_FILE"):
-        return os.environ["DOCKET_FILE"]
+    if os.environ.get("KANBAN_FILE"):
+        return os.environ["KANBAN_FILE"]
     root, name = registered_at(os.path.realpath(os.getcwd()), read_registry())
     if not root:
         sys.exit(
-            "docket: no board is registered for this directory or its parents (docket init registers a folder; DOCKET_FILE names a board file)"
+            "kanban: no board is registered for this directory or its parents (kanban init registers a folder; KANBAN_FILE names a board file)"
         )
     path = board_path(name)
     if not os.path.exists(path):
-        sys.exit(f"docket: board {name} for {root} is missing; run docket init there")
+        sys.exit(f"kanban: board {name} for {root} is missing; run kanban init there")
     return path
 
 
@@ -108,7 +108,7 @@ def load(path):
 
 def save(path, data):
     data["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    write_json(path, data, ".docket.")
+    write_json(path, data, ".kanban.")
 
 
 def write_json(path, data, prefix):
@@ -131,18 +131,18 @@ def lock_file(path):
         except BlockingIOError:
             if time.monotonic() >= deadline:
                 sys.exit(
-                    f"docket: another write held the board for {LOCK_WAIT}s; nothing was changed, try again"
+                    f"kanban: another write held the board for {LOCK_WAIT}s; nothing was changed, try again"
                 )
             time.sleep(0.05)
 
 
 def write_placeholder(root):
-    """<root>/.orca-docket/Orca Docket, holding the root, and a .gitignore that keeps the folder out of
+    """<root>/.agent-kanban/Agent Kanban, holding the root, and a .gitignore that keeps the folder out of
     git. No write follows a symlink: the folder must be a real one, the .gitignore is created only
     when nothing has its name, and the placeholder replaces whatever has its name by a rename."""
     folder = os.path.join(root, PLACEHOLDER_DIR)
     if os.path.islink(folder):
-        sys.exit(f"docket: {folder} is a symlink; remove it and run docket init again")
+        sys.exit(f"kanban: {folder} is a symlink; remove it and run kanban init again")
     os.makedirs(folder, exist_ok=True)
     try:
         fd = os.open(
@@ -178,14 +178,14 @@ def placeholder_ok(root):
 def placeholder_text(root):
     return (
         json.dumps(
-            {"root": root, "about": "Opens the Orca Docket tab on this folder's board."}, indent=2
+            {"root": root, "about": "Opens the Agent Kanban tab on this folder's board."}, indent=2
         )
         + "\n"
     )
 
 
 def remove_placeholder(root):
-    """Removes <root>/.orca-docket: the placeholder, its .gitignore and any leftover temp file, then
+    """Removes <root>/.agent-kanban: the placeholder, its .gitignore and any leftover temp file, then
     the folder. Anything else in it, or a symlink in its place, stays; answers why, or None."""
     folder = os.path.join(root, PLACEHOLDER_DIR)
     if os.path.islink(folder):
@@ -205,7 +205,7 @@ def remove_placeholder(root):
         os.rmdir(folder)
     except OSError:
         return f"{folder} holds other files"
-    print(f"docket: removed {folder}")
+    print(f"kanban: removed {folder}")
     return None
 
 

@@ -12,7 +12,7 @@ import sys
 import tempfile
 from datetime import datetime
 
-from docket_cli.model import (
+from kanban_cli.model import (
     FIELDS,
     MODELS,
     PHASE_STATES,
@@ -28,9 +28,9 @@ from docket_cli.model import (
     phase_states,
     phases_of,
 )
-from docket_cli.storage import lock_file, read_registry, registered_at, save, valid_name
-from docket_cli.texts import DOC, PRIME, agent_cli, shown
-from docket_cli.views import (
+from kanban_cli.storage import lock_file, read_registry, registered_at, save, valid_name
+from kanban_cli.texts import DOC, PRIME, agent_cli, shown
+from kanban_cli.views import (
     listed,
     print_card,
     print_cards,
@@ -94,7 +94,7 @@ def cmd_add(c):
     project = c.rest[0]
     title = checked_title(" ".join(c.rest[1:]), "add")
     if o.get("model") and o["model"] not in MODELS:
-        sys.exit(f"docket: model is one of {', '.join(MODELS)}")
+        sys.exit(f"kanban: model is one of {', '.join(MODELS)}")
     # A new card of a project with phases lands in the current one unless --phase names another.
     phase = (
         phase_of(data, project, o["phase"])
@@ -124,7 +124,7 @@ def cmd_add(c):
 
 def cmd_move(c):
     if c.rest[1] not in STATUSES:
-        sys.exit(f"docket: status is one of {', '.join(STATUSES)}")
+        sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
     card(c.data, c.rest[0])["status"] = c.rest[1]
     save(c.path, c.data)
 
@@ -133,7 +133,7 @@ def append_note(c, cmd, prefix):
     target = card(c.data, c.rest[0])
     text = " ".join(c.rest[1:])
     if not text.strip():
-        sys.exit(f"docket: {cmd} needs a text")
+        sys.exit(f"kanban: {cmd} needs a text")
     add_dated(target, f"{prefix}{text}")
     return target
 
@@ -178,7 +178,7 @@ SESSION_FLAGS = {
     "--agent": "agent",
 }
 SESSION_USAGE = (
-    "usage: docket session <id> (--terminal <handle> | --chat <id>) [--pane <key>] "
+    "usage: kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] "
     "[--workspace <id>] [--resume <id>] [--agent <name>] [--progress]"
 )
 
@@ -195,18 +195,18 @@ def session_args(words):
         elif w in SESSION_FLAGS and i + 1 < len(words) and SESSION_FLAGS[w] not in found:
             found[SESSION_FLAGS[w]], i = words[i + 1], i + 2
         else:
-            sys.exit(f"docket: session cannot take {w} here\n{SESSION_USAGE}")
+            sys.exit(f"kanban: session cannot take {w} here\n{SESSION_USAGE}")
     if "terminal" in found and "chat" in found:
-        sys.exit(f"docket: session takes one of --terminal and --chat\n{SESSION_USAGE}")
+        sys.exit(f"kanban: session takes one of --terminal and --chat\n{SESSION_USAGE}")
     if "terminal" not in found and "chat" not in found:
         # --progress alone moves the card and records no session: Orca named none.
         if progress and not found:
             return None, progress
-        sys.exit(f"docket: session takes one of --terminal and --chat\n{SESSION_USAGE}")
+        sys.exit(f"kanban: session takes one of --terminal and --chat\n{SESSION_USAGE}")
     for k, v in found.items():
         if not v or len(v) > SESSION_VALUE_MAX or not v.isprintable():
             sys.exit(
-                f"docket: a session's {k} is one line of 1 to {SESSION_VALUE_MAX} printable characters"
+                f"kanban: a session's {k} is one line of 1 to {SESSION_VALUE_MAX} printable characters"
             )
     found["kind"] = "terminal" if "terminal" in found else "chat"
     return found, progress
@@ -217,7 +217,7 @@ def cmd_session(c):
     moves a pending, blocked or review card to progress (a done or archived one stays). --progress
     alone only moves the card."""
     if not c.rest:
-        sys.exit(f"docket: session needs a card id\n{SESSION_USAGE}")
+        sys.exit(f"kanban: session needs a card id\n{SESSION_USAGE}")
     target = card(c.data, c.rest[0])
     session, progress = session_args(c.rest[1:])
     if session:
@@ -242,7 +242,7 @@ def set_plain(target, cid, field_name, value):
         and target.pop("phase", None) is not None
     ):
         print(
-            f"docket: cleared the phase of {cid}; tag it in {value} with docket set {cid} phase <p>"
+            f"kanban: cleared the phase of {cid}; tag it in {value} with kanban set {cid} phase <p>"
         )
     target[field_name] = [d for d in value.split(",") if d] if field_name == "deps" else value
 
@@ -250,7 +250,7 @@ def set_plain(target, cid, field_name, value):
 def cmd_set(c):
     cid, field_name, value = c.rest[0], c.rest[1], " ".join(c.rest[2:])
     if field_name not in FIELDS:
-        sys.exit(f"docket: field is one of {', '.join(FIELDS)}")
+        sys.exit(f"kanban: field is one of {', '.join(FIELDS)}")
     target = card(c.data, cid)
     if field_name == "title":
         value = checked_title(value, "set", cid)
@@ -263,13 +263,13 @@ def cmd_set(c):
     save(c.path, c.data)
 
 
-PHASE_USAGE = "usage: docket phase <project> [add <name> | rename <p> <name> | current <p>]"
+PHASE_USAGE = "usage: kanban phase <project> [add <name> | rename <p> <name> | current <p>]"
 
 
 def phase_list(data, project):
     rows = phase_states(data, project)
     if not rows:
-        print(f"docket: project {project} has no phases (docket phase {project} add <name>)")
+        print(f"kanban: project {project} has no phases (kanban phase {project} add <name>)")
     for p, state, done, total in rows:
         print(f"{p['n']}  {p['name']}  {PHASE_STATES[state]}  {done}/{total} done")
 
@@ -277,7 +277,7 @@ def phase_list(data, project):
 def phase_add(project, ph, names, rest):
     name = phase_name(" ".join(rest))
     if name.lower() in names:
-        sys.exit(f"docket: project {project} already has a phase {name}")
+        sys.exit(f"kanban: project {project} already has a phase {name}")
     n = 1 + max([p["n"] for p in ph["phases"]] or [0])
     ph["phases"].append({"n": n, "name": name})
     print(n)
@@ -287,12 +287,12 @@ def phase_rename(data, project, ph, rest):
     n = phase_of(data, project, rest[0])
     name = phase_name(" ".join(rest[1:]))
     if any(p["name"].lower() == name.lower() and p["n"] != n for p in ph["phases"]):
-        sys.exit(f"docket: project {project} already has a phase {name}")
+        sys.exit(f"kanban: project {project} already has a phase {name}")
     next(p for p in ph["phases"] if p["n"] == n)["name"] = name
 
 
 def phase_cmd(data, args):
-    """docket phase <project> [add <name> | rename <p> <name> | current <p>]; True when it changed the board."""
+    """kanban phase <project> [add <name> | rename <p> <name> | current <p>]; True when it changed the board."""
     if not args or not valid_name(args[0]):
         sys.exit(PHASE_USAGE)
     project, sub, rest = args[0], (args[1] if len(args) > 1 else ""), args[2:]
@@ -324,14 +324,14 @@ def edit_command():
     try:
         words = shlex.split(os.environ.get("EDITOR") or "nano")
     except ValueError as e:
-        sys.exit(f"docket: EDITOR cannot be read: {e}")
+        sys.exit(f"kanban: EDITOR cannot be read: {e}")
     return words or ["nano"]
 
 
 def cmd_edit(c):
     """Edits a copy of the board. The board is replaced on save only if it is the one the copy was
     taken from, so a write made while the editor was open is never overwritten."""
-    folder = tempfile.mkdtemp(prefix="docket-edit-")
+    folder = tempfile.mkdtemp(prefix="kanban-edit-")
     copy = os.path.join(folder, os.path.basename(c.path))
     shutil.copy2(c.path, copy)
     original = os.path.join(folder, "original")
@@ -340,10 +340,10 @@ def cmd_edit(c):
         status = subprocess.call(edit_command() + [copy])
     except OSError as e:
         shutil.rmtree(folder)
-        sys.exit(f"docket: cannot run the editor: {e}")
+        sys.exit(f"kanban: cannot run the editor: {e}")
     if status != 0:
         shutil.rmtree(folder)
-        sys.exit(f"docket: the editor exited with {status}; the board is unchanged")
+        sys.exit(f"kanban: the editor exited with {status}; the board is unchanged")
     if filecmp.cmp(copy, original, shallow=False):
         shutil.rmtree(folder)
         return
@@ -354,13 +354,13 @@ def cmd_edit(c):
             raise ValueError('no "cards" list')
     except ValueError as e:
         sys.exit(
-            f"docket: the edited board is not valid ({e}); the board is unchanged, your edit is {copy}"
+            f"kanban: the edited board is not valid ({e}); the board is unchanged, your edit is {copy}"
         )
     lock = lock_file(c.path)
     try:
         if not filecmp.cmp(c.path, original, shallow=False):
             sys.exit(
-                f"docket: the board changed while the editor was open; the board is unchanged, "
+                f"kanban: the board changed while the editor was open; the board is unchanged, "
                 f"your edit is {copy} (apply it again on the current board)"
             )
         shutil.copymode(c.path, copy)

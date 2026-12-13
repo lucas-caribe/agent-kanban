@@ -1,18 +1,18 @@
-# Orca Docket: working on the plugin's code
+# Agent Kanban: working on the plugin's code
 
-An Orca plugin (id `docket`): a board of cards for the work agents do, a Python CLI over it, and a
+An Orca plugin (id `agent-kanban`): a board of cards for the work agents do, a Python CLI over it, and a
 sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so there is no build step.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `cli/docket` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
-| `cli/docket_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, board files, lock, tab placeholder), `model.py` (statuses, cards, phases), `views.py` (list and show output), `texts.py` (help and PRIME texts). |
-| `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `docket.changed` after its own writes. It runs in Node with the user's access. |
+| `cli/kanban` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
+| `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, board files, lock, tab placeholder), `model.py` (statuses, cards, phases), `views.py` (list and show output), `texts.py` (help and PRIME texts). |
+| `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `kanban.changed` after its own writes. It runs in Node with the user's access. |
 | `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
-| `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`docket.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
+| `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
 | `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered and screenshotted (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`). |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
@@ -38,7 +38,7 @@ npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored)
 `shellcheck` the launcher test skips with a message.
 
 `scripts/agent-checks.sh [--model haiku|sonnet|opus]` starts several real `claude` sessions in
-throwaway repos, so it spends tokens and takes minutes. Run it after changing the skill, `docket prime`
+throwaway repos, so it spends tokens and takes minutes. Run it after changing the skill, `kanban prime`
 or the launcher, not on every edit.
 
 `npm run preview` renders every page state with the real markup and stylesheet and screenshots them with a
@@ -46,7 +46,7 @@ local Chromium (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromi
 optional argument keeps the states whose name contains it.
 
 Tools: ESLint (flat config, typescript-eslint) and Prettier for `src/` and `ui/`, `tsc --noEmit`, ruff
-for `cli/docket` and `cli/docket_cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks the staged files.
+for `cli/kanban` and `cli/kanban_cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks the staged files.
 
 CI runs `npm run check` and `orca plugin validate .` against Orca's desktop package on pull requests and on
 pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. CodeQL, release-please
@@ -55,8 +55,8 @@ pushes to `main` and version tags; its Orca version is pinned in `.github/workfl
 ## Conventions
 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
-- Tests never touch `~/.claude/skills`, `~/.local/share/orca-docket`, real sessions or real terminals.
-  They set `HOME` and `DOCKET_HOME` to temporary folders and use stand-ins for the host.
+- Tests never touch `~/.claude/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
+  They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches,
   then delete `.preview/`.
 - CodeRabbit's review is the review. Only text typed into a terminal or sent to an agent as a prompt,
@@ -105,5 +105,5 @@ Orca asks the user to approve the access first (fingerprints look like `ap1-...`
 | `terminal:send` | `terminal.sendText`: typing the prompt into an idle agent's terminal. |
 
 The sidebar panel and the kanban tab show the board of the focused workspace. The tab opens on
-`.orca-docket/Orca Docket` in the focused workspace's own folder, a self-ignoring placeholder that
+`.agent-kanban/Agent Kanban` in the focused workspace's own folder, a self-ignoring placeholder that
 names the board's root.

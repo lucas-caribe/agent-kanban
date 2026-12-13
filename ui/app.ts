@@ -1,5 +1,5 @@
 // The page glue both surfaces run: the sidebar list (ui/sidebar.html) and the kanban tab
-// (ui/docket.html). It owns the DOM, the person's choices (project, search, tab) and the
+// (ui/kanban.html). It owns the DOM, the person's choices (project, search, tab) and the
 // keyboard; ui/store.ts owns the data and the writes, ui/view.ts the markup.
 import {
   boardColumns,
@@ -96,7 +96,7 @@ const isOpen = (v: unknown): v is Open =>
 /** `bound`: the tab's placeholder names a root, and the tab shows that root's board only. */
 export async function startApp(surface: Surface, bound: { root?: string } = {}): Promise<void> {
   const ui = {
-    /** The phase each board last showed, by board file (by file and project on a docket board, see phasesInView). */
+    /** The phase each board last showed, by board file (by file and project on a kanban board, see phasesInView). */
     phases: {} as PhaseChoices,
     query: '',
     tab: 'active' as Tab,
@@ -230,7 +230,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       footer: sendMenuFooter(s.targets, s.surface, (v) => store.pickSurface(v), s.canChat),
     }
   })
-  /** The phases on show: the roadmap's, or those of the docket project in view (see phasesInView). */
+  /** The phases on show: the roadmap's, or those of the kanban project in view (see phasesInView). */
   const inView = (): PhasesInView =>
     phasesInView(state, state.board?.file ?? '', state.cards ?? [], project())
   /** The phase on show: the remembered one, else the current phase; null without phases in view. */
@@ -508,7 +508,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             state.cards ?? [],
             state.detail.project,
           ).phases,
-          canSend: state.board?.kind === 'docket',
+          canSend: state.board?.kind === 'kanban',
           sending: state.sending,
           sent: state.sent,
           board: state.board?.file,
@@ -842,7 +842,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'drop-cancel':
         return cancelDrop()
       case 'open-tab':
-        orca.plugin.request('docket.openTab').catch((err: unknown) => {
+        orca.plugin.request('kanban.openTab').catch((err: unknown) => {
           state.error = message(err)
           render()
         })
@@ -1235,7 +1235,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     })
   } catch {}
 
-  orca.plugin.on('docket.changed', (e) => void store.changed(e.mtime, e.board))
+  orca.plugin.on('kanban.changed', (e) => void store.changed(e.mtime, e.board))
   // Another workspace in focus may show another board; a bound tab keeps its own.
   let workspaceId: string | undefined
   try {
@@ -1251,7 +1251,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // root, else the focused workspace's), so a change of which board a folder belongs to shows too.
   const poll = () => {
     orca.plugin
-      .request('docket.mtime', store.bound ? { root: store.bound } : undefined)
+      .request('kanban.mtime', store.bound ? { root: store.bound } : undefined)
       .then((a) => store.changed(a.mtime, a.board, true))
       .catch(() => {})
   }

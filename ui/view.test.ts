@@ -223,13 +223,13 @@ test('the tab detail closes with a button, the sidebar one goes back', () => {
 
 test('the header names the board; a workspace without one offers to create it', () => {
   const title = titleHtml(
-    { name: 'arcade', file: '/p/arcade/.docket.json' },
+    { name: 'arcade', file: '/p/arcade/.kanban.json' },
     ['arcade', 'orca'],
     '',
   )
   assert.ok(title.includes('arcade') && title.includes('id="project"'))
   assert.equal(
-    titleHtml({ name: 'x', file: '/x/.docket.json' }, [], '').includes('id="project"'),
+    titleHtml({ name: 'x', file: '/x/.kanban.json' }, [], '').includes('id="project"'),
     false,
   )
   const empty = noBoardHtml({ name: 'bare', root: '/home/someone/bare', local: true })
@@ -452,7 +452,7 @@ test('the all-phases view: the board name is pressed, no step is selected, the b
   const html = phasesHtml(phased, steps, 'all', false)
   assert.equal(html.includes('aria-selected="true"'), false)
   assert.ok(html.includes('aria-label="All phases, 2 of 4 done, 50%"'))
-  const board = { name: 'arcade', file: '/p/.docket.json' }
+  const board = { name: 'arcade', file: '/p/.kanban.json' }
   assert.ok(
     titleHtml(board, ['arcade'], '', { all: true }).includes(
       'data-action="all-phases" aria-pressed="true"',
@@ -467,7 +467,7 @@ test('the all-phases view: the board name is pressed, no step is selected, the b
 })
 
 test('the project picker hides on a one-project board and stays on the personal board; only phases bring a step row', () => {
-  const board = { name: 'b', file: '/p/.docket.json' }
+  const board = { name: 'b', file: '/p/.kanban.json' }
   const one = titleHtml(board, ['arcade'], '', { all: false })
   assert.equal(one.includes('id="project"'), false)
   assert.equal(one.includes('crumb-sep'), false)
@@ -568,13 +568,13 @@ test('the panel footer says whether agents know about the boards, with Remove or
   const other = footHtml(
     '',
     true,
-    { on: false, problem: 'something else is at ~/.claude/skills/orca-docket' },
+    { on: false, problem: 'something else is at ~/.claude/skills/agent-kanban' },
     false,
     '',
   )
   assert.match(
     other,
-    /Agents don't know about your boards: something else is at ~\/\.claude\/skills\/orca-docket<\/span>/,
+    /Agents don't know about your boards: something else is at ~\/\.claude\/skills\/agent-kanban<\/span>/,
   )
   assert.ok(!/<button/.test(other))
   // Until the worker answers there is no agents line.
