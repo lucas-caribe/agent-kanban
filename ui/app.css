@@ -2063,7 +2063,8 @@ button.dep:hover {
   min-height: 64px;
   max-height: 240px;
   overflow-y: auto;
-  padding: 8px;
+  padding: 8px calc(10px - var(--scrollbar)) 8px 10px;
+  scrollbar-gutter: stable;
   border-radius: var(--radius);
   background: var(--well);
   color: var(--fg);
