@@ -1,0 +1,240 @@
+@font-face {
+  font-family: 'Geist';
+  src: url('../../ui/fonts/geist-latin.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../../ui/fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  --surface: #0a0a0a;
+  --surface-bar: #0e0e10;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-soft: rgba(255, 255, 255, 0.1);
+  --shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+  --text: #ececee;
+  --text-strong: #e6e6ea;
+  --text-title: #fafafa;
+  --text-muted: #8a8a92;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: var(--frame-w);
+  height: var(--frame-h);
+  overflow: hidden;
+}
+
+body {
+  position: relative;
+  background:
+    radial-gradient(1000px 640px at 0 0, rgba(70, 74, 84, 0.42), transparent 70%),
+    radial-gradient(900px 520px at 100% 100%, rgba(70, 76, 130, 0.1), transparent 70%),
+    radial-gradient(800px 420px at 0 100%, rgba(130, 100, 200, 0.06), transparent 70%),
+    linear-gradient(#111317, var(--surface) 75%);
+  color: #f2f2f2;
+  font-family: 'Geist', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.abs {
+  position: absolute;
+}
+
+h1 {
+  position: absolute;
+  margin: 0;
+  font-weight: 600;
+  font-size: 64px;
+  line-height: 66px;
+  letter-spacing: -0.035em;
+  color: var(--text-title);
+}
+
+.icon {
+  border-radius: 30px;
+  box-shadow:
+    0 0 0 1px var(--border-soft),
+    0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.title {
+  font-size: 96px;
+  line-height: 110px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  color: var(--text-title);
+  white-space: nowrap;
+}
+
+.tagline {
+  font-size: 36px;
+  line-height: 56px;
+  letter-spacing: -0.01em;
+  color: #a4a5ad;
+}
+
+.bar {
+  display: flex;
+  gap: 6px;
+}
+
+.bar i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.panel {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.panel iframe {
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  background: var(--surface);
+}
+
+.win {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.win-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-bar);
+  color: #9c9ca4;
+  font-size: 17px;
+}
+
+.dots {
+  display: flex;
+  gap: 9px;
+}
+
+.dots i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #2c2c30;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4fb57d;
+}
+
+.win-bar b {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+.mono {
+  font-family: 'Geist Mono', monospace;
+}
+
+.chat {
+  padding: 22px 22px;
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--text);
+}
+
+.chat p {
+  margin: 0 0 18px;
+}
+
+.bubble {
+  margin: 0 0 20px auto;
+  max-width: 486px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #161618;
+}
+
+.bubble code {
+  font-family: 'Geist Mono', monospace;
+  font-size: 16px;
+}
+
+.code {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-bar);
+  font-family: 'Geist Mono', monospace;
+  font-size: 15px;
+  line-height: 27px;
+  color: #e8e8ea;
+  white-space: pre-wrap;
+}
+
+.code .m {
+  color: var(--text-muted);
+}
+
+.code .row {
+  display: flex;
+  gap: 26px;
+  font-family: 'Geist', sans-serif;
+  font-size: 17px;
+  line-height: 27px;
+  color: var(--text);
+}
+
+.code .row .m {
+  font-family: 'Geist Mono', monospace;
+  font-size: 16px;
+  min-width: 52px;
+}
+
+.term {
+  padding: 20px 24px;
+  font-family: 'Geist Mono', monospace;
+  font-size: 16px;
+  line-height: 26px;
+  color: #f0f0f2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.term .k,
+.term .p {
+  color: var(--text-muted);
+}
+
+.cursor {
+  display: inline-block;
+  width: 10px;
+  height: 19px;
+  margin-bottom: -3px;
+  background: var(--text-strong);
+}

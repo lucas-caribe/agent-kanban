@@ -17,45 +17,11 @@ export const HEIGHT = 1000
 export type Frame = { name: string; html: string; pages: { file: string; html: string }[] }
 export type Ctx = { demo: Demo; cssUrl: string }
 
-// Apostrophes may appear in a file URL but would end the CSS strings it goes into.
+// Apostrophes may appear in a file URL but would end the quoted strings it goes into.
 const url = (path: string) =>
   pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href.replace(/'/g, '%27')
-const FONTS = url('../../ui/fonts/')
 const ICON = url('../../images/icon.svg')
-
-const FRAME_CSS = `
-@font-face{font-family:'Geist';src:url('${FONTS}geist-latin.woff2') format('woff2');font-weight:100 900}
-@font-face{font-family:'Geist Mono';src:url('${FONTS}geist-mono-latin.woff2') format('woff2');font-weight:100 900}
-*{box-sizing:border-box}
-html,body{margin:0;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden}
-body{position:relative;background:
-  radial-gradient(1000px 640px at 0 0,rgba(70,74,84,.42),transparent 70%),
-  radial-gradient(900px 520px at 100% 100%,rgba(70,76,130,.10),transparent 70%),
-  radial-gradient(800px 420px at 0 100%,rgba(130,100,200,.06),transparent 70%),
-  linear-gradient(#111317,#0a0a0a 75%);
-  color:#f2f2f2;font-family:'Geist',sans-serif;-webkit-font-smoothing:antialiased}
-.abs{position:absolute}
-h1{position:absolute;margin:0;font-weight:600;font-size:64px;line-height:66px;letter-spacing:-.035em;color:#fafafa}
-.panel{position:absolute;overflow:hidden;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:#0a0a0a;box-shadow:0 30px 90px rgba(0,0,0,.55)}
-.panel iframe{display:block;border:0;transform-origin:0 0;background:#0a0a0a}
-.win{position:absolute;overflow:hidden;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:#0a0a0a;box-shadow:0 30px 90px rgba(0,0,0,.55)}
-.win-bar{display:flex;align-items:center;gap:10px;height:46px;padding:0 20px;border-bottom:1px solid rgba(255,255,255,.1);background:#0e0e10;color:#9c9ca4;font-size:17px}
-.dots{display:flex;gap:9px}.dots i{width:13px;height:13px;border-radius:50%;background:#2c2c30}
-.dot{width:9px;height:9px;border-radius:50%;background:#4fb57d}
-.win-bar b{color:#e6e6ea;font-weight:500}
-.mono{font-family:'Geist Mono',monospace}
-.chat{padding:22px 22px;font-size:18px;line-height:28px;color:#ececee}
-.chat p{margin:0 0 18px}
-.bubble{margin:0 0 20px auto;max-width:486px;padding:14px 18px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#161618}
-.bubble code{font-family:'Geist Mono',monospace;font-size:16px}
-.code{margin:0 0 18px;padding:14px 16px;border:1px solid rgba(255,255,255,.1);border-radius:8px;background:#0e0e10;font-family:'Geist Mono',monospace;font-size:15px;line-height:27px;color:#e8e8ea;white-space:pre-wrap}
-.code .m{color:#8a8a92}
-.code .row{display:flex;gap:26px;font-family:'Geist',sans-serif;font-size:17px;line-height:27px;color:#ececee}
-.code .row .m{font-family:'Geist Mono',monospace;font-size:16px;min-width:52px}
-.term{padding:20px 24px;font-family:'Geist Mono',monospace;font-size:16px;line-height:26px;color:#f0f0f2;white-space:pre-wrap;overflow-wrap:anywhere}
-.term .k{color:#8a8a92}.term .p{color:#8a8a92}
-.cursor{display:inline-block;width:10px;height:19px;margin-bottom:-3px;background:#e6e6ea}
-`
+const FRAME_CSS = url('./frame.css')
 
 /** The page, once, in an iframe of `vw` by `vh` CSS pixels drawn at `scale`, inside a clipped box at
  * (left, top) that may reach past the frame's edge: what is cut off there is cropped by the frame. */
@@ -70,8 +36,9 @@ function panel(
   return `<div class="panel" style="left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px"><iframe src="./${file}" width="${view.vw}" height="${view.vh}" style="transform:scale(${view.scale})" scrolling="no"></iframe></div>`
 }
 
+// The size reaches frame.css as custom properties, so the constants stay its only source.
 const framePage = (name: string, body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${v.esc(name)}</title><style>${FRAME_CSS}</style></head><body>${body}</body></html>`
+  `<!doctype html><html lang="en" style="--frame-w:${WIDTH}px;--frame-h:${HEIGHT}px"><head><meta charset="utf-8"><title>${v.esc(name)}</title><link rel="stylesheet" href="${FRAME_CSS}"></head><body>${body}</body></html>`
 const headline = (text: string, at: string) => `<h1 style="${at}">${v.esc(text)}</h1>`
 
 /** The lumen board's `web` project, scoped as the pages draw it. */
@@ -98,16 +65,13 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
       ['#f2695e', 22],
       ['#8b98ac', 88],
     ]
-      .map(
-        ([c, w]) =>
-          `<i style="display:block;width:${w}px;height:6px;border-radius:3px;background:${c}"></i>`,
-      )
+      .map(([c, w]) => `<i style="width:${w}px;background:${c}"></i>`)
       .join('')
     return (
-      `<img class="abs" src="${ICON}" width="130" height="130" style="left:111px;top:249px;border-radius:30px;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 18px 40px rgba(0,0,0,.5)">` +
-      `<div class="abs" style="left:108px;top:420px;font-size:96px;line-height:110px;font-weight:600;letter-spacing:-.04em;color:#fafafa;white-space:nowrap">Agent Kanban</div>` +
-      `<div class="abs" style="left:112px;top:552px;font-size:36px;line-height:56px;letter-spacing:-.01em;color:#a4a5ad">Stop asking agents for status</div>` +
-      `<div class="abs" style="left:112px;top:651px;display:flex;gap:6px">${bar}</div>` +
+      `<img class="abs icon" src="${ICON}" width="130" height="130" style="left:111px;top:249px">` +
+      `<div class="abs title" style="left:108px;top:420px">Agent Kanban</div>` +
+      `<div class="abs tagline" style="left:112px;top:552px">Stop asking agents for status</div>` +
+      `<div class="abs bar" style="left:112px;top:651px">${bar}</div>` +
       panel(
         f,
         page,
