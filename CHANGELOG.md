@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.3.0...v0.4.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* Rename the plugin to Agent Kanban ([#28](https://github.com/lucas-caribe/agent-kanban/issues/28))
+
+### Features
+
+* Add card descriptions and keep titles short ([#21](https://github.com/lucas-caribe/agent-kanban/issues/21)) ([38e9df9](https://github.com/lucas-caribe/agent-kanban/commit/38e9df935177a7299f1d729a4e3e132a0adf914d))
+* Open the tab's card detail as a centered modal ([#27](https://github.com/lucas-caribe/agent-kanban/issues/27)) ([2fbbbe4](https://github.com/lucas-caribe/agent-kanban/commit/2fbbbe48bb1dba291a50557e8072e36928354de5))
+* Record the agent sessions that work a card ([#24](https://github.com/lucas-caribe/agent-kanban/issues/24)) ([b1db3a3](https://github.com/lucas-caribe/agent-kanban/commit/b1db3a38ad7b0d653fec490cd095ce42bc31582d))
+* Rename the plugin to Agent Kanban ([#28](https://github.com/lucas-caribe/agent-kanban/issues/28)) ([5ca5b55](https://github.com/lucas-caribe/agent-kanban/commit/5ca5b557bb07eadff82eba2e97355b8b0b35d825))
+* Show each card's agent session and its state ([#25](https://github.com/lucas-caribe/agent-kanban/issues/25)) ([3f9f855](https://github.com/lucas-caribe/agent-kanban/commit/3f9f855732e32785256c36cd94f26f4364417865))
+* Show the agent session's title on its card ([#26](https://github.com/lucas-caribe/agent-kanban/issues/26)) ([918265b](https://github.com/lucas-caribe/agent-kanban/commit/918265b3c65f8b744eba1b094ae96ee4ad5aca1a))
+
+
+### Bug Fixes
+
+* Check the board in one place and retry the open card's read ([#23](https://github.com/lucas-caribe/agent-kanban/issues/23)) ([4ed3eaf](https://github.com/lucas-caribe/agent-kanban/commit/4ed3eaf2c41c79fb9c14df690018a540c7316d36))
+* Keep the card modal's head from scrolling sideways ([b22a330](https://github.com/lucas-caribe/agent-kanban/commit/b22a3304cba3096fdf9a2ee43527287ba49a02f5))
+* Scroll only the card's content in the modal ([#29](https://github.com/lucas-caribe/agent-kanban/issues/29)) ([601fbe1](https://github.com/lucas-caribe/agent-kanban/commit/601fbe16d42068f1e5ef05417882f7bbb7352d42))
+
 ## [0.3.0](https://github.com/lucas-caribe/orca-docket/compare/v0.2.1...v0.3.0) (2026-12-12)
 
 
