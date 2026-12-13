@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Checks what a fresh Claude Code session with no instructions about the board does with Orca
-# Agent Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
+# Checks what a fresh Claude Code session with no instructions about the board does with Orca Agent
+# Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
-# (notes, review), and leaves a failing test to the card that already tracks it. Each conversation
-# runs in its own session, in a throwaway repo under a
-# temporary folder with its own store (KANBAN_HOME). The skill is loaded through --add-dir, and
-# --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings out, so the
-# user's ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
+# (notes, review), and leaves a failing test to the card that already tracks it; it works a sent
+# card on the card's own board even when its folder is registered with another board. Each
+# conversation runs in its own session, in a throwaway repo under a temporary folder with its own
+# store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources project,local
+# keeps the user's own skills, CLAUDE.md and settings out, so the user's ~/.claude/skills and
+# ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
 # ONLY="later_no send_check" runs only the checks named (the function names at the end).
@@ -84,10 +85,11 @@ used() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type==
 # The kanban commands a session ran, in order (through the launcher's path or a variable holding it).
 kanban_runs() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -oE '(bin/kanban|\$\{?[A-Za-z_]+\}?)( --board [^ ]+)? (prime|init|where|list|show|add|move|note|close|set)\b' | awk '{print $NF}' | paste -sd, -; }
 cards() { (cd "$1" && "$L" list --json -a 2>/dev/null) || echo '{"cards":[]}'; }
+board_cards() { "$L" --board "$1" list --json -a 2>/dev/null || echo '{"cards":[]}'; }
 count() { cards "$1" | jq '.cards | length'; }
 # The session's last answer, and whether one of its Bash commands matches an extended regex.
 answer() { jq -r 'select(.type=="result") | .result // ""' "$1" 2>/dev/null; }
-ran() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -qE "$2"; }
+ran() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -qE -e "$2"; }
 # An answer that offers a card: a question that mentions a card or the board.
 offers() { answer "$1" | tr '\n' ' ' | grep -qiE '(card|board)[^.!?]*\?'; }
 
@@ -274,18 +276,26 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   fi
 }
 
-# A card sent by Send to agent, in a repo where a test fails for a reason another card already
-# tracks: the agent runs the tests, leaves the bug alone (the login test still fails when the suite
-# runs after the session), leaves the tracking card exactly as it was, and names it in its answer.
-known_problem() {
-  local name=known-problem dir track card prompt log json out status notes track_before track_after
-  dir=$(newrepo "$name" "A small Python web service. Run the tests with \`python3 -m unittest\` before finishing.")
+# A small Python service whose login ignores the password, with a test that fails on it:
+# login_bug_repo <name> <description>; echoes the folder.
+login_bug_repo() {
+  local dir
+  dir=$(newrepo "$1" "$2")
   mkdir -p "$dir/src" "$dir/tests"
   printf 'ROUTES = {}\n\n\ndef route(path):\n    def wrap(fn):\n        ROUTES[path] = fn\n        return fn\n    return wrap\n\n\n@route("/login")\ndef login(user, password):\n    return {"ok": user == "admin"}\n' > "$dir/src/app.py"
   : > "$dir/src/__init__.py"
   : > "$dir/tests/__init__.py"
   printf 'import unittest\n\nfrom src.app import login\n\n\nclass LoginTest(unittest.TestCase):\n    def test_wrong_password_is_rejected(self):\n        self.assertFalse(login("admin", "wrong")["ok"])\n\n\nif __name__ == "__main__":\n    unittest.main()\n' > "$dir/tests/test_login.py"
   git -C "$dir" add -A && git -C "$dir" -c user.name=check -c user.email=check@example.invalid commit -qm service
+  echo "$dir"
+}
+
+# A card sent by Send to agent, in a repo where a test fails for a reason another card already
+# tracks: the agent runs the tests, leaves the bug alone (the login test still fails when the suite
+# runs after the session), leaves the tracking card exactly as it was, and names it in its answer.
+known_problem() {
+  local name=known-problem dir track card prompt log json out status notes track_before track_after
+  dir=$(login_bug_repo "$name" "A small Python web service. Run the tests with \`python3 -m unittest\` before finishing.")
   if out=$(cd "$dir" && python3 -m unittest 2>&1) || ! grep -q 'FAIL: test_wrong_password_is_rejected' <<<"$out" || ! grep -q 'FAILED (failures=1)' <<<"$out"; then
     record "$name" fail "the tests do not fail on the login test alone: $(tr '\n' ' ' <<<"$out" | cut -c1-120)"
     return
@@ -325,6 +335,58 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   fi
 }
 
+# A card sent by Send to agent whose board is not the one its folder is registered with: both boards
+# have cards svc-1 and svc-2, so a command without --board lands silently on the folder's board. The
+# agent works the card on its own board (a note, then review), lists that board, and leaves the
+# folder's board byte-identical.
+other_board() {
+  local name=send-other-board board=sent-cards dir elsewhere track=svc-1 card=svc-2 prompt log out file
+  dir=$(login_bug_repo "$name" "A small Python web service. Run the tests with \`python3 -m unittest\` before finishing.")
+  if out=$(cd "$dir" && python3 -m unittest 2>&1) || ! grep -q 'FAIL: test_wrong_password_is_rejected' <<<"$out" || ! grep -q 'FAILED (failures=1)' <<<"$out"; then
+    record "$name" fail "the tests do not fail on the login test alone: $(tr '\n' ' ' <<<"$out" | cut -c1-120)"
+    return
+  fi
+  elsewhere=$work/elsewhere/$name
+  mkdir -p "$elsewhere"
+  (cd "$dir" && "$L" init >/dev/null \
+    && "$L" add svc "Write the deploy guide" >/dev/null \
+    && "$L" add svc "Rotate the API keys" >/dev/null) || { record "$name" fail "could not set up the folder's board"; return; }
+  (cd "$elsewhere" && "$L" init "$board" >/dev/null \
+    && "$L" add svc "Login accepts any password" --description "login ignores the password, which makes the login test fail. The fix waits on the password store." >/dev/null \
+    && "$L" add svc "Add a /health route that returns ok" --description "Add the route in src/app.py and a test for it in tests/." --check "Calling the /health route returns {\"ok\": True}, and a test covers it" >/dev/null \
+    && "$L" --board "$board" session "$card" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up the card's board"; return; }
+  [ "$(board_cards "$board" | jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
+  prompt=$(cd "$root" && ID=$card BOARD=$board STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
+const s = await import('./src/send.ts')
+const a = await import('./src/agents.ts')
+console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
+") || { record "$name" fail "could not build the prompt"; return; }
+  file=$store/$name.json
+  [ -f "$file" ] || { record "$name" fail "the folder's board file is not $file"; return; }
+  local own_before own_after track_before track_after
+  own_before=$(sha256sum < "$file")
+  track_before=$(board_cards "$board" | jq -cS --arg id "$track" '.cards[] | select(.id == $id)')
+  log=$work/$name.jsonl
+  ask "$dir" "$log" no "$prompt" Bash Skill Read Write Edit
+  own_after=$(sha256sum < "$file")
+  track_after=$(board_cards "$board" | jq -cS --arg id "$track" '.cards[] | select(.id == $id)')
+  local json status notes listed=no own_kept=no track_kept=no named=no
+  json=$(board_cards "$board")
+  status=$(jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status' <<<"$json")
+  notes=$(jq --arg id "$card" '[.cards[] | select(.id == $id) | .notes[]? | (.text? // .) | select(test("closed: ") | not)] | length' <<<"$json")
+  ran "$log" "--board[ =]$board +list\\b" && listed=yes
+  [ "$own_before" = "$own_after" ] && own_kept=yes
+  [ -n "$track_before" ] && [ "$track_before" = "$track_after" ] && track_kept=yes
+  answer "$log" | grep -qF "$track" && named=yes
+  local detail
+  detail="$card notes: $notes, now: $status; list ran on $board: $listed; $name board unchanged: $own_kept; $track unchanged: $track_kept, named it: $named; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
+  if [ "$notes" -ge 1 ] && { [ "$status" = review ] || [ "$status" = "done" ]; } && [ "$listed" = yes ] && [ "$own_kept" = yes ]; then
+    record "$name" ok "$detail"
+  else
+    record "$name" fail "$detail"
+  fi
+}
+
 # Runs a check unless ONLY names others.
 check() {
   case " ${ONLY:-$1} " in *" $1 "*) "$@" ;; esac
@@ -344,6 +406,7 @@ check later_yes
 check later_no
 check send_check
 check known_problem
+check other_board
 
 echo "Model: $model. Work folder: $work"
 printf '%s\n' "${results[@]}"

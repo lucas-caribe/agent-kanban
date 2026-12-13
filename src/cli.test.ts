@@ -724,9 +724,11 @@ test(
       'never create them unasked',
       'Never go from progress straight to done',
       'Never move, note or close a card that was not named to you or added by you in this conversation',
+      'A card named to you with --board <name> lives on that board, whatever board this folder has',
     ]) {
       assert.ok(out.out.includes(words), words)
     }
+    assert.ok(out.out.includes(`${launcher} --board <name> ..., list and add included.`))
     assert.equal(lines.at(-1), `Here (${root}): board projects, registered at ${root}.`)
     // --board is not needed and changes nothing; -h prints its usage line.
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime']).code, 0)

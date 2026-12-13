@@ -66,6 +66,8 @@ by editing its files.
 Which board: the one registered for the nearest folder at or above the current directory.
   {L} where                  the registered folder, the board's name and its file
   {L} --board <name> ...     a board command (not init, link, unlink) on <name>, from any folder
+A card named to you with --board <name> lives on that board, whatever board this folder has:
+while you work it, run every command as {L} --board <name> ..., list and add included.
 
 When to act:
 - The user asks you to track work ("track this", "add these to my board, to-do or task list",
