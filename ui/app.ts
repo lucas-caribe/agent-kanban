@@ -913,7 +913,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
     if (modalOpen()) {
-      const act = modalKey(e.key, e.ctrlKey || e.metaKey, !!t.closest?.('#detail-view'))
+      const act = modalKey(
+        e.key,
+        e.ctrlKey || e.metaKey,
+        !!t.closest?.('#detail-view, #detail-modal'),
+      )
       if (act === 'ignore') return
       if (act === 'tab') return trapFocus(e)
     }
@@ -970,7 +974,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       e.key === 'Escape' &&
       state.sending &&
       !state.sending.pending &&
-      (t === document.body || t.closest?.('#detail-view'))
+      (t === document.body || t.closest?.('#detail-view, #detail-modal'))
     ) {
       e.preventDefault()
       return cancelSend()
