@@ -13,7 +13,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered and screenshotted (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share. |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted and layout-checked (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, with `layout.test.ts` beside it); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
@@ -31,7 +31,7 @@ npm run format           # Prettier and ruff format, in place
 npm run lint:fix         # ESLint and ruff, with fixes
 orca plugin test .       # the tests alone
 scripts/agent-checks.sh  # live check, see below
-npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored)
+npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout problems
 npm run store-images [name]  # redraws images/*.webp, see below
 ```
 
@@ -42,8 +42,12 @@ npm run store-images [name]  # redraws images/*.webp, see below
 throwaway repos, so it spends tokens and takes minutes. Run it after changing the skill, `kanban prime`
 or the launcher, not on every edit.
 
-`npm run preview` renders every page state with the real markup and stylesheet and screenshots them with a
-local Chromium (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromium` or Chrome on PATH). The
+`npm run preview` renders every page state with the real markup and stylesheet and shoots them with one Chromium
+driven by Playwright core (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromium` or Chrome on PATH). It
+prints each shot's path and, indented below it, the layout problems found in that page: the page or an element
+scrolling sideways (apart from the scrollers by design listed in `scripts/preview/layout.ts`), an element reaching past
+the window's left or right edge, and a vertical scroller whose content sits unevenly between its left edge and its
+scrollbar. The last line counts the shots and those with problems, and the exit status is 1 when there is any. The
 optional argument keeps the states whose name contains it.
 
 `npm run store-images` redraws the store images listed in `orca-plugin.json` (`images/<name>.webp`, 1600x1000) from the
@@ -66,8 +70,8 @@ pushes to `main` and version tags; its Orca version is pinned in `.github/workfl
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
 - Tests never touch `~/.claude/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
-- Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches,
-  then delete `.preview/`.
+- Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
+  explain each layout problem it prints, then delete `.preview/`.
 - CodeRabbit's review is the review. Only text typed into a terminal or sent to an agent as a prompt,
   and file deletion, also get a second, independent review before they merge.
 

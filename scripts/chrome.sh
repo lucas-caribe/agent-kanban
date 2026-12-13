@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Sourced by preview.sh and store-images.sh: finds a Chromium to screenshot local pages with.
+# Sourced by preview.sh and store-images.sh: finds a Chromium to shoot local pages with.
+# preview.sh hands it to Playwright core as the executable.
 # PREVIEW_CHROME wins, then Playwright's headless shell, then chromium or Chrome on PATH.
 
 find_chrome() {
