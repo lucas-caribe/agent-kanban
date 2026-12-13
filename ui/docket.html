@@ -60,7 +60,16 @@
           <span data-icon="chevronRight"></span>
         </button>
       </div>
-      <aside id="detail-view" class="pane" aria-label="Card detail" hidden></aside>
+    </div>
+    <div id="detail-modal" class="modal" hidden>
+      <aside
+        id="detail-view"
+        class="pane"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Card detail"
+        tabindex="-1"
+      ></aside>
     </div>
     <script type="module" src="./docket.ts"></script>
   </body>

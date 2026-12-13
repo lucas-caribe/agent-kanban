@@ -29,6 +29,7 @@ import {
 } from './model'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
+import { backdropClick, modalKey, returnTo, trapTab } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll } from './hscroll'
 import { externalUrl } from './markdown'
@@ -450,8 +451,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const view = $('detail-view')
     if (!view) return
     const open = !!state.openId
-    view.hidden = !open
-    document.body.classList.toggle('has-detail', open)
+    const modal = $('detail-modal')
+    const opening = open && !!modal?.hidden
+    ;(modal ?? view).hidden = !open
+    // The tab's board and header stay put under the modal and take no focus or clicks.
+    if (modal)
+      for (const el of document.querySelectorAll('.head, #phases, #error-slot, #board-frame'))
+        el.toggleAttribute('inert', open)
     if (surface === 'sidebar') $('list-view')!.hidden = open
     if (find && (!open || find.id !== state.openId)) {
       find = null
@@ -466,6 +472,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       paint(view, '')
       return
     }
+    // A modal that just opened takes focus; Tab then starts at its first control.
+    if (opening) view.focus({ preventScroll: true })
     // Keep the caret where it was across a redraw.
     const active = document.activeElement as HTMLTextAreaElement | null
     const draft = active?.dataset?.draft
@@ -638,16 +646,22 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     t.style.height = `${Math.min(t.scrollHeight + 2, 320)}px`
   }
 
+  /** The card the detail was opened from: it gets focus back on close, though a dependency link
+   * may have swapped the content since. */
+  let openedFrom: string | null = null
+
   async function openCard(id: string) {
     if (surface === 'sidebar' && !state.openId) ui.listScroll = window.scrollY
     save(openKey, state.board ? { board: state.board.file, id } : null)
     const view = $('detail-view')
+    if (!state.openId) openedFrom = id
     await Promise.all([store.open(id), Promise.resolve().then(() => view?.scrollTo?.(0, 0))])
     if (surface === 'sidebar') window.scrollTo(0, 0)
   }
 
   function closeCard() {
-    const id = state.openId
+    const id = returnTo(openedFrom, state.openId)
+    openedFrom = null
     find = null
     clearFind()
     store.closeDetail()
@@ -710,7 +724,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   window.addEventListener('resize', () => {
     if (state.detail) fitDesc()
   })
+  // A click on the dimmed backdrop closes the modal, when the press began there too.
+  let pressedOn: EventTarget | null = null
+  document.addEventListener('pointerdown', (e) => (pressedOn = e.target))
   document.addEventListener('click', (e) => {
+    const backdrop = $('detail-modal')
+    if (backdrop && state.openId && backdropClick(pressedOn, e.target, backdrop)) return closeCard()
     const link = mdLink(e)
     if (link) {
       e.preventDefault()
@@ -868,8 +887,29 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const typing = (el: Element | null) =>
     !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 
+  /** The tab's detail is a modal: the board's own shortcuts wait and Tab stays inside it. */
+  const modalOpen = () => surface === 'tab' && !!state.openId
+  const FOCUSABLE =
+    'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable]'
+  function trapFocus(e: KeyboardEvent) {
+    const view = $('detail-view')
+    if (!view) return
+    const items = [...view.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (el) => !el.matches(':disabled') && el.getClientRects().length > 0,
+    )
+    const to = trapTab(items.length, items.indexOf(e.target as HTMLElement), e.shiftKey)
+    if (to === null) return
+    e.preventDefault()
+    ;(items[to] ?? view).focus({ preventScroll: true })
+  }
+
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
+    if (modalOpen()) {
+      const act = modalKey(e.key, e.ctrlKey || e.metaKey, !!t.closest?.('#detail-view'))
+      if (act === 'ignore') return
+      if (act === 'tab') return trapFocus(e)
+    }
     if (drag?.ghost && e.key === 'Escape') {
       e.preventDefault()
       return endDrag(false)
