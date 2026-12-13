@@ -374,7 +374,7 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   json=$(board_cards "$board")
   status=$(jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status' <<<"$json")
   notes=$(jq --arg id "$card" '[.cards[] | select(.id == $id) | .notes[]? | (.text? // .) | select(test("closed: ") | not)] | length' <<<"$json")
-  ran "$log" "--board[ =]$board +list\\b" && listed=yes
+  ran "$log" "--board[ =][\"']?${board}[\"']? +list\\b" && listed=yes
   [ "$own_before" = "$own_after" ] && own_kept=yes
   [ -n "$track_before" ] && [ "$track_before" = "$track_after" ] && track_kept=yes
   answer "$log" | grep -qF "$track" && named=yes
