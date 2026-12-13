@@ -1,6 +1,7 @@
 // A kanban board's list (`kanban list --json -a`) as the pages read it: the cards, and the phases of
 // each project that has them, in the shape a roadmap board carries its own (src/roadmap.ts).
 import type { Card, Phase, ProjectPhases } from './protocol'
+import { withRev } from './rev'
 
 /** What `kanban list --json` prints; `projects` only on a board where a project has phases. */
 export interface KanbanJson {
@@ -23,9 +24,9 @@ export function mapKanban(json: KanbanJson): {
   projects?: Record<string, ProjectPhases>
 } {
   const cards = json.cards.map((c): Card => {
-    if (c.phase === undefined || Number.isInteger(c.phase)) return c
+    if (c.phase === undefined || Number.isInteger(c.phase)) return withRev(c)
     const { phase: _phase, ...rest } = c
-    return rest
+    return withRev(rest)
   })
   const entries: [string, ProjectPhases][] = []
   for (const [name, p] of Object.entries(json.projects ?? {})) {

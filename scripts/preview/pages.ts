@@ -622,6 +622,12 @@ export function renderPages(cssUrl: string): Page[] {
       }),
       { focus: verdictAt },
     ),
+    ...both(
+      'close-changed',
+      'This card changed while the dialog was open',
+      closeD({ verdict: typed, changed: ['title', 'check'] }),
+      { focus: verdictAt },
+    ),
     page(
       'tab-dialog-close-drop',
       1280,

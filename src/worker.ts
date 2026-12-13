@@ -35,8 +35,10 @@ import type {
   Status,
   Surface,
   Where,
+  WriteResult,
 } from './protocol'
 import { mapKanban, type KanbanJson } from './kanban'
+import { changedFields, withRev } from './rev'
 import { listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameOf } from './repo'
 import {
@@ -116,6 +118,7 @@ type Failure = Error & {
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 const MAX_TEXT = 4000
+const MAX_REV = 64
 /** The CLI waits up to 30 s for the board lock; allow for that and its page rebuild. */
 export const CLI_TIMEOUT_MS = 45_000
 /** After a send, the same target takes no other for this long (tests shorten it). */
@@ -496,7 +499,7 @@ export default function activate(
     return read
   }
   async function showOf(b: Resolved, id: string): Promise<Card> {
-    if (b.kind === 'kanban') return (await board(b.file, ['show', id, '--json'])) as Card
+    if (b.kind === 'kanban') return withRev((await board(b.file, ['show', id, '--json'])) as Card)
     // A roadmap card comes from the list already read, not from another `card json` run.
     const card = (await listOf(b)).cards.find((c) => c.id === id)
     if (!card) throw new Error(`No card ${id}`)
@@ -558,14 +561,24 @@ export default function activate(
   // The only writes: move, note and close. Each names the board it targets, which must be one this
   // worker resolved; checks the card against what the CLI lists there now, runs the CLI with an
   // argument array, then tells every open surface to reload.
-  async function write(b: unknown, id: string, kind: 'move' | 'note' | 'close', value: string) {
+  async function write(
+    b: unknown,
+    id: string,
+    kind: 'move' | 'note' | 'close',
+    value: string,
+    rev?: string,
+  ): Promise<WriteResult> {
     const board = trusted(b)
     const file = board.file
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     if (kind === 'move' && !statusesOf(board).includes(value as Status))
       throw new Error(`This board has no ${value} status`)
     const listed = await listOf(board)
-    if (!listed.cards.some((c) => c.id === id)) throw new Error(`No card ${id}`)
+    const current = listed.cards.find((c) => c.id === id)
+    if (!current) throw new Error(`No card ${id}`)
+    // A close that names the revision it reviewed is refused, writing nothing, when the card has changed.
+    if (kind === 'close' && rev !== undefined && rev !== current.rev)
+      return { card: current, mtime: null, changed: changedFields(rev, current) }
     // A blank verdict closes without text: the roadmap CLI's close expects text, so it moves to done instead.
     const bare = kind === 'close' && !value.trim()
     if (board.kind === 'roadmap')
@@ -599,9 +612,11 @@ export default function activate(
   orca.panels.handle('kanban.note', ({ id, text: t, board: b }) =>
     write(b, id, 'note', text(t, 'Note')),
   )
-  orca.panels.handle('kanban.close', ({ id, verdict, board: b }) =>
-    write(b, id, 'close', text(verdict, 'Verdict', true)),
-  )
+  orca.panels.handle('kanban.close', ({ id, verdict, board: b, rev }) => {
+    if (rev !== undefined && (typeof rev !== 'string' || rev.length > MAX_REV))
+      throw new Error('Invalid revision')
+    return write(b, id, 'close', text(verdict, 'Verdict', true), rev)
+  })
 
   // The panel's poll: the board is resolved each time, then its file is checked.
   orca.panels.handle('kanban.mtime', async (input) => {

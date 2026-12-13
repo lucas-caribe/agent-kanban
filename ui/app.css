@@ -3491,6 +3491,10 @@ html.dark .dialog-backdrop {
   white-space: nowrap;
 }
 
+.close-changed-why {
+  white-space: normal;
+}
+
 .send-guard .link-btn {
   flex: none;
   margin-right: -8px;

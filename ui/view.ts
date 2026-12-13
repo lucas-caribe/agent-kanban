@@ -40,7 +40,14 @@ import {
 } from './sessions'
 import type { Sending, Sent } from './store'
 import type { MenuGroup, MenuItem } from './menu'
-import type { AgentsState, LiveSessions, SendTarget, Session, Surface } from '../src/protocol'
+import type {
+  AgentsState,
+  CardField,
+  LiveSessions,
+  SendTarget,
+  Session,
+  Surface,
+} from '../src/protocol'
 import type { MenuFooter } from './menu'
 
 const ESC: Record<string, string> = {
@@ -822,8 +829,28 @@ export function sendDialogHtml(c: Card, d: SendDialog): string {
 
 /** What the Close card dialog draws: the verdict typed so far, whether the close is being written
  * (`writing`, its spinner) or any write runs (`busy`, the controls wait), and why the last close
- * failed. */
-export type CloseDialog = { verdict: string; writing: boolean; busy: boolean; error: string }
+ * failed. `changed`: the fields of the card edited while the dialog was open, when a close was
+ * refused for it. */
+export type CloseDialog = {
+  verdict: string
+  writing: boolean
+  busy: boolean
+  error: string
+  changed?: CardField[] | null
+}
+
+/** "title", "title and check", "title, description and check": a roadmap card's `what` reads as its description. */
+const fieldsText = (changed: CardField[]): { text: string; many: boolean } => {
+  const names = [...new Set(changed.map((f) => (f === 'what' ? 'description' : f)))]
+  const last = names.pop() ?? ''
+  return { text: names.length ? `${names.join(', ')} and ${last}` : last, many: !!names.length }
+}
+
+/** The notice above the verdict after a refused close. */
+function closeChangedHtml(changed: CardField[]): string {
+  const { text, many } = fieldsText(changed)
+  return `<div class="send-guard close-changed" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">This card changed while the dialog was open</span><span class="send-guard-place close-changed-why">Its ${esc(text)} ${many ? 'were' : 'was'} edited. Close card now closes it as it is.</span></span></div>`
+}
 
 /** Close card, as a dialog: the optional verdict, Cancel and Close card. Enter closes the card from
  * the verdict, Shift+Enter breaks a line in it. */
@@ -832,7 +859,7 @@ export function closeDialogHtml(c: Card, d: CloseDialog): string {
   return dialogHtml(
     'Close card',
     c,
-    `<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
+    `${d.changed?.length ? closeChangedHtml(d.changed) : ''}<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
     `<span class="nw"><kbd>Enter</kbd> to close<span class="sep" aria-hidden="true">·</span></span><span class="nw"><kbd>Shift</kbd><kbd>Enter</kbd> new line</span>`,
     `<button class="btn ghost" type="button" data-action="cancel-close"${off}>Cancel</button><button class="btn success" type="button" data-action="close"${off}>${d.writing ? spinner : ICON.check}Close card</button>`,
   )
