@@ -1,4 +1,5 @@
 {
+  "name": "agent-kanban",
   "private": true,
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -30,7 +31,7 @@
       "prettier --write"
     ],
     "*.{css,html,json,mjs}": "prettier --write",
-    "cli/{docket,docket_cli/*.py}": [
+    "cli/{kanban,kanban_cli/*.py}": [
       "ruff check --fix",
       "ruff format"
     ],

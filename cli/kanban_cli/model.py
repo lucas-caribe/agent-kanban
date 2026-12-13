@@ -28,7 +28,7 @@ def checked_description(text):
     """The description, or an exit when it is longer than the panel carries."""
     if len(text) > DESCRIPTION_MAX:
         sys.exit(
-            f"docket: A description is at most {DESCRIPTION_MAX} characters (this one has "
+            f"kanban: A description is at most {DESCRIPTION_MAX} characters (this one has "
             f"{len(text)}). Keep the details that matter; put the rest in notes."
         )
     return text
@@ -39,13 +39,13 @@ def checked_title(title, cmd, cid=None):
     line break are refused, whichever command carries them (cmd: add or set)."""
     title = title.strip()
     if not title:
-        sys.exit("docket: A title cannot be empty.")
+        sys.exit("kanban: A title cannot be empty.")
     if "\n" in title or "\r" in title:
-        sys.exit("docket: A title is one line.")
+        sys.exit("kanban: A title is one line.")
     if len(title) > TITLE_MAX:
-        how = '--description "..."' if cmd == "add" else f'docket set {cid} description "..."'
+        how = '--description "..."' if cmd == "add" else f'kanban set {cid} description "..."'
         sys.exit(
-            f"docket: A title is a short name, at most {TITLE_MAX} characters (this one has "
+            f"kanban: A title is a short name, at most {TITLE_MAX} characters (this one has "
             f"{len(title)}). Put the details in the description: {how}."
         )
     return title
@@ -65,12 +65,12 @@ def phase_of(data, project, value):
     """The number of the project's phase named by its number or its name (any case)."""
     phases = phases_of(data, project)["phases"]
     if not phases:
-        sys.exit(f"docket: project {project} has no phases (docket phase {project} add <name>)")
+        sys.exit(f"kanban: project {project} has no phases (kanban phase {project} add <name>)")
     for p in phases:
         if str(p["n"]) == value.strip() or p["name"].lower() == value.strip().lower():
             return p["n"]
     sys.exit(
-        f"docket: project {project} has no phase {value}; its phases: "
+        f"kanban: project {project} has no phase {value}; its phases: "
         + ", ".join(f"{p['n']} {p['name']}" for p in phases)
     )
 
@@ -103,7 +103,7 @@ def phase_states(data, project):
 def phase_name(name):
     name = " ".join(name.split())
     if not name or name.isdigit():
-        sys.exit("docket: a phase name has a letter in it, so it never reads as a number")
+        sys.exit("kanban: a phase name has a letter in it, so it never reads as a number")
     return name
 
 
@@ -111,7 +111,7 @@ def card(data, cid):
     for c in data["cards"]:
         if c["id"] == cid:
             return c
-    sys.exit(f"docket: no card {cid}")
+    sys.exit(f"kanban: no card {cid}")
 
 
 # A session entry's keys after kind, at and via, in the order the board file keeps them.

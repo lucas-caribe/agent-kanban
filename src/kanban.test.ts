@@ -1,4 +1,4 @@
-// A docket board's phases: the list mapping (src/docket.ts), and the worker reading them through the
+// A kanban board's phases: the list mapping (src/kanban.ts), and the worker reading them through the
 // bundled CLI from a board with phased projects and from one written before phases.
 import './testenv'
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { Card } from './protocol'
-import { mapDocket } from './docket'
+import { mapKanban } from './kanban'
 import * as main from './worker'
 
 const card = (id: string, extra: Partial<Card> = {}): Card => ({
@@ -25,12 +25,12 @@ const card = (id: string, extra: Partial<Card> = {}): Card => ({
   ...extra,
 })
 
-test('a docket list maps each phased project to the roadmap shape; a board without phases has no projects', () => {
+test('a kanban list maps each phased project to the roadmap shape; a board without phases has no projects', () => {
   const phases = [
     { n: 1, name: 'Rebuild' },
     { n: 2, name: 'Switch' },
   ]
-  const r = mapDocket({
+  const r = mapKanban({
     updated: 'u',
     cards: [card('web-1', { phase: 2 }), card('orca-1')],
     projects: { web: { phases, current: 2 } },
@@ -43,7 +43,7 @@ test('a docket list maps each phased project to the roadmap shape; a board witho
       ['orca-1', undefined],
     ],
   )
-  const old = mapDocket({ updated: null, cards: [card('web-1')] })
+  const old = mapKanban({ updated: null, cards: [card('web-1')] })
   assert.equal('projects' in old, false)
   assert.equal(old.updated, '')
 })
@@ -52,7 +52,7 @@ test('projects named constructor and __proto__ map as plain keys', () => {
   const json = JSON.parse(
     '{"updated":"u","cards":[],"projects":{"constructor":{"phases":[{"n":1,"name":"A"}],"current":1},"__proto__":{"phases":[{"n":1,"name":"B"}],"current":1}}}',
   )
-  const r = mapDocket(json)
+  const r = mapKanban(json)
   assert.deepEqual(Object.keys(r.projects ?? {}).sort(), ['__proto__', 'constructor'])
   assert.equal(Object.getPrototypeOf(r.projects), Object.prototype)
   assert.equal(Object.hasOwn(r.projects ?? {}, '__proto__'), true)
@@ -60,7 +60,7 @@ test('projects named constructor and __proto__ map as plain keys', () => {
 })
 
 test('malformed phases drop out: a phase without a name, an unknown current, a project left with none, a fractional card phase', () => {
-  const r = mapDocket({
+  const r = mapKanban({
     updated: 'u',
     cards: [card('web-1', { phase: 1.5 }), card('web-2', { phase: 1 })],
     projects: {
@@ -74,13 +74,13 @@ test('malformed phases drop out: a phase without a name, an unknown current, a p
   assert.equal(r.cards[1].phase, 1)
 })
 
-const STORE = mkdtempSync(join(tmpdir(), 'docket-phase-store-'))
+const STORE = mkdtempSync(join(tmpdir(), 'kanban-phase-store-'))
 const real = {
   ...main,
   default: (orca: Parameters<typeof main.default>[0]) => main.default(orca, main.findCli(), STORE),
 }
 function boardAt(board: object): string {
-  const dir = mkdtempSync(join(tmpdir(), 'docket-phase-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kanban-phase-'))
   writeFileSync(
     join(STORE, 'registry.json'),
     JSON.stringify({ [realpathSync(dir)]: basename(dir) }),
@@ -106,7 +106,7 @@ const hostAt = (dir: string) =>
     },
   })
 
-test("the worker lists a docket board's project phases and each card's phase through the CLI", async () => {
+test("the worker lists a kanban board's project phases and each card's phase through the CLI", async () => {
   const dir = boardAt({
     updated: 'u',
     projects: {
@@ -124,7 +124,7 @@ test("the worker lists a docket board's project phases and each card's phase thr
     ],
   })
   const worker = await mountWorker(real, { host: hostAt(dir) })
-  const list: any = await worker.request('docket.list')
+  const list: any = await worker.request('kanban.list')
   assert.deepEqual(list.projects, {
     web: {
       phases: [
@@ -142,7 +142,7 @@ test("the worker lists a docket board's project phases and each card's phase thr
       ['orca-1', undefined],
     ],
   )
-  assert.equal(((await worker.request('docket.show', { id: 'web-1' })) as any).card.phase, 1)
+  assert.equal(((await worker.request('kanban.show', { id: 'web-1' })) as any).card.phase, 1)
   await worker.deactivate()
 })
 
@@ -162,10 +162,10 @@ test('the list carries no description key and no check; show answers them in ful
     ],
   })
   const worker = await mountWorker(real, { host: hostAt(dir) })
-  const list: any = await worker.request('docket.list')
+  const list: any = await worker.request('kanban.list')
   assert.equal('description' in list.cards[0], false)
   assert.equal(list.cards[0].check, null)
-  const shown: any = await worker.request('docket.show', { id: 'web-1' })
+  const shown: any = await worker.request('kanban.show', { id: 'web-1' })
   assert.equal(shown.card.description, 'Why')
   await worker.deactivate()
 })
@@ -176,7 +176,7 @@ test('a board written before phases lists as before: no projects, no card phase'
     cards: [{ id: 'web-1', project: 'web', title: 'A', status: 'pending', notes: [] }],
   })
   const worker = await mountWorker(real, { host: hostAt(dir) })
-  const list: any = await worker.request('docket.list')
+  const list: any = await worker.request('kanban.list')
   assert.equal(list.projects, undefined)
   assert.equal('phase' in list.cards[0], false)
   await worker.deactivate()

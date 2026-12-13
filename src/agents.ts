@@ -1,6 +1,6 @@
-// How agents find the boards with no setup: a fixed launcher for the docket CLI in the store
-// (`<store>/bin/docket`), and a user-level Claude skill (`~/.claude/skills/orca-docket/SKILL.md`)
-// that sends an agent to `docket prime`. The worker writes both when it starts (src/worker.ts).
+// How agents find the boards with no setup: a fixed launcher for the kanban CLI in the store
+// (`<store>/bin/kanban`), and a user-level Claude skill (`~/.claude/skills/agent-kanban/SKILL.md`)
+// that sends an agent to `kanban prime`. The worker writes both when it starts (src/worker.ts).
 // Only Node's own modules here, so a script can load this file outside Orca.
 import { createHash, randomBytes } from 'node:crypto'
 import {
@@ -18,25 +18,25 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 
 /** The launcher: the one path agents and prompts name, whichever folder the plugin is loaded from. */
-export const launcherPath = (store: string): string => join(store, 'bin', 'docket')
+export const launcherPath = (store: string): string => join(store, 'bin', 'kanban')
 
 /** A word the shell takes as it is. */
 const quoted = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
 /** The launcher's text: runs `cli` with every argument, or says the CLI is missing and exits 1.
- * `store`, for a store other than the default, is the one the CLI reads unless DOCKET_HOME names another. */
+ * `store`, for a store other than the default, is the one the CLI reads unless KANBAN_HOME names another. */
 export function launcherText(cli: string, store?: string): string {
   const lines = [
     '#!/bin/sh',
-    '# The docket CLI of the Orca Docket plugin loaded in Orca. Orca Docket writes this file each time it starts.',
+    '# The kanban CLI of the Agent Kanban plugin loaded in Orca. Agent Kanban writes this file each time it starts.',
     `cli=${quoted(cli)}`,
     'if [ ! -f "$cli" ]; then',
-    `  printf "Orca Docket's CLI is missing at %s; open Orca to restore it\\n" "$cli" >&2`,
+    `  printf "Agent Kanban's CLI is missing at %s; open Orca to restore it\\n" "$cli" >&2`,
     '  exit 1',
     'fi',
   ]
   if (store !== undefined)
-    lines.push(`[ -n "$DOCKET_HOME" ] || DOCKET_HOME=${quoted(store)}`, 'export DOCKET_HOME')
+    lines.push(`[ -n "$KANBAN_HOME" ] || KANBAN_HOME=${quoted(store)}`, 'export KANBAN_HOME')
   lines.push('exec "$cli" "$@"', '')
   return lines.join('\n')
 }
@@ -71,21 +71,21 @@ export function writeLauncher(store: string, cli: string, defaultStore: boolean)
   const bin = join(store, 'bin')
   const before = lstatOrNull(bin)
   if (before?.isSymbolicLink())
-    throw new Error(`${bin} is a symlink: remove it so Orca Docket can write its launcher`)
+    throw new Error(`${bin} is a symlink: remove it so Agent Kanban can write its launcher`)
   if (before && !before.isDirectory())
-    throw new Error(`${bin} is not a folder: remove it so Orca Docket can write its launcher`)
+    throw new Error(`${bin} is not a folder: remove it so Agent Kanban can write its launcher`)
   mkdirSync(bin, { recursive: true, mode: 0o755 })
   // Another user who can write to the folder could swap the launcher for their own script.
   const st = lstatSync(bin)
   if (!st.isDirectory())
-    throw new Error(`${bin} is not a folder: remove it so Orca Docket can write its launcher`)
+    throw new Error(`${bin} is not a folder: remove it so Agent Kanban can write its launcher`)
   if (typeof process.getuid === 'function' && st.uid !== process.getuid())
     throw new Error(
-      `${bin} belongs to another user: Orca Docket writes its launcher only in a folder of yours`,
+      `${bin} belongs to another user: Agent Kanban writes its launcher only in a folder of yours`,
     )
   if (st.mode & 0o022)
     throw new Error(
-      `${bin} can be written by others (mode ${(st.mode & 0o777).toString(8)}): run chmod 755 on it so Orca Docket can write its launcher`,
+      `${bin} can be written by others (mode ${(st.mode & 0o777).toString(8)}): run chmod 755 on it so Agent Kanban can write its launcher`,
     )
   const file = launcherPath(store)
   replaceFile(file, launcherText(cli, defaultStore ? undefined : store), 0o755)
@@ -94,13 +94,13 @@ export function writeLauncher(store: string, cli: string, defaultStore: boolean)
 
 /** The skill's version: an installed copy older than this one is replaced, a newer one kept. */
 export const SKILL_VERSION = 4
-export const SKILL_NAME = 'orca-docket'
+export const SKILL_NAME = 'agent-kanban'
 /** The last line: the version, and a hash of everything above it as the plugin wrote it. */
-const MARKER = /\n<!-- orca-docket-skill (\d+)(?: ([0-9a-f]{16}))? -->\n?$/
+const MARKER = /\n<!-- agent-kanban-skill (\d+)(?: ([0-9a-f]{16}))? -->\n?$/
 const bodyHash = (body: string): string =>
   createHash('sha256').update(body).digest('hex').slice(0, 16)
 export const SKILL_DESCRIPTION =
-  'Tracks work on the user\'s Orca Docket board, which is their to-do and task list: use it only when the user explicitly asks to track work or to add items to their board, to-do list or task list ("track this", "add these to my to-do list", "make cards for ..."), mentions their board, cards or Orca Docket, names a card id like web-12, or sends a message that starts with "Board card <id>:".'
+  'Tracks work on the user\'s Agent Kanban board, which is their to-do and task list: use it only when the user explicitly asks to track work or to add items to their board, to-do list or task list ("track this", "add these to my to-do list", "make cards for ..."), mentions their board, cards or Agent Kanban, names a card id like web-12, or sends a message that starts with "Board card <id>:".'
 
 /** The skill, naming the launcher as `launcher` (its path as an agent types it). */
 export function skillText(launcher: string): string {
@@ -110,16 +110,16 @@ export function skillText(launcher: string): string {
     `description: ${JSON.stringify(SKILL_DESCRIPTION)}`,
     '---',
     '',
-    '# Orca Docket',
+    '# Agent Kanban',
     '',
     `Run \`${launcher} prime\` and follow the guide it prints before you add, read or change any card.`,
     '',
-    "If that command is not found, or says Orca Docket's CLI is missing:",
-    'Orca Docket is not available, so tell the user their board cannot be reached here,',
+    "If that command is not found, or says Agent Kanban's CLI is missing:",
+    'Agent Kanban is not available, so tell the user their board cannot be reached here,',
     'and do not create, change or imitate cards or boards in any other way.',
     '',
   ].join('\n')
-  return `${body}<!-- orca-docket-skill ${SKILL_VERSION} ${bodyHash(body)} -->\n`
+  return `${body}<!-- agent-kanban-skill ${SKILL_VERSION} ${bodyHash(body)} -->\n`
 }
 
 /** Where Claude Code reads the user's own skills. */
@@ -128,7 +128,7 @@ export const skillFolder = (skills: string): string => join(skills, SKILL_NAME)
 
 /** The marker of an installed skill file: its version, and whether the text above the marker is
  * still what the plugin wrote (`edited` when it is not, or when the marker carries no hash); null
- * when the file is not Orca Docket's. */
+ * when the file is not Agent Kanban's. */
 const markerOf = (text: string): { version: number; edited: boolean } | null => {
   const m = MARKER.exec(text)
   return m
@@ -136,8 +136,8 @@ const markerOf = (text: string): { version: number; edited: boolean } | null => 
     : null
 }
 
-/** What is at the skill's path: `ours` (Orca Docket's skill, at `version`, `edited` since it was
- * written or not), `missing`, or `other` (a symlink, or a file or folder Orca Docket did not
+/** What is at the skill's path: `ours` (Agent Kanban's skill, at `version`, `edited` since it was
+ * written or not), `missing`, or `other` (a symlink, or a file or folder Agent Kanban did not
  * write), which is never written or removed. */
 export type SkillState =
   | { kind: 'ours'; version: number; edited: boolean; text: string }
@@ -158,7 +158,7 @@ export function skillState(skills: string): SkillState {
   const text = readFileSync(file, 'utf8')
   const marker = markerOf(text)
   return marker === null
-    ? { kind: 'other', why: `${file} is not Orca Docket's skill` }
+    ? { kind: 'other', why: `${file} is not Agent Kanban's skill` }
     : { kind: 'ours', ...marker, text }
 }
 
@@ -195,7 +195,7 @@ export function skillsPlace(
 /** Writes the skill when it is missing, or when the installed copy is unedited and older than `text`
  * or the same version with other text (the launcher moved). Nothing is written when the skills
  * folder's parent (`~/.claude`) is missing or resolves outside `home`; a newer copy, an edited copy,
- * a symlink and a skill Orca Docket did not write are left alone. */
+ * a symlink and a skill Agent Kanban did not write are left alone. */
 export function installSkill(
   skills: string,
   text: string,
@@ -219,11 +219,11 @@ export function installSkill(
   return 'written'
 }
 
-/** Removes Orca Docket's skill: its SKILL.md, then its folder when nothing else is in it. Never
- * anything Orca Docket did not write. */
+/** Removes Agent Kanban's skill: its SKILL.md, then its folder when nothing else is in it. Never
+ * anything Agent Kanban did not write. */
 export function removeSkill(skills: string): 'removed' | 'missing' {
   const now = skillState(skills)
-  if (now.kind === 'other') throw new Error(`${now.why}: Orca Docket leaves it alone`)
+  if (now.kind === 'other') throw new Error(`${now.why}: Agent Kanban leaves it alone`)
   const folder = skillFolder(skills)
   if (now.kind === 'ours') unlinkSync(join(folder, 'SKILL.md'))
   try {

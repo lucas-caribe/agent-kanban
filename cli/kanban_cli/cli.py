@@ -2,10 +2,10 @@
 
 import sys
 
-from docket_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
-from docket_cli.folders import init, link, unlink, where
-from docket_cli.storage import find_file, load, lock_file, select_board
-from docket_cli.texts import usage
+from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
+from kanban_cli.folders import init, link, unlink, where
+from kanban_cli.storage import find_file, load, lock_file, select_board
+from kanban_cli.texts import usage
 
 WRITES = ("add", "move", "note", "close", "set", "phase", "session")
 # The writes to one card that record the Orca session running them (note_caller).
@@ -23,7 +23,7 @@ def opts(args):
             i += 2
         elif a in ("-p", "-s"):
             if i + 1 >= len(args):
-                sys.exit(f"docket: {a} needs a value")
+                sys.exit(f"kanban: {a} needs a value")
             out[a[1:]] = args[i + 1]
             i += 2
         else:
@@ -53,10 +53,10 @@ def refuse_board_flag(argv, head, board):
     """--board needs a name, and goes before the command: after it, it is refused, never taken as
     text or as another board."""
     if (board is None and argv[:1] and argv[0].startswith("--board")) or board == "":
-        sys.exit(f"docket: --board needs a name\n{usage('--board')}")
+        sys.exit(f"kanban: --board needs a name\n{usage('--board')}")
     if any(a.startswith("--board") for a in head):
         sys.exit(
-            f"docket: --board goes before the command (words that start with it go after --)\n{usage('--board')}"
+            f"kanban: --board goes before the command (words that start with it go after --)\n{usage('--board')}"
         )
 
 
@@ -82,7 +82,7 @@ def main(argv):
     # init makes the board find_file looks for, so it runs before it.
     if head[:1] and head[0] in FOLDER_COMMANDS:
         if board is not None:
-            sys.exit(f"docket: {head[0]} registers the current folder; it takes no --board")
+            sys.exit(f"kanban: {head[0]} registers the current folder; it takes no --board")
         return FOLDER_COMMANDS[head[0]](head[1:], tail)
     if head[:1] == ["prime"]:
         return prime()

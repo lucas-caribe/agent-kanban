@@ -1,5 +1,5 @@
-// The bundled docket CLI's phases: `docket phase`, `set <id> phase`, `add --phase`, and what list and
-// show print, over a board file named by DOCKET_FILE.
+// The bundled kanban CLI's phases: `kanban phase`, `set <id> phase`, `add --phase`, and what list and
+// show print, over a board file named by KANBAN_FILE.
 import './testenv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const skip = !existsSync(CLI)
 
 /** A board file with `board` as its content, and the CLI run against it. */
 function boardOf(board: object = { updated: null, cards: [] }) {
-  const dir = mkdtempSync(join(tmpdir(), 'docket-phases-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kanban-phases-'))
   const file = join(dir, 'b.json')
   writeFileSync(file, JSON.stringify(board))
   const run = (...args: string[]): { out: string; err: string; code: number } => {
@@ -23,7 +23,7 @@ function boardOf(board: object = { updated: null, cards: [] }) {
       return {
         out: execFileSync(CLI, args, {
           cwd: dir,
-          env: isolatedEnv({ DOCKET_FILE: file }),
+          env: isolatedEnv({ KANBAN_FILE: file }),
           encoding: 'utf8',
           stdio: 'pipe',
         }),
@@ -44,7 +44,7 @@ test(
     const b = boardOf()
     assert.equal(
       b.run('phase', 'web').out.trim(),
-      'docket: project web has no phases (docket phase web add <name>)',
+      'kanban: project web has no phases (kanban phase web add <name>)',
     )
     assert.equal(b.run('phase', 'web', 'add', 'Storefront', 'Rebuild').out.trim(), '1')
     assert.equal(b.run('phase', 'web', 'add', 'Switch Over').out.trim(), '2')
@@ -74,8 +74,8 @@ test(
     assert.match(b.run('phase', 'web', 'add', 'one').err, /already has a phase one/)
     assert.match(b.run('phase', 'web', 'add', '12').err, /a phase name has a letter/)
     assert.match(b.run('phase', 'web', 'current', '3').err, /no phase 3; its phases: 1 One/)
-    assert.match(b.run('phase', 'web', 'drop', '1').err, /usage: docket phase/)
-    assert.match(b.run('phase').err, /usage: docket phase/)
+    assert.match(b.run('phase', 'web', 'drop', '1').err, /usage: kanban phase/)
+    assert.match(b.run('phase').err, /usage: kanban phase/)
     assert.equal(readFileSync(b.file, 'utf8'), before)
   },
 )

@@ -18,7 +18,7 @@ const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   verdict: null,
   ...extra,
 })
-const B = { file: '/work/studio/.docket.json', name: 'studio' }
+const B = { file: '/work/studio/.kanban.json', name: 'studio' }
 const deferred = <T>() => {
   let resolve!: (v: T) => void
   const promise = new Promise<T>((r) => (resolve = r))
@@ -44,7 +44,7 @@ test('a slow show reply for a card no longer open is dropped', async () => {
   const replies = new Map<string, ReturnType<typeof deferred<{ card: Card }>>>()
   const api: Api = {
     request: (name, input: any) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return Promise.resolve({
           updated: 'u',
           mtime: 1,
@@ -74,8 +74,8 @@ test('one write at a time: a second note while one runs is not sent', async () =
   let c = card('web-1', 'pending')
   const api: Api = {
     request: async (name, input: any) => {
-      if (name === 'docket.list') return { updated: 'u', mtime: 1, cards: [c], board: B }
-      if (name === 'docket.show') return { card: c }
+      if (name === 'kanban.list') return { updated: 'u', mtime: 1, cards: [c], board: B }
+      if (name === 'kanban.show') return { card: c }
       sent.push([name, input])
       await gate.promise
       c = { ...c, notes: [{ at: 'a', text: input.text }] }
@@ -92,7 +92,7 @@ test('one write at a time: a second note while one runs is not sent', async () =
   assert.equal(await store.move('review'), false)
   gate.resolve()
   assert.equal(await first, true)
-  assert.deepEqual(sent, [['docket.note', { id: 'web-1', text: 'once', board: B.file }]])
+  assert.deepEqual(sent, [['kanban.note', { id: 'web-1', text: 'once', board: B.file }]])
   assert.equal(store.state.noteDraft, '')
   assert.equal(store.busy, false)
 })
@@ -101,10 +101,10 @@ test('close sends a blank draft', async () => {
   const sent: any[] = []
   const api: Api = {
     request: async (name, input) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B }
-      if (name === 'docket.show') return { card: card('web-1', 'review') }
-      if (name === 'docket.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') return { card: card('web-1', 'review') }
+      if (name === 'kanban.where') return { board: B, workspace: null }
       sent.push({ name, input })
       return { card: null, mtime: null }
     },
@@ -115,7 +115,7 @@ test('close sends a blank draft', async () => {
   store.state.closing = true
   assert.equal(await store.close(), true)
   assert.deepEqual(sent, [
-    { name: 'docket.close', input: { id: 'web-1', verdict: '', board: B.file } },
+    { name: 'kanban.close', input: { id: 'web-1', verdict: '', board: B.file } },
   ])
 })
 
@@ -124,12 +124,12 @@ test('a write that went through stays done when the reload after it fails', asyn
   const sent: string[] = []
   const api: Api = {
     request: async (name) => {
-      if (name === 'docket.list') {
+      if (name === 'kanban.list') {
         if (++lists > 1) throw new Error('board is locked')
         return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B }
       }
-      if (name === 'docket.show') return { card: card('web-1', 'review') }
-      if (name === 'docket.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') return { card: card('web-1', 'review') }
+      if (name === 'kanban.where') return { board: B, workspace: null }
       sent.push(name)
       // The worker could not read the card back either.
       return { card: null, mtime: null }
@@ -141,7 +141,7 @@ test('a write that went through stays done when the reload after it fails', asyn
   store.state.closing = true
   store.state.verdictDraft = 'held'
   assert.equal(await store.close(), true)
-  assert.deepEqual(sent, ['docket.close'])
+  assert.deepEqual(sent, ['kanban.close'])
   assert.equal(store.state.verdictDraft, '')
   assert.equal(store.state.closing, false)
   assert.match(store.state.error, /^Saved\. Reloading the board failed: board is locked/)
@@ -150,9 +150,9 @@ test('a write that went through stays done when the reload after it fails', asyn
 test('a refused write keeps the draft and shows why', async () => {
   const api: Api = {
     request: async (name) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B }
-      if (name === 'docket.show') return { card: card('web-1', 'review') }
+      if (name === 'kanban.show') return { card: card('web-1', 'review') }
       throw new Error('Note is longer than 4000 characters')
     },
   }
@@ -188,7 +188,7 @@ test('another board in focus closes the open card and reports the switch', async
   const store = createStore(
     {
       request: async (name) =>
-        name === 'docket.list' ? answer : { card: card('web-1', 'pending') },
+        name === 'kanban.list' ? answer : { card: card('web-1', 'pending') },
     },
     () => {},
     () => switches++,
@@ -200,10 +200,10 @@ test('another board in focus closes the open card and reports the switch', async
     updated: 'm',
     mtime: 2,
     cards: [card('arcade-1', 'pending')],
-    board: { file: '/work/arcade/.docket.json', name: 'arcade' },
+    board: { file: '/work/arcade/.kanban.json', name: 'arcade' },
     workspace: null,
   }
-  await store.changed(1, '/work/arcade/.docket.json')
+  await store.changed(1, '/work/arcade/.kanban.json')
   assert.equal(switches, 1)
   assert.equal(store.state.openId, null)
   assert.equal(store.state.noteDraft, '')
@@ -242,7 +242,7 @@ test('Create board here runs init, then shows the new board', async () => {
   const store = createStore({
     request: async (name) => {
       sent.push(name)
-      if (name === 'docket.init') {
+      if (name === 'kanban.init') {
         made = true
         return { board: B }
       }
@@ -260,18 +260,18 @@ test('Create board here runs init, then shows the new board', async () => {
   await store.load()
   assert.equal(store.state.board, null)
   await store.init()
-  assert.deepEqual(sent, ['docket.list', 'docket.init', 'docket.list'])
+  assert.deepEqual(sent, ['kanban.list', 'kanban.init', 'kanban.list'])
   assert.equal((store.state.board as { file: string } | null)?.file, B.file)
 })
 
-const M = { file: '/work/arcade/.docket.json', name: 'arcade' }
+const M = { file: '/work/arcade/.kanban.json', name: 'arcade' }
 
 test('a show reply from a board no longer shown is dropped, even for the same card id', async () => {
   let answer: any = { updated: 'u', mtime: 1, cards: [card('web-1', 'pending')], board: B }
   const shows: ReturnType<typeof deferred<{ card: Card }>>[] = []
   const store = createStore({
     request: (name) => {
-      if (name === 'docket.list') return Promise.resolve(answer)
+      if (name === 'kanban.list') return Promise.resolve(answer)
       const d = deferred<{ card: Card }>()
       shows.push(d)
       return d.promise
@@ -297,8 +297,8 @@ test('a write answer from a board no longer shown does not replace the open card
   const note = deferred<any>()
   const store = createStore({
     request: (name) => {
-      if (name === 'docket.list') return Promise.resolve(answer)
-      if (name === 'docket.show') return Promise.resolve({ card: answer.cards[0] })
+      if (name === 'kanban.list') return Promise.resolve(answer)
+      if (name === 'kanban.show') return Promise.resolve({ card: answer.cards[0] })
       return note.promise
     },
   })
@@ -328,12 +328,12 @@ test("a failed list after a board switch clears the last board's cards and open 
   const store = createStore(
     {
       request: async (name) => {
-        if (name === 'docket.where')
+        if (name === 'kanban.where')
           return {
             board: M,
             workspace: { name: 'arcade', root: '/work/arcade', local: true },
           }
-        if (name === 'docket.list') {
+        if (name === 'kanban.list') {
           if (fail) throw new Error('list failed')
           return { updated: 'u', mtime: 1, cards: [card('web-1', 'pending')], board: B }
         }
@@ -360,7 +360,7 @@ test('a failed list on the same board keeps the cards on screen', async () => {
   let fail = false
   const store = createStore({
     request: async (name) => {
-      if (name === 'docket.where') return { board: B, workspace: null }
+      if (name === 'kanban.where') return { board: B, workspace: null }
       if (fail) throw new Error('list failed')
       return { updated: 'u', mtime: 1, cards: [card('web-1', 'pending')], board: B }
     },
@@ -381,7 +381,7 @@ function dropStore(
   let cards = [card('web-1', 'pending'), card('web-2', 'review')]
   const store = createStore({
     request: async (name, input: any) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return {
           updated: 'u',
           mtime: 1,
@@ -389,12 +389,12 @@ function dropStore(
           board: B,
           statuses: ['pending', 'progress', 'review', 'blocked', 'done', 'archived'],
         }
-      if (name === 'docket.where') return { board: B, workspace: null }
-      if (name === 'docket.show') return { card: cards.find((c) => c.id === input.id) }
+      if (name === 'kanban.where') return { board: B, workspace: null }
+      if (name === 'kanban.show') return { card: cards.find((c) => c.id === input.id) }
       sent.push({ name, input })
       const answer = await write(name, input)
       cards = cards.map((c) =>
-        c.id === input.id ? { ...c, status: name === 'docket.close' ? 'done' : input.status } : c,
+        c.id === input.id ? { ...c, status: name === 'kanban.close' ? 'done' : input.status } : c,
       )
       return answer
     },
@@ -411,7 +411,7 @@ test('a drop on another column moves the card there, shown in its new column whi
   reply.resolve({ card: null, mtime: 2 })
   assert.equal(await dropped, 'moved')
   assert.deepEqual(sent, [
-    { name: 'docket.move', input: { id: 'web-1', status: 'progress', board: B.file } },
+    { name: 'kanban.move', input: { id: 'web-1', status: 'progress', board: B.file } },
   ])
   assert.equal(store.state.moving, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-1')?.status, 'progress')
@@ -452,7 +452,7 @@ test('a drop on Done asks for the verdict first; Enter closes the card with it',
   store.state.dropVerdict = 'Checked on staging.'
   assert.equal(await store.confirmDrop(), 'moved')
   assert.deepEqual(sent, [
-    { name: 'docket.close', input: { id: 'web-2', verdict: 'Checked on staging.', board: B.file } },
+    { name: 'kanban.close', input: { id: 'web-2', verdict: 'Checked on staging.', board: B.file } },
   ])
   assert.equal(store.state.asking, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-2')?.status, 'done')
@@ -464,7 +464,7 @@ test('a drop on Done closes the card with a blank verdict too', async () => {
   assert.equal(await store.drop('web-2', 'done', STUDIO_COLUMNS), 'ask')
   assert.equal(await store.confirmDrop(), 'moved')
   assert.deepEqual(sent, [
-    { name: 'docket.close', input: { id: 'web-2', verdict: '', board: B.file } },
+    { name: 'kanban.close', input: { id: 'web-2', verdict: '', board: B.file } },
   ])
   assert.equal(store.state.cards?.find((c) => c.id === 'web-2')?.status, 'done')
 })
@@ -515,7 +515,7 @@ test('the open card keeps its check across a reload whose list leaves it out, th
   let shows = 0
   const store = createStore({
     request: async (name) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return {
           updated: 'u',
           mtime: 1,
@@ -609,19 +609,19 @@ test('a bound store asks for its root on every read and hears only its own board
   )
   assert.equal(store.bound, '/work/a')
   await store.load()
-  assert.deepEqual(asked, [['docket.list', { root: '/work/a' }]])
+  assert.deepEqual(asked, [['kanban.list', { root: '/work/a' }]])
   // Another board's change, or a focus change (no board named), from the focused workspace: ignored.
   mtime = 2
   await store.changed(9, '/store/b.json')
   assert.equal(asked.length, 1)
   await store.changed(9, A.file)
-  assert.deepEqual(asked[1], ['docket.list', { root: '/work/a' }])
+  assert.deepEqual(asked[1], ['kanban.list', { root: '/work/a' }])
   assert.equal(store.state.mtime, 2)
   // Unbound, the store follows the focus and names no root.
   const free = createStore(api)
   assert.equal(free.bound, null)
   await free.load()
-  assert.deepEqual(asked[2], ['docket.list', undefined])
+  assert.deepEqual(asked[2], ['kanban.list', undefined])
 })
 
 test('a bound store follows its own poll onto the board its root has now, and still ignores broadcasts', async () => {
@@ -665,7 +665,7 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
     request: async (name: string, input?: unknown) => {
       calls.push([name, input])
       if (fail) throw new Error('EACCES')
-      return name === 'docket.agents'
+      return name === 'kanban.agents'
         ? { on: true, problem: null }
         : { on: (input as { on: boolean }).on, problem: null }
     },
@@ -679,8 +679,8 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
   await first
   assert.deepEqual(store.state.agents, { on: false, problem: null })
   assert.deepEqual(calls, [
-    ['docket.agents', undefined],
-    ['docket.setAgents', { on: false }],
+    ['kanban.agents', undefined],
+    ['kanban.setAgents', { on: false }],
   ])
   fail = true
   await store.setAgents(true)
@@ -693,7 +693,7 @@ test('agents: a slow read started before an Add or Remove does not undo its answ
   const read = deferred<{ on: boolean; problem: null }>()
   const api: Api = {
     request: (name: string, input?: unknown) =>
-      name === 'docket.agents'
+      name === 'kanban.agents'
         ? read.promise
         : Promise.resolve({ on: (input as { on: boolean }).on, problem: null }),
   }
@@ -705,14 +705,14 @@ test('agents: a slow read started before an Add or Remove does not undo its answ
   assert.deepEqual(store.state.agents, { on: false, problem: null })
 })
 
-/** A store whose `docket.show` replies are held: `shows[n]` is the n-th read, answered by hand. */
+/** A store whose `kanban.show` replies are held: `shows[n]` is the n-th read, answered by hand. */
 function readStore(file = B.file) {
   type Show = { id: string; ok: (c: Card) => void; no: (m: string) => void }
   const shows: Show[] = []
   let mtime = 1
   const store = createStore({
     request: (name, input: any) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return Promise.resolve({
           updated: 'u',
           mtime,
@@ -867,7 +867,7 @@ test('the board switching cancels a pending retry', async () => {
   let shows = 0
   const store = createStore({
     request: async (name) => {
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: { ...B, file } }
       shows++
       throw new Error('busy')
@@ -876,7 +876,7 @@ test('the board switching cancels a pending retry', async () => {
   await store.load()
   await store.open('web-1')
   assert.equal(shows, 1)
-  file = '/work/arcade/.docket.json'
+  file = '/work/arcade/.kanban.json'
   await store.load({ quiet: true })
   await tick()
   assert.equal(store.state.openId, null)
@@ -926,14 +926,14 @@ test("a full read still out when a write's card is applied is dropped", async ()
   const store = createStore({
     request: (name) => {
       // The reload after the write fails, so no newer read hides the order of the two answers.
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return ++lists === 1
           ? Promise.resolve({ updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B })
           : Promise.reject(new Error('busy'))
-      if (name === 'docket.note')
+      if (name === 'kanban.note')
         return Promise.resolve({ card: full('web-1', 'written'), mtime: 2 })
-      if (name === 'docket.where') return Promise.resolve({ board: B, workspace: null })
-      if (name !== 'docket.show') return Promise.reject(new Error('busy'))
+      if (name === 'kanban.where') return Promise.resolve({ board: B, workspace: null })
+      if (name !== 'kanban.show') return Promise.reject(new Error('busy'))
       if (++reads === 1) return Promise.reject(new Error('busy'))
       return new Promise((resolve) => (answer = (c) => resolve({ card: c })))
     },

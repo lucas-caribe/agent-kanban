@@ -31,7 +31,7 @@ export type Api = {
   request(name: string, input?: unknown, options?: { timeoutMs?: number }): Promise<any>
 }
 
-/** How long the page waits for `docket.send` (Orca allows at most 120 s; its default is 30 s). It
+/** How long the page waits for `kanban.send` (Orca allows at most 120 s; its default is 30 s). It
  * must exceed the worker's longest path: the CLI read of the card (CLI_TIMEOUT_MS, 45 s), the target
  * recheck (the chat list, ORCA_TIMEOUTS.listMs 15 s, and agents.list) and the chat launch
  * (ORCA_TIMEOUTS.launchMs, 45 s). That is 105 s plus the host call, so the cap is used. A page that
@@ -49,12 +49,12 @@ export type State = {
   board: BoardRef | null
   workspace: Where['workspace']
   cards: Card[] | null
-  /** The board's own `updated` stamp, as `docket list --json` prints it. */
+  /** The board's own `updated` stamp, as `kanban list --json` prints it. */
   updated: string
   /** A roadmap's phases in order, and the current one; none on the personal board. */
   phases: Phase[]
   current: number | null
-  /** A docket board's phases, for each project that has them; none on a roadmap. */
+  /** A kanban board's phases, for each project that has them; none on a roadmap. */
   projects: Record<string, ProjectPhases>
   mtime: number
   loading: boolean
@@ -74,13 +74,13 @@ export type State = {
   dropVerdict: string
   sending: Sending | null
   sent: Sent | null
-  /** Whether agents know about the boards (Orca Docket's Claude skill); null until the worker answers. */
+  /** Whether agents know about the boards (Agent Kanban's Claude skill); null until the worker answers. */
   agents: AgentsState | null
   /** Add or Remove is out. */
   agentsBusy: boolean
   /** Why the last Add or Remove, or the read of the state, failed. */
   agentsError: string
-  /** What Orca says of the sessions on the board's cards now (`docket.sessions`). */
+  /** What Orca says of the sessions on the board's cards now (`kanban.sessions`). */
   live: LiveSessions
   /** The agent session id of a Resume in flight. */
   resuming: string | null
@@ -190,7 +190,7 @@ export function createStore(
   }
 
   let loads = 0
-  /** `docket list`; the open card is taken from the same answer. A slower, older answer is dropped. */
+  /** `kanban list`; the open card is taken from the same answer. A slower, older answer is dropped. */
   async function load(opts: { quiet?: boolean } = {}): Promise<void> {
     const seq = ++loads
     if (!opts.quiet) {
@@ -198,7 +198,7 @@ export function createStore(
       emit()
     }
     try {
-      const answer = await api.request('docket.list', where)
+      const answer = await api.request('kanban.list', where)
       if (seq !== loads) return
       const file = answer.board?.file ?? null
       // The focused workspace now shows another board: the open card belonged to the last one.
@@ -219,7 +219,7 @@ export function createStore(
       state.mtime = answer.mtime
       const fresh = state.openId ? byId(answer.cards, state.openId) : undefined
       if (fresh) {
-        // A list card may leave out the long fields (a roadmap's what and check, a docket card's check and description): keep the open
+        // A list card may leave out the long fields (a roadmap's what and check, a kanban card's check and description): keep the open
         // card's until its own answer comes back.
         const prev = state.detail?.id === fresh.id ? state.detail : null
         state.detail = {
@@ -247,14 +247,14 @@ export function createStore(
    * leaves what is on screen; the next poll asks again. */
   async function loadLive(): Promise<void> {
     const board = state.board
-    if (!board || board.kind !== 'docket' || !state.cards?.some((c) => c.sessions?.length)) return
+    if (!board || board.kind !== 'kanban' || !state.cards?.some((c) => c.sessions?.length)) return
     if (liveOut) {
       liveAgain = true
       return
     }
     liveOut = true
     try {
-      const got = (await api.request('docket.sessions', { board: board.file })) as LiveSessions
+      const got = (await api.request('kanban.sessions', { board: board.file })) as LiveSessions
       if (state.board?.file !== board.file) return
       state.live = mergeLive(state.live, got)
       emit()
@@ -272,7 +272,7 @@ export function createStore(
   /** A failed list after the focused workspace moved to another board: the cards on screen belong
    * to the last board, so they go, rather than stay on screen and writable. */
   async function dropIfSwitched(seq: number): Promise<void> {
-    const w: Where | null = await api.request('docket.where', where).catch(() => null)
+    const w: Where | null = await api.request('kanban.where', where).catch(() => null)
     if (seq !== loads || (w && (w.board?.file ?? null) === (state.board?.file ?? null))) return
     if (state.cards) onSwitch()
     resetDetail()
@@ -289,7 +289,7 @@ export function createStore(
   }
 
   let reads = 0
-  /** The open card in full (`docket.show`), for `open` (`report`: show a failure) and after a reload
+  /** The open card in full (`kanban.show`), for `open` (`report`: show a failure) and after a reload
    * (silent). Reads may overlap; only the newest one's reply, for the card and board still open, counts. */
   async function read(id: string, report: boolean): Promise<void> {
     const seq = ++reads
@@ -297,7 +297,7 @@ export function createStore(
     const board = state.board?.file
     const current = () => seq === reads && state.openId === id && state.board?.file === board
     try {
-      const card = (await api.request('docket.show', board ? { id, board } : { id })).card as Card
+      const card = (await api.request('kanban.show', board ? { id, board } : { id })).card as Card
       if (!current()) return
       state.detail = card
     } catch (e) {
@@ -401,7 +401,7 @@ export function createStore(
   ): Promise<DropResult> {
     state.moving = { id: c.id, to }
     emit()
-    const ok = await write(kind, kind === 'move' ? 'docket.move' : 'docket.close', input)
+    const ok = await write(kind, kind === 'move' ? 'kanban.move' : 'kanban.close', input)
     state.moving = null
     // Saved, but the reload after it failed: show the card where the write put it.
     if (ok && state.cards && state.board?.file === input.board)
@@ -462,7 +462,7 @@ export function createStore(
     async loadAgents(): Promise<void> {
       const seq = agentsSeq
       try {
-        const got = (await api.request('docket.agents')) as AgentsState
+        const got = (await api.request('kanban.agents')) as AgentsState
         // An Add or Remove that started since this read began has the newer answer.
         if (seq !== agentsSeq) return
         state.agents = got
@@ -481,7 +481,7 @@ export function createStore(
       state.agentsError = ''
       emit()
       try {
-        state.agents = (await api.request('docket.setAgents', { on })) as AgentsState
+        state.agents = (await api.request('kanban.setAgents', { on })) as AgentsState
       } catch (e) {
         state.agentsError = message(e)
       } finally {
@@ -489,13 +489,13 @@ export function createStore(
         emit()
       }
     },
-    /** Create board here: `docket init` in the focused workspace's folder, then show it. */
+    /** Create board here: `kanban init` in the focused workspace's folder, then show it. */
     init(): Promise<void> {
       return guard(async () => {
         state.loading = true
         emit()
         try {
-          await api.request('docket.init')
+          await api.request('kanban.init')
         } finally {
           state.loading = false
         }
@@ -507,7 +507,7 @@ export function createStore(
       const b = state.board?.file
       if (!c || !b || c.status === status || !state.statuses.includes(status) || gate.busy)
         return Promise.resolve(false)
-      return write('move', 'docket.move', { id: c.id, status, board: b })
+      return write('move', 'kanban.move', { id: c.id, status, board: b })
     },
     note(): Promise<boolean> {
       const c = state.detail
@@ -515,7 +515,7 @@ export function createStore(
       if (!c || !b || !state.noteDraft.trim() || gate.busy) return Promise.resolve(false)
       return write(
         'note',
-        'docket.note',
+        'kanban.note',
         { id: c.id, text: state.noteDraft, board: b },
         () => (state.noteDraft = ''),
       )
@@ -526,7 +526,7 @@ export function createStore(
       if (!c || !b || gate.busy) return Promise.resolve(false)
       return write(
         'close',
-        'docket.close',
+        'kanban.close',
         { id: c.id, verdict: state.verdictDraft, board: b },
         () => {
           state.verdictDraft = ''
@@ -556,7 +556,7 @@ export function createStore(
       state.sending = sending
       emit()
       try {
-        const answer = await api.request('docket.sendPreview', { id: c.id, board })
+        const answer = await api.request('kanban.sendPreview', { id: c.id, board })
         if (state.sending !== sending) return
         sending.prompt = String(answer.prompt ?? '')
         sending.targets = onCardFirst(answer.targets ?? [], state.detail?.sessions)
@@ -587,7 +587,7 @@ export function createStore(
       if (surface === 'chat' && !s.canChat) return
       s.surface = surface
       emit()
-      api.request('docket.setSurface', { surface }).catch(() => {})
+      api.request('kanban.setSurface', { surface }).catch(() => {})
     },
     /** Closes the preview; not while its send is in flight, so the card cannot go out twice. */
     cancelSend(): boolean {
@@ -613,7 +613,7 @@ export function createStore(
       emit()
       try {
         const answer = await api.request(
-          'docket.send',
+          'kanban.send',
           {
             id: s.id,
             board,
@@ -646,7 +646,7 @@ export function createStore(
         // The worker refused or failed: show the targets as Orca lists them now, and the prompt as
         // the card reads now, for the person to pick again.
         try {
-          const fresh = await api.request('docket.sendPreview', { id: s.id, board })
+          const fresh = await api.request('kanban.sendPreview', { id: s.id, board })
           if (state.sending === s) {
             s.prompt = String(fresh.prompt ?? '')
             s.targets = onCardFirst(fresh.targets ?? [], state.detail?.sessions)
@@ -675,13 +675,13 @@ export function createStore(
     /** Shows the terminal the last card went to. */
     showAgent(): Promise<void> {
       const t = state.sent?.terminalId
-      return t ? guard(() => api.request('docket.showAgent', { terminalId: t })) : Promise.resolve()
+      return t ? guard(() => api.request('kanban.showAgent', { terminalId: t })) : Promise.resolve()
     },
     /** Reads the live state of the board's sessions again (the page's poll). */
     loadLive,
     /** Whether the page polls the live state: some session on the board is not known to be closed. */
     get needsLive(): boolean {
-      return state.board?.kind === 'docket' && needsLive(state.cards ?? [], state.live)
+      return state.board?.kind === 'kanban' && needsLive(state.cards ?? [], state.live)
     },
     /** `agent.status.changed`: a terminal session on the board takes its new state at once. A read
      * out now may answer from before the change, so one more read follows it. */
@@ -701,10 +701,10 @@ export function createStore(
       const c = state.detail
       const board = state.board?.file
       if (!c || !board || !terminalId) return Promise.resolve()
-      return guard(() => api.request('docket.showAgent', { terminalId, board, id: c.id }))
+      return guard(() => api.request('kanban.showAgent', { terminalId, board, id: c.id }))
     },
     /** Resumes the open card's closed terminal session whose agent session id is `resume`; one at a
-     * time. The worker records the new terminal on the card and posts `docket.changed`. */
+     * time. The worker records the new terminal on the card and posts `kanban.changed`. */
     async resumeSession(resume: string): Promise<void> {
       const c = state.detail
       const board = state.board?.file
@@ -715,7 +715,7 @@ export function createStore(
       // Its error belongs to the card it was pressed on: shown only while that card is still open.
       const here = () => state.openId === c.id && state.board?.file === board
       try {
-        const answer = await api.request('docket.resume', { id: c.id, board, resume })
+        const answer = await api.request('kanban.resume', { id: c.id, board, resume })
         if (answer?.cardError && here()) state.error = String(answer.cardError)
       } catch (e) {
         if (here()) state.error = message(e)

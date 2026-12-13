@@ -10,8 +10,8 @@ const memory = (): Storage & { data: Map<string, unknown> } => {
     set: async (k, v) => void data.set(k, structuredClone(v)),
   }
 }
-const STUDIO = '/work/studio/.docket.json'
-const ROADMAP = '/work/arcade/.docket.json'
+const STUDIO = '/work/studio/.kanban.json'
+const ROADMAP = '/work/arcade/.kanban.json'
 
 test('a toggle folds and unfolds one status of one board', async () => {
   const folds = createFolds(memory(), 'sidebar')

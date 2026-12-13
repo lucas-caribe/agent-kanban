@@ -27,7 +27,7 @@ const CARDS = [
   card('web-1', 'web', 'site-backend'),
   card('web-2', 'web', 'site-compose,site-backend'),
   card('web-3', 'web', 'site-api-django', 'done'),
-  card('orca-1', 'orca', 'orca-docket'),
+  card('orca-1', 'orca', 'agent-kanban'),
   card('orca-2', 'orca', 'orca-board-plugin'),
   card('pantry-1', 'pantry', 'pantry-webapp-nextjs'),
 ]
@@ -42,7 +42,7 @@ test("the panel picks the project whose cards name the focused workspace's repo,
   const p = createPick('sidebar')
   assert.equal(p.seen(at('/w/site-backend-wt', 'site-backend')), true)
   assert.equal(p.project(CARDS), 'web')
-  assert.equal(p.seen(at('/w/orca-docket', 'orca-docket')), true)
+  assert.equal(p.seen(at('/w/agent-kanban', 'agent-kanban')), true)
   assert.equal(p.project(CARDS), 'orca')
   assert.equal(p.seen(at('/w/site-api-django', 'site-api-django')), true)
   assert.equal(p.project(CARDS), 'web')
@@ -53,7 +53,7 @@ test("the panel picks the project whose cards name the focused workspace's repo,
 
 test('no project names the repo: no pick, the panel waits for one and says why', () => {
   const p = createPick('sidebar')
-  p.seen(at('/w/orca-docket', 'orca-docket'))
+  p.seen(at('/w/agent-kanban', 'agent-kanban'))
   p.seen(at('/home/me/projects', 'projects'))
   assert.equal(p.project(CARDS), '')
   assert.equal(p.waiting(CARDS, true), true)
@@ -92,7 +92,7 @@ test('a pick by hand holds until the focused workspace changes, then the repo pi
   assert.equal(p.seen(at('/w/site-backend', 'site-backend')), false)
   assert.equal(p.value.project, ALL)
   // Another workspace: the repo picks again.
-  assert.equal(p.seen(at('/w/orca-docket', 'orca-docket')), true)
+  assert.equal(p.seen(at('/w/agent-kanban', 'agent-kanban')), true)
   assert.equal(p.project(CARDS), 'orca')
   // Back on the first one, it is a change too: the hand pick is not restored.
   p.seen(at('/w/site-backend', 'site-backend'))
@@ -105,7 +105,7 @@ test('the panel opened again on the workspace its kept pick was set for keeps it
   assert.equal(again.seen(at('/w/site-backend', 'site-backend')), false)
   assert.equal(again.project(CARDS), 'pantry')
   const moved = createPick('sidebar', kept)
-  assert.equal(moved.seen(at('/w/orca-docket', 'orca-docket')), true)
+  assert.equal(moved.seen(at('/w/agent-kanban', 'agent-kanban')), true)
   assert.equal(moved.project(CARDS), 'orca')
 })
 
@@ -124,7 +124,7 @@ test('the tab never changes its project on focus: only a pick by hand does', () 
   const tab = createPick('tab', { root: null, project: 'pantry', repo: null, tied: [] })
   for (const [root, repo] of [
     ['/w/site-backend', 'site-backend'],
-    ['/w/orca-docket', 'orca-docket'],
+    ['/w/agent-kanban', 'agent-kanban'],
     ['/home/me/projects', 'projects'],
   ]) {
     assert.equal(tab.seen(at(root, repo)), false)
@@ -132,7 +132,7 @@ test('the tab never changes its project on focus: only a pick by hand does', () 
     assert.equal(tab.waiting(CARDS, true), false)
   }
   const fresh = createPick('tab')
-  fresh.seen(at('/w/orca-docket', 'orca-docket'))
+  fresh.seen(at('/w/agent-kanban', 'agent-kanban'))
   assert.equal(fresh.project(CARDS), '')
   assert.equal(fresh.waiting(CARDS, true), false)
   tab.choose('orca')

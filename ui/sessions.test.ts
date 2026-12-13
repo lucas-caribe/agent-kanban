@@ -374,7 +374,7 @@ test('the sent box says when the card could not be updated', () => {
 })
 
 // The store against a stand-in worker.
-const B = { file: '/store/live.json', name: 'live', root: '/work', kind: 'docket' as const }
+const B = { file: '/store/live.json', name: 'live', root: '/work', kind: 'kanban' as const }
 const deferred = <T>() => {
   let resolve!: (v: T) => void
   const promise = new Promise<T>((r) => (resolve = r))
@@ -385,15 +385,15 @@ function worker(cards: Card[], answer: () => Promise<LiveSessions> | LiveSession
   const api: Api = {
     request: async (name, input) => {
       log.push([name, input])
-      if (name === 'docket.list') return { updated: 'u', mtime: 1, cards, board: B, statuses: [] }
-      if (name === 'docket.show')
+      if (name === 'kanban.list') return { updated: 'u', mtime: 1, cards, board: B, statuses: [] }
+      if (name === 'kanban.show')
         return { card: cards.find((c) => c.id === (input as { id: string }).id) }
-      if (name === 'docket.sessions') return answer()
-      if (name === 'docket.showAgent') return { focused: true }
-      if (name === 'docket.resume') return { terminalId: 't-new', started: true }
-      if (name === 'docket.send')
+      if (name === 'kanban.sessions') return answer()
+      if (name === 'kanban.showAgent') return { focused: true }
+      if (name === 'kanban.resume') return { terminalId: 't-new', started: true }
+      if (name === 'kanban.send')
         return { target: target('agent', 't1'), terminalId: 't1', cardError: 'Sent, but no write' }
-      if (name === 'docket.sendPreview')
+      if (name === 'kanban.sendPreview')
         return {
           prompt: 'p',
           targets: [target('chat', 'c9'), target('agent', 't1')],
@@ -414,14 +414,14 @@ test('the store reads the live state when the board loads, only when a card has 
   const store = createStore(w.api)
   await store.load()
   await settle()
-  assert.deepEqual(w.of('docket.sessions'), [['docket.sessions', { board: B.file }]])
+  assert.deepEqual(w.of('kanban.sessions'), [['kanban.sessions', { board: B.file }]])
   assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'idle', since: 3 })
   assert.equal(store.needsLive, true)
   const bare = worker([card('web-1')], () => live({}))
   const quiet = createStore(bare.api)
   await quiet.load()
   await settle()
-  assert.deepEqual(bare.of('docket.sessions'), [])
+  assert.deepEqual(bare.of('kanban.sessions'), [])
   assert.equal(quiet.needsLive, false)
 })
 
@@ -484,8 +484,8 @@ test('Show and Resume name the board, the open card and the session; a failed Re
   await store.load()
   await store.open('web-1')
   await store.showSession('t1')
-  assert.deepEqual(w.of('docket.showAgent'), [
-    ['docket.showAgent', { terminalId: 't1', board: B.file, id: 'web-1' }],
+  assert.deepEqual(w.of('kanban.showAgent'), [
+    ['kanban.showAgent', { terminalId: 't1', board: B.file, id: 'web-1' }],
   ])
   const running = store.resumeSession('r1')
   assert.equal(store.state.resuming, 'r1')
@@ -493,12 +493,12 @@ test('Show and Resume name the board, the open card and the session; a failed Re
   await store.resumeSession('r1')
   await running
   assert.equal(store.state.resuming, null)
-  assert.deepEqual(w.of('docket.resume'), [
-    ['docket.resume', { id: 'web-1', board: B.file, resume: 'r1' }],
+  assert.deepEqual(w.of('kanban.resume'), [
+    ['kanban.resume', { id: 'web-1', board: B.file, resume: 'r1' }],
   ])
   const refusing: Api = {
     request: async (name, input) => {
-      if (name === 'docket.resume')
+      if (name === 'kanban.resume')
         throw new Error('That session is not a terminal session recorded on web-1')
       return w.api.request(name, input)
     },
@@ -561,7 +561,7 @@ test('a Resume that settles after another card was opened leaves that card witho
   const w = worker(cards, () => live({}))
   const api: Api = {
     request: async (name, input) => {
-      if (name === 'docket.resume') {
+      if (name === 'kanban.resume') {
         await gate.promise
         throw new Error('Orca cannot resume it')
       }

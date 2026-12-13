@@ -123,7 +123,7 @@ const sending: NonNullable<v.DetailState['sending']> = {
   id: 'web-4',
   loading: false,
   pending: false,
-  prompt: 'Board card web-4: Settings page. Run `docket show web-4` and work on it.',
+  prompt: 'Board card web-4: Settings page. Run `kanban show web-4` and work on it.',
   targets: [...targets],
   choice: 'a1',
   surface: 'chat',
@@ -256,7 +256,7 @@ const guardSending: NonNullable<v.DetailState['sending']> = {
   choice: 'a3',
 }
 
-const boardInfo = { name: 'web-app', file: '/demo/web-app/.orca-docket/board.json' }
+const boardInfo = { name: 'web-app', file: '/demo/web-app/.agent-kanban/board.json' }
 const agents = { on: true, problem: null }
 const opts = { showAll: false, project: false }
 
@@ -407,7 +407,7 @@ export function renderPages(cssUrl: string): Page[] {
     live?: LiveSessions
   }) => {
     const all = load.cards === undefined ? cards : load.cards
-    let h = header(shell('docket'), load)
+    let h = header(shell('kanban'), load)
     h = fill(h, 'updated', all ? 'Updated today 11:18' : '')
     let board: string
     if (all === null) {
@@ -580,7 +580,7 @@ export function renderPages(cssUrl: string): Page[] {
               target: guardTargets[1],
               terminalId: 't3',
               cardError:
-                'Sent, but the card could not be updated: docket: another write held the board for 30s',
+                'Sent, but the card could not be updated: kanban: another write held the board for 30s',
             },
           }),
         }),
@@ -636,7 +636,7 @@ export function renderPages(cssUrl: string): Page[] {
       'class="error"',
       sidebar({
         cards: null,
-        error: 'Could not read the board: docket exited with 1.',
+        error: 'Could not read the board: kanban exited with 1.',
         tab: 'all',
       }),
     ),
@@ -1078,7 +1078,7 @@ export function renderPages(cssUrl: string): Page[] {
       tab({
         open: 'web-4',
         detail: d(detailCard, { surface: 'tab' }),
-        error: 'Could not add the note: docket: another write held the board for 30s',
+        error: 'Could not add the note: kanban: another write held the board for 30s',
       }),
     ),
     page(
@@ -1112,7 +1112,7 @@ export function renderPages(cssUrl: string): Page[] {
       1280,
       500,
       'class="error"',
-      tab({ cards: null, error: 'Could not read the board: docket exited with 1.' }),
+      tab({ cards: null, error: 'Could not read the board: kanban exited with 1.' }),
     ),
   ].flatMap((p) => (p.name.startsWith('tab-detail') ? themed(p) : [p]))
 }

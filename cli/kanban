@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-"""The docket board CLI: the entry point. The commands live in the docket_cli package beside this
-file; `docket help` prints the usage."""
+"""The kanban board CLI: the entry point. The commands live in the kanban_cli package beside this
+file; `kanban help` prints the usage."""
 
 import os
 import sys
@@ -19,11 +19,11 @@ def run():
     folder = os.path.dirname(os.path.realpath(__file__))
     sys.path.insert(0, folder)
     try:
-        from docket_cli.cli import main
+        from kanban_cli.cli import main
     except ModuleNotFoundError as e:
-        if e.name is None or e.name.split(".")[0] != "docket_cli":
+        if e.name is None or e.name.split(".")[0] != "kanban_cli":
             raise
-        sys.exit(f"Orca Docket's CLI is incomplete at {folder}; reinstall the plugin")
+        sys.exit(f"Agent Kanban's CLI is incomplete at {folder}; reinstall the plugin")
 
     try:
         main(sys.argv[1:])

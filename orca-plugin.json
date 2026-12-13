@@ -1,18 +1,18 @@
 {
   "manifestVersion": 2,
-  "id": "docket",
-  "name": "Orca Docket",
+  "id": "agent-kanban",
+  "name": "Agent Kanban",
   "version": "0.3.0",
-  "description": "With agents doing the work, the hard part is knowing where it stands. Orca Docket is the board they keep for you.",
+  "description": "With agents doing the work, the hard part is knowing where it stands. Agent Kanban is the board they keep for you.",
   "author": {
     "name": "Lucas Caribé",
     "url": "https://github.com/lucas-caribe"
   },
-  "repository": "https://github.com/lucas-caribe/orca-docket",
+  "repository": "https://github.com/lucas-caribe/agent-kanban",
   "icon": "images/icon.png",
   "cover": {
     "path": "images/cover.webp",
-    "alt": "The Orca Docket icon, name and the tagline \"Stop asking agents for status\" beside the kanban tab of a demo board"
+    "alt": "The Agent Kanban icon, name and the tagline \"Stop asking agents for status\" beside the kanban tab of a demo board"
   },
   "screenshots": [
     {
@@ -27,7 +27,7 @@
     },
     {
       "path": "images/send-to-agent.webp",
-      "alt": "A card's detail with Send to agent open: an idle chat picked as the target and the one-line prompt that names the card and the docket command",
+      "alt": "A card's detail with Send to agent open: an idle chat picked as the target and the one-line prompt that names the card and the kanban command",
       "caption": "Delegate a card without writing a prompt"
     },
     {
@@ -50,8 +50,8 @@
   "contributes": {
     "panels": [
       {
-        "id": "docket",
-        "title": "Orca Docket",
+        "id": "kanban",
+        "title": "Agent Kanban",
         "icon": {
           "path": "M5 2.25 H19 A2.75 2.75 0 0 1 21.75 5 V19 A2.75 2.75 0 0 1 19 21.75 H5 A2.75 2.75 0 0 1 2.25 19 V5 A2.75 2.75 0 0 1 5 2.25 Z M5 3.75 A1.25 1.25 0 0 0 3.75 5 V19 A1.25 1.25 0 0 0 5 20.25 H19 A1.25 1.25 0 0 0 20.25 19 V5 A1.25 1.25 0 0 0 19 3.75 Z M7.25 7 A0.75 0.75 0 0 1 8.75 7 V14 A0.75 0.75 0 0 1 7.25 14 Z M11.25 7 A0.75 0.75 0 0 1 12.75 7 V11 A0.75 0.75 0 0 1 11.25 11 Z M15.25 7 A0.75 0.75 0 0 1 16.75 7 V16 A0.75 0.75 0 0 1 15.25 16 Z",
           "mode": "fill"
@@ -64,12 +64,13 @@
     "customEditors": [
       {
         "id": "kanban",
-        "title": "Orca Docket",
-        "icon": "icons/docket-tab.png",
+        "title": "Agent Kanban",
+        "icon": "icons/kanban-tab.png",
         "filenames": [
+          "Agent Kanban",
           "Orca Docket"
         ],
-        "entry": "ui/docket.html"
+        "entry": "ui/kanban.html"
       }
     ]
   },

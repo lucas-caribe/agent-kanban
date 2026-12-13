@@ -1,7 +1,7 @@
 // The plugin's worker: finds the board of the focused workspace (or of the folder a tab is bound
-// to), runs the `docket` CLI for the pages (list, show, init, and the move, note and close writes),
+// to), runs the `kanban` CLI for the pages (list, show, init, and the move, note and close writes),
 // sends a card to an agent in Orca (Send to agent) and records that session on the card, reads the
-// live state of the sessions on a board's cards, shows and resumes them, and posts `docket.changed`
+// live state of the sessions on a board's cards, shows and resumes them, and posts `kanban.changed`
 // after its own writes.
 // Boards live in the CLI's central store; its registry maps each registered folder to its board.
 // It runs in Node with the user's access, which the sandboxed pages do not have.
@@ -36,7 +36,7 @@ import type {
   Surface,
   Where,
 } from './protocol'
-import { mapDocket, type DocketJson } from './docket'
+import { mapKanban, type KanbanJson } from './kanban'
 import { listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameOf } from './repo'
 import {
@@ -124,25 +124,25 @@ export const SEND_COOLDOWN = { ms: 5000 }
  * (tests shorten them). A launch waits for the chat session to come up, which takes longer than a send. */
 export const ORCA_TIMEOUTS = { listMs: 15_000, sendMs: 20_000, launchMs: 45_000 }
 
-/** The CLI's central store: $DOCKET_HOME, else ~/.local/share/orca-docket (cli/docket `store()`).
- * A relative DOCKET_HOME is refused: the worker and the CLI run in different folders. */
+/** The CLI's central store: $KANBAN_HOME, else ~/.local/share/agent-kanban (cli/kanban `store()`).
+ * A relative KANBAN_HOME is refused: the worker and the CLI run in different folders. */
 export function defaultStore(env: Record<string, string | undefined> = process.env): string {
-  const home = env.DOCKET_HOME
-  if (!home) return join(homedir(), '.local', 'share', 'orca-docket')
-  if (!isAbsolute(home)) throw new Error(`DOCKET_HOME must be an absolute path, not ${home}`)
+  const home = env.KANBAN_HOME
+  if (!home) return join(homedir(), '.local', 'share', 'agent-kanban')
+  if (!isAbsolute(home)) throw new Error(`KANBAN_HOME must be an absolute path, not ${home}`)
   return home
 }
 
-/** The tab placeholder: `<folder>/.orca-docket/Orca Docket` (the manifest's customEditors filename),
+/** The tab placeholder: `<folder>/.agent-kanban/Agent Kanban` (the manifest's customEditors filename),
  * in a folder whose .gitignore keeps it out of git. It holds the root of a board, which binds the
  * tab. The folder is a registered root or a workspace folder below one. */
-export const PLACEHOLDER_DIR = '.orca-docket'
-export const PLACEHOLDER = 'Orca Docket'
+export const PLACEHOLDER_DIR = '.agent-kanban'
+export const PLACEHOLDER = 'Agent Kanban'
 export const placeholderText = (root: string): string =>
-  `${JSON.stringify({ root, about: "Opens the Orca Docket tab on this folder's board." }, null, 2)}\n`
+  `${JSON.stringify({ root, about: "Opens the Agent Kanban tab on this folder's board." }, null, 2)}\n`
 
 /** A board the worker resolved: a registered folder's board in the store, or a roadmap repo. */
-export type Resolved = { kind: 'docket' | 'roadmap'; file: string; root: string; name: string }
+export type Resolved = { kind: 'kanban' | 'roadmap'; file: string; root: string; name: string }
 
 const trimSlash = (p: string) => p.replace(/\/+$/, '') || '/'
 /** The path with symlinks resolved, as the CLI registers it; the path itself when it does not exist. */
@@ -171,8 +171,8 @@ export function readRegistry(store: string): Record<string, string> {
 }
 
 /** A registered folder's board. */
-const docketBoard = (store: string, root: string, name: string): Resolved => ({
-  kind: 'docket',
+const kanbanBoard = (store: string, root: string, name: string): Resolved => ({
+  kind: 'kanban',
   file: join(store, `${name}.json`),
   root,
   name,
@@ -190,23 +190,23 @@ const roadmapBoard = (root: string): Resolved => ({
 export function boardOf(store: string, dir: string): Resolved | null {
   const registry = readRegistry(store)
   const root = real(dir)
-  if (registry[root]) return docketBoard(store, root, registry[root])
+  if (registry[root]) return kanbanBoard(store, root, registry[root])
   if (roadmapFiles(root)) return roadmapBoard(root)
   let d = root
   while (true) {
     const up = dirname(d)
     if (up === d) return null
     d = up
-    if (registry[d]) return docketBoard(store, d, registry[d])
+    if (registry[d]) return kanbanBoard(store, d, registry[d])
   }
 }
 
 const ref = (b: Resolved): BoardRef => ({ file: b.file, name: b.name, root: b.root, kind: b.kind })
 
-/** The docket CLI bundled in the plugin folder (cli/docket), found from this file's own location. It
+/** The kanban CLI bundled in the plugin folder (cli/kanban), found from this file's own location. It
  * is never looked up on the PATH or taken from a setting or a page, which the pages could change. */
 export function findCli(): string {
-  return fileURLToPath(new URL('../cli/docket', import.meta.url))
+  return fileURLToPath(new URL('../cli/kanban', import.meta.url))
 }
 
 /** A workspace on this machine: `hostId` is `local`, or null for a folder Orca records no host for.
@@ -214,7 +214,7 @@ export function findCli(): string {
 const isLocal = (w: { hostId: string | null }) => w.hostId === null || w.hostId === 'local'
 
 /** `cli` is for tests only: Orca calls activate(orca), so the bundled CLI is what runs. */
-/** Writes `<folder>/.orca-docket/Orca Docket` naming the board root `root` when it is missing or
+/** Writes `<folder>/.agent-kanban/Agent Kanban` naming the board root `root` when it is missing or
  * names another root, and the folder's .gitignore (`*`) when missing; answers the placeholder's path. */
 export function writePlaceholder(folder: string, root: string): string {
   // No write follows a symlink: the folder must be a real one, the .gitignore is created only when
@@ -268,13 +268,13 @@ export default function activate(
   orcaCli?: string | null,
   skillsDir?: string | null,
 ): void {
-  /** Read on each use, so a bad DOCKET_HOME fails the request that needs it, with its message. */
+  /** Read on each use, so a bad KANBAN_HOME fails the request that needs it, with its message. */
   const home = (): string => storeDir ?? defaultStore()
   const skills =
     skillsDir !== undefined ? skillsDir : storeDir === undefined ? defaultSkillsDir() : null
 
   // Agents find the boards through two files this worker keeps: the launcher, rewritten on every
-  // start so it runs this copy of the CLI, and the Claude skill that sends them to `docket prime`,
+  // start so it runs this copy of the CLI, and the Claude skill that sends them to `kanban prime`,
   // unless the person removed it from the panel.
   /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. */
   const agentCli = (): string => {
@@ -312,10 +312,10 @@ export default function activate(
       return `${shownPath(dirname(skills))} is missing, so Claude Code has not run here`
     if (place === 'outside-home') return `${shownPath(skills)} is outside your home folder`
     return skillState(skills).kind === 'other'
-      ? `something else is at ${shownPath(join(skills, 'orca-docket'))}`
+      ? `something else is at ${shownPath(join(skills, 'agent-kanban'))}`
       : null
   }
-  /** Whether agents know about the boards: the skill is Orca Docket's and in place. */
+  /** Whether agents know about the boards: the skill is Agent Kanban's and in place. */
   async function agents(): Promise<{ on: boolean; problem: string | null }> {
     await agentsReady
     const problem = blocked()
@@ -378,16 +378,16 @@ export default function activate(
    * roadmap repo that is one of Orca's local workspaces. Any other path is refused. */
   async function boundBoard(root: unknown): Promise<Resolved> {
     if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
-      throw new Error('This tab names no folder: open it again with Orca Docket: Open')
+      throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
     const r = real(root)
     const name = readRegistry(home())[r]
-    if (name) return remember(docketBoard(home(), r, name))!
+    if (name) return remember(kanbanBoard(home(), r, name))!
     if (roadmapFiles(r)) {
       const { workspaces } = await orca.host.call('workspace.list')
       if (workspaces.some((w) => isLocal(w) && real(w.path) === r))
         return remember(roadmapBoard(r))!
     }
-    throw new Error(`No board is registered for ${root}: run docket init there`)
+    throw new Error(`No board is registered for ${root}: run kanban init there`)
   }
 
   /** The board to show: the one a tab is bound to (`root`), else the focused workspace's. */
@@ -413,9 +413,9 @@ export default function activate(
   // variable reaches the CLI, so it never records the worker's own write as a session's.
   async function boardRaw(file: string | null, args: string[], cwd?: string): Promise<string> {
     const env = withoutSession({ ...process.env, PATH: searchPath() })
-    if (file) env.DOCKET_FILE = file
-    else delete env.DOCKET_FILE
-    env.DOCKET_HOME = home()
+    if (file) env.KANBAN_FILE = file
+    else delete env.KANBAN_FILE
+    env.KANBAN_HOME = home()
     try {
       return (await run(cli, args, { env, cwd, maxBuffer: 64 << 20, timeout: CLI_TIMEOUT_MS }))
         .stdout
@@ -479,8 +479,8 @@ export default function activate(
     if (b.kind === 'roadmap')
       return mapRoadmap(JSON.parse(await cardRaw(b.root, ['json'])) as RoadmapJson, b.name)
     if (!existsSync(b.file))
-      throw new Error(`Board ${b.name} for ${b.root} is missing; run docket init there`)
-    return mapDocket((await board(b.file, ['list', '--json', '-a'])) as DocketJson)
+      throw new Error(`Board ${b.name} for ${b.root} is missing; run kanban init there`)
+    return mapKanban((await board(b.file, ['list', '--json', '-a'])) as KanbanJson)
   }
   /** Every card of a board, whichever kind it is. */
   function listOf(b: Resolved): Promise<Listed> {
@@ -496,7 +496,7 @@ export default function activate(
     return read
   }
   async function showOf(b: Resolved, id: string): Promise<Card> {
-    if (b.kind === 'docket') return (await board(b.file, ['show', id, '--json'])) as Card
+    if (b.kind === 'kanban') return (await board(b.file, ['show', id, '--json'])) as Card
     // A roadmap card comes from the list already read, not from another `card json` run.
     const card = (await listOf(b)).cards.find((c) => c.id === id)
     if (!card) throw new Error(`No card ${id}`)
@@ -515,11 +515,11 @@ export default function activate(
   const rootOf = (input: unknown): unknown =>
     input && typeof input === 'object' ? (input as { root?: unknown }).root : undefined
 
-  orca.panels.handle('docket.where', async (input) => {
+  orca.panels.handle('kanban.where', async (input) => {
     return where(rootOf(input))
   })
 
-  orca.panels.handle('docket.list', async (input) => {
+  orca.panels.handle('kanban.list', async (input) => {
     const root = rootOf(input)
     const w = await where(root)
     const b = resolvedOf(w)
@@ -527,7 +527,7 @@ export default function activate(
       return { updated: '', cards: [], mtime: 0, board: null, workspace: w.workspace, statuses: [] }
     const m = mtimeOf(b)
     const out = await listOf(b)
-    // The list carries no long text (Orca caps an answer at 1 MiB); docket.show answers the full card.
+    // The list carries no long text (Orca caps an answer at 1 MiB); kanban.show answers the full card.
     const cards = out.cards.map((c) => {
       const {
         what: _what,
@@ -548,7 +548,7 @@ export default function activate(
     }
   })
 
-  orca.panels.handle('docket.show', async ({ id, board: b }) => {
+  orca.panels.handle('kanban.show', async ({ id, board: b }) => {
     if (!ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     const board = b === undefined ? (await focusedBoard()).board : trusted(b)
     if (!board) throw new Error('This workspace has no board')
@@ -577,7 +577,7 @@ export default function activate(
     // would append the note twice; the panels reload on their own from the event or their next poll.
     try {
       const m = mtimeOf(board)
-      orca.panels.post('docket.changed', { mtime: m, board: file })
+      orca.panels.post('kanban.changed', { mtime: m, board: file })
       return { card: await showOf(board, id), mtime: m }
     } catch (raw) {
       const e = raw as Failure
@@ -592,24 +592,24 @@ export default function activate(
     return value
   }
 
-  orca.panels.handle('docket.move', ({ id, status, board: b }) => {
+  orca.panels.handle('kanban.move', ({ id, status, board: b }) => {
     if (!STATUSES.includes(status)) throw new Error(`Status must be one of ${STATUSES.join(', ')}`)
     return write(b, id, 'move', status)
   })
-  orca.panels.handle('docket.note', ({ id, text: t, board: b }) =>
+  orca.panels.handle('kanban.note', ({ id, text: t, board: b }) =>
     write(b, id, 'note', text(t, 'Note')),
   )
-  orca.panels.handle('docket.close', ({ id, verdict, board: b }) =>
+  orca.panels.handle('kanban.close', ({ id, verdict, board: b }) =>
     write(b, id, 'close', text(verdict, 'Verdict', true)),
   )
 
   // The panel's poll: the board is resolved each time, then its file is checked.
-  orca.panels.handle('docket.mtime', async (input) => {
+  orca.panels.handle('kanban.mtime', async (input) => {
     const b = resolvedOf(await where(rootOf(input)))
     return { mtime: mtimeOf(b), board: b?.file ?? null }
   })
 
-  // Create the board: `docket init` in the given workspace's folder, which the caller resolved from
+  // Create the board: `kanban init` in the given workspace's folder, which the caller resolved from
   // focus once. The board is read back from that same folder, never from focus.
   async function createBoard(workspace: Where['workspace']): Promise<Resolved> {
     if (!workspace) throw new Error('No workspace is focused')
@@ -617,19 +617,19 @@ export default function activate(
       throw new Error('Boards are local only: this workspace is on another host')
     await boardRaw(null, ['init'], workspace.root)
     const board = remember(boardOf(home(), workspace.root))
-    if (!board) throw new Error('docket init ran but no board was found')
-    orca.panels.post('docket.changed', { mtime: mtimeOf(board), board: board.file })
+    if (!board) throw new Error('kanban init ran but no board was found')
+    orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
     return board
   }
   // Create board here: only when no board sits at or above the focused workspace's folder. The folder
   // comes from Orca, never from the page.
-  orca.panels.handle('docket.init', async () => {
+  orca.panels.handle('kanban.init', async () => {
     const w = await where()
     if (w.board) throw new Error(`This workspace already has a board: ${w.board.file}`)
     return { board: ref(await createBoard(w.workspace)) }
   })
 
-  // Orca Docket: Open. Opens the board in a tab on the placeholder in the focused workspace's own
+  // Agent Kanban: Open. Opens the board in a tab on the placeholder in the focused workspace's own
   // folder, creating the board first when none sits at or above the workspace. The placeholder (and
   // its folder's .gitignore) is written when it is missing or names another board root, so the tab
   // always opens inside the focused workspace, whether its folder is the board's root or below it.
@@ -647,7 +647,7 @@ export default function activate(
   // Requests run one after another, each resolving the focused workspace when its turn comes, so a
   // double click creates the board once and a request after focus moved opens its own workspace's board.
   let opening: Promise<unknown> = Promise.resolve()
-  orca.panels.handle('docket.openTab', () => {
+  orca.panels.handle('kanban.openTab', () => {
     const run = opening.then(openTab, openTab)
     opening = run.catch(() => undefined)
     return run
@@ -662,7 +662,7 @@ export default function activate(
   // is Orca's CLI (`orca agent launch --surface chat`, the host API has no chat launch): its answer
   // says what started, and a fallback to a terminal still counts as sent.
   const granted = (...kinds: string[]) => kinds.every((k) => orca.grantedCapabilities.includes(k))
-  /** Terminals this worker sent a card to: the only ones docket.showAgent focuses. */
+  /** Terminals this worker sent a card to: the only ones kanban.showAgent focuses. */
   const sentTo = new Set<string>()
   /** Per target (its key: a terminal, or a workspace for a new agent), when it takes a send again:
    * Infinity while one is in flight, then the end of its cooldown. */
@@ -733,8 +733,8 @@ export default function activate(
   async function sendable(id: unknown, b: unknown): Promise<{ card: Card; prompt: string }> {
     const board = trusted(b)
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
-    if (board.kind !== 'docket')
-      throw new Error('Only a docket board card goes to an agent: the prompt names the docket CLI')
+    if (board.kind !== 'kanban')
+      throw new Error('Only a kanban board card goes to an agent: the prompt names the kanban CLI')
     const card = await showOf(board, id)
     if (card.id !== id) throw new Error(`No card ${id}`)
     // A store other than the CLI's default goes into the prompt, so the agent reads the same board.
@@ -801,7 +801,7 @@ export default function activate(
     }
   }
 
-  orca.panels.handle('docket.sendPreview', async ({ id, board: b }) => {
+  orca.panels.handle('kanban.sendPreview', async ({ id, board: b }) => {
     const { prompt } = await sendable(id, b)
     return {
       prompt,
@@ -811,14 +811,14 @@ export default function activate(
     }
   })
 
-  orca.panels.handle('docket.setSurface', async ({ surface }) => {
+  orca.panels.handle('kanban.setSurface', async ({ surface }) => {
     const s = parseSurface(surface)
     if (!s) throw new Error('surface must be chat or terminal')
     await orca.storage.set(SURFACE_KEY, s)
     return { surface: s }
   })
 
-  orca.panels.handle('docket.send', async ({ id, board: b, target, prompt: seen, surface: sf }) => {
+  orca.panels.handle('kanban.send', async ({ id, board: b, target, prompt: seen, surface: sf }) => {
     const { card, prompt } = await sendable(id, b)
     if (seen !== prompt)
       throw new Error('The card changed since the preview: look at the prompt again before sending')
@@ -996,7 +996,7 @@ export default function activate(
     try {
       const board = trusted(b)
       await boardRaw(board.file, args)
-      orca.panels.post('docket.changed', { mtime: mtimeOf(board), board: board.file })
+      orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
       return null
     } catch (raw) {
       const message = String((raw as Failure)?.message ?? raw)
@@ -1005,16 +1005,16 @@ export default function activate(
     }
   }
 
-  /** Card `id` of docket board `b`, read by the worker, for a request about its sessions. */
+  /** Card `id` of kanban board `b`, read by the worker, for a request about its sessions. */
   async function sessionCard(b: unknown, id: unknown): Promise<Card> {
     const board = trusted(b)
-    if (board.kind !== 'docket') throw new Error('Only a docket board card records sessions')
+    if (board.kind !== 'kanban') throw new Error('Only a kanban board card records sessions')
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     return showOf(board, id)
   }
 
   // Show: a terminal this worker sent a card to, or one recorded on the card the page names.
-  orca.panels.handle('docket.showAgent', async ({ terminalId, board: b, id }) => {
+  orca.panels.handle('kanban.showAgent', async ({ terminalId, board: b, id }) => {
     if (typeof terminalId !== 'string' || !terminalId)
       throw new Error('Only an agent a card was sent to opens from here')
     if (b !== undefined || id !== undefined) {
@@ -1029,9 +1029,9 @@ export default function activate(
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
   // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
   // host `agents.list` once for each workspace a terminal session names.
-  orca.panels.handle('docket.sessions', async ({ board: b }): Promise<LiveSessions> => {
+  orca.panels.handle('kanban.sessions', async ({ board: b }): Promise<LiveSessions> => {
     const board = trusted(b)
-    if (board.kind !== 'docket') return { sessions: {}, workspaces: {} }
+    if (board.kind !== 'kanban') return { sessions: {}, workspaces: {} }
     const sessions = (await listOf(board)).cards.flatMap((c) => c.sessions ?? [])
     if (!sessions.length) return { sessions: {}, workspaces: {} }
     const failed = (what: string) => (raw: unknown) => {
@@ -1073,7 +1073,7 @@ export default function activate(
 
   // Resume: a closed terminal session recorded on the card, by its agent session id, in its own
   // workspace. The new terminal is recorded on the same entry; nothing else on the card changes.
-  orca.panels.handle('docket.resume', async ({ id, board: b, resume }) => {
+  orca.panels.handle('kanban.resume', async ({ id, board: b, resume }) => {
     const card = await sessionCard(b, id)
     const s =
       typeof resume === 'string' && resume
@@ -1104,14 +1104,14 @@ export default function activate(
     return { terminalId, started, ...(cardError ? { cardError } : {}) }
   })
 
-  orca.panels.handle('docket.agents', () => agents())
-  // Remove deletes only Orca Docket's skill folder and keeps the choice, so a restart does not put it
+  orca.panels.handle('kanban.agents', () => agents())
+  // Remove deletes only Agent Kanban's skill folder and keeps the choice, so a restart does not put it
   // back; Add forgets the choice and writes the skill again.
-  orca.panels.handle('docket.setAgents', async ({ on }) => {
+  orca.panels.handle('kanban.setAgents', async ({ on }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
     const problem = blocked()
-    if (problem) throw new Error(`Orca Docket leaves the skill alone: ${problem}`)
+    if (problem) throw new Error(`Agent Kanban leaves the skill alone: ${problem}`)
     if (on) {
       await orca.storage.delete(AGENTS_KEY)
       installAgents()

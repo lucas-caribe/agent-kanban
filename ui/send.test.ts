@@ -23,7 +23,7 @@ const card = (id: string, extra: Partial<Card> = {}): Card => ({
   verdict: null,
   ...extra,
 })
-const B = { file: '/store/projects.json', name: 'projects', root: '/work', kind: 'docket' as const }
+const B = { file: '/store/projects.json', name: 'projects', root: '/work', kind: 'kanban' as const }
 const NEW: SendTarget = {
   kind: 'new',
   key: 'new:w1',
@@ -40,7 +40,7 @@ const IDLE: SendTarget = {
   label: 'Reviewing <b>',
 }
 const PROMPT =
-  'Board card web-1: Card web-1. Details: ~/Documents/orca-docket/cli/docket --board projects show web-1'
+  'Board card web-1: Card web-1. Details: ~/Documents/agent-kanban/cli/kanban --board projects show web-1'
 
 function worker(
   log: [string, unknown][],
@@ -51,14 +51,14 @@ function worker(
     request: async (name, input) => {
       log.push([name, input])
       if (fail[name]) throw new Error(fail[name])
-      if (name === 'docket.list')
+      if (name === 'kanban.list')
         return { updated: 'u', mtime: 1, cards: [card('web-1'), card('web-2')], board: B }
-      if (name === 'docket.show') return { card: card((input as any).id) }
-      if (name === 'docket.sendPreview')
+      if (name === 'kanban.show') return { card: card((input as any).id) }
+      if (name === 'kanban.sendPreview')
         return { prompt: PROMPT, targets: previews.shift() ?? [IDLE, NEW] }
-      if (name === 'docket.send')
+      if (name === 'kanban.send')
         return { target: (input as any).target.kind === 'new' ? NEW : IDLE, terminalId: 't-new' }
-      if (name === 'docket.showAgent') return { focused: true }
+      if (name === 'kanban.showAgent') return { focused: true }
       throw new Error(`unexpected ${name}`)
     },
   }
@@ -81,11 +81,11 @@ test('the preview asks the worker for the open card, picks the first target, and
   store.pickTarget('agent:t9')
   assert.equal(await store.send(), true)
   assert.deepEqual(
-    log.filter(([n]) => n.startsWith('docket.send')),
+    log.filter(([n]) => n.startsWith('kanban.send')),
     [
-      ['docket.sendPreview', { id: 'web-1', board: B.file }],
+      ['kanban.sendPreview', { id: 'web-1', board: B.file }],
       [
-        'docket.send',
+        'kanban.send',
         { id: 'web-1', board: B.file, target: { kind: 'agent', terminalId: 't9' }, prompt: PROMPT },
       ],
     ],
@@ -94,11 +94,11 @@ test('the preview asks the worker for the open card, picks the first target, and
   assert.deepEqual(store.state.sent, { id: 'web-1', target: IDLE, terminalId: 't-new' })
   // No write: the card is not moved or noted.
   assert.equal(
-    log.some(([n]) => ['docket.move', 'docket.note', 'docket.close'].includes(n)),
+    log.some(([n]) => ['kanban.move', 'kanban.note', 'kanban.close'].includes(n)),
     false,
   )
   await store.showAgent()
-  assert.deepEqual(log[log.length - 1], ['docket.showAgent', { terminalId: 't-new' }])
+  assert.deepEqual(log[log.length - 1], ['kanban.showAgent', { terminalId: 't-new' }])
 })
 
 test('a refused send keeps the preview open with the error and the refreshed list; another card or Cancel drops it', async () => {
@@ -106,7 +106,7 @@ test('a refused send keeps the preview open with the error and the refreshed lis
   const refused =
     'That session is not an agent waiting at its prompt in projects now. Nothing was sent: pick again from the refreshed list.'
   // The first preview lists the idle agent; by the refusal Orca lists only a new agent.
-  const store = createStore(worker(log, { 'docket.send': refused }, [[IDLE, NEW], [NEW]]))
+  const store = createStore(worker(log, { 'kanban.send': refused }, [[IDLE, NEW], [NEW]]))
   await store.load()
   await store.open('web-1')
   await store.startSend()
@@ -116,7 +116,7 @@ test('a refused send keeps the preview open with the error and the refreshed lis
   assert.deepEqual(store.state.sending?.targets, [NEW])
   assert.equal(store.state.sending?.choice, 'new:w1')
   assert.equal(store.state.sending?.pending, false)
-  assert.deepEqual(log.filter(([n]) => n === 'docket.sendPreview').length, 2)
+  assert.deepEqual(log.filter(([n]) => n === 'kanban.sendPreview').length, 2)
   assert.equal(store.state.sent, null)
   await store.open('web-2')
   assert.equal(store.state.sending, null)
@@ -127,13 +127,13 @@ test('a refused send keeps the preview open with the error and the refreshed lis
 
 test('a failed preview shows the error and opens nothing', async () => {
   const store = createStore(
-    worker([], { 'docket.sendPreview': 'Only a docket board card goes to an agent' }),
+    worker([], { 'kanban.sendPreview': 'Only a kanban board card goes to an agent' }),
   )
   await store.load()
   await store.open('web-1')
   await store.startSend()
   assert.equal(store.state.sending, null)
-  assert.match(store.state.error, /docket board/)
+  assert.match(store.state.error, /kanban board/)
 })
 
 test('choiceOf sends ids only', () => {
@@ -155,7 +155,7 @@ const ds: DetailState = {
   sent: null,
 }
 
-test('the detail header offers Send to agent, on a docket board and an open card only; open, it closes the preview', () => {
+test('the detail header offers Send to agent, on a kanban board and an open card only; open, it closes the preview', () => {
   const c = card('web-1')
   assert.match(
     detailHtml([c], c, ds),
@@ -298,7 +298,7 @@ test('while a send is in flight the preview cannot be closed, from the header or
   const base = worker(log)
   const store = createStore({
     request: async (name, input) =>
-      name === 'docket.send' ? (await gate, base.request(name, input)) : base.request(name, input),
+      name === 'kanban.send' ? (await gate, base.request(name, input)) : base.request(name, input),
   })
   await store.load()
   await store.open('web-1')
@@ -316,7 +316,7 @@ test('while a send is in flight the preview cannot be closed, from the header or
   assert.equal(await store.send(), false)
   release()
   assert.equal(await sending, true)
-  assert.equal(log.filter(([n]) => n === 'docket.send').length, 1)
+  assert.equal(log.filter(([n]) => n === 'kanban.send').length, 1)
   assert.equal(store.cancelSend(), true)
 })
 
@@ -376,7 +376,7 @@ test('a send still out holds the card when its detail is closed and opened again
   let sends = 0
   const store = createStore({
     request: async (name, input) => {
-      if (name === 'docket.send' && sends++ === 0 && !(await gate)) {
+      if (name === 'kanban.send' && sends++ === 0 && !(await gate)) {
         log.push([name, input])
         throw new Error('That target is gone. Nothing was sent')
       }
@@ -406,10 +406,10 @@ test('a send still out holds the card when its detail is closed and opened again
   assert.equal(await first, false)
   assert.equal(store.state.error, '')
   assert.equal(store.state.sending?.pending, false)
-  assert.equal(log.filter(([n]) => n === 'docket.send').length, 1)
+  assert.equal(log.filter(([n]) => n === 'kanban.send').length, 1)
   // Now the card can go.
   assert.equal(await store.send(), true)
-  assert.equal(log.filter(([n]) => n === 'docket.send').length, 2)
+  assert.equal(log.filter(([n]) => n === 'kanban.send').length, 2)
 })
 
 // Chat | Terminal: what a new agent opens in, picked in the footer of the send menu.
@@ -540,13 +540,13 @@ test('the store takes the remembered surface from the preview, saves a pick, and
   let remembered: unknown = 'terminal'
   const store = createStore({
     request: async (name, input) => {
-      if (name === 'docket.sendPreview')
+      if (name === 'kanban.sendPreview')
         return { ...(await base.request(name, input)), surface: remembered }
-      if (name === 'docket.setSurface') {
+      if (name === 'kanban.setSurface') {
         log.push([name, input])
         return input
       }
-      if (name === 'docket.send') {
+      if (name === 'kanban.send') {
         await base.request(name, input)
         return {
           target: NEW,
@@ -572,11 +572,11 @@ test('the store takes the remembered surface from the preview, saves a pick, and
   store.pickSurface('tab' as never)
   assert.equal(store.state.sending!.surface, 'chat')
   assert.deepEqual(
-    log.filter(([n]) => n === 'docket.setSurface'),
-    [['docket.setSurface', { surface: 'chat' }]],
+    log.filter(([n]) => n === 'kanban.setSurface'),
+    [['kanban.setSurface', { surface: 'chat' }]],
   )
   assert.equal(await store.send(), true)
-  const sent = log.find(([n]) => n === 'docket.send')![1] as any
+  const sent = log.find(([n]) => n === 'kanban.send')![1] as any
   assert.deepEqual(sent.target, { kind: 'new', workspaceId: 'w1' })
   assert.equal(sent.surface, 'chat')
   assert.deepEqual(store.state.sent?.started, {
@@ -594,7 +594,7 @@ test('the store takes the remembered surface from the preview, saves a pick, and
 
 test('a failed save keeps the pick for this send, and the switch does nothing while a send is out', async () => {
   const log: [string, unknown][] = []
-  const store = createStore(worker(log, { 'docket.setSurface': 'storage is down' }))
+  const store = createStore(worker(log, { 'kanban.setSurface': 'storage is down' }))
   await store.load()
   await store.open('web-1')
   await store.startSend()
@@ -604,7 +604,7 @@ test('a failed save keeps the pick for this send, and the switch does nothing wh
   assert.equal(store.state.sending!.surface, 'terminal')
   assert.equal(store.state.error, '')
   assert.equal(await store.send(), true)
-  assert.equal((log.find(([n]) => n === 'docket.send')![1] as any).surface, 'terminal')
+  assert.equal((log.find(([n]) => n === 'kanban.send')![1] as any).surface, 'terminal')
   const other = createStore(worker([]))
   await other.load()
   await other.open('web-1')
@@ -620,10 +620,10 @@ test('a preview reloaded after a refusal keeps the surface on screen; a fresh pr
   const base = worker(log, {}, [[IDLE, NEW], [NEW]])
   const store = createStore({
     request: async (name, input) => {
-      if (name === 'docket.sendPreview')
+      if (name === 'kanban.sendPreview')
         return { ...(await base.request(name, input)), surface: stored }
-      if (name === 'docket.setSurface') return input
-      if (name === 'docket.send') throw new Error('That target is gone. Nothing was sent')
+      if (name === 'kanban.setSurface') return input
+      if (name === 'kanban.send') throw new Error('That target is gone. Nothing was sent')
       return base.request(name, input)
     },
   })
@@ -647,20 +647,20 @@ test('a preview reloaded after a refusal keeps the surface on screen; a fresh pr
   assert.equal(store.state.sending!.surface, 'terminal')
 })
 
-test("the page waits longer for docket.send than the worker's longest path, and within Orca's 120 s cap", () => {
+test("the page waits longer for kanban.send than the worker's longest path, and within Orca's 120 s cap", () => {
   // The card read, the target recheck (chat list) and the chat launch, in the worker.
   const path = CLI_TIMEOUT_MS + ORCA_TIMEOUTS.listMs + ORCA_TIMEOUTS.launchMs
   assert.ok(SEND_TIMEOUT_MS > path, `${SEND_TIMEOUT_MS} must exceed ${path}`)
   assert.ok(SEND_TIMEOUT_MS <= 120_000)
 })
 
-test('docket.send is asked with that timeout, and a page timeout says the card may have been sent', async () => {
+test('kanban.send is asked with that timeout, and a page timeout says the card may have been sent', async () => {
   const log: [string, unknown, unknown][] = []
   const base = worker([])
   let lose = true
   const store = createStore({
     request: async (name, input, options) => {
-      if (name === 'docket.send') {
+      if (name === 'kanban.send') {
         log.push([name, input, options])
         if (lose) throw Object.assign(new Error('Request timed out'), { code: 'timeout' })
       }
@@ -687,7 +687,7 @@ test('without a chat available the preview uses Terminal unsaved, and Chat canno
   const base = worker(log)
   const store = createStore({
     request: async (name, input) =>
-      name === 'docket.sendPreview'
+      name === 'kanban.sendPreview'
         ? { ...(await base.request(name, input)), surface: 'chat', canChat: false }
         : base.request(name, input),
   })
@@ -699,12 +699,12 @@ test('without a chat available the preview uses Terminal unsaved, and Chat canno
   store.pickSurface('chat')
   assert.equal(store.state.sending!.surface, 'terminal')
   assert.equal(
-    log.some(([n]) => n === 'docket.setSurface'),
+    log.some(([n]) => n === 'kanban.setSurface'),
     false,
   )
   store.pickTarget('new:w1')
   assert.equal(await store.send(), true)
-  assert.equal((log.find(([n]) => n === 'docket.send')![1] as any).surface, 'terminal')
+  assert.equal((log.find(([n]) => n === 'kanban.send')![1] as any).surface, 'terminal')
 })
 
 test('the footer disables Chat, with the reason, when no chat can start', () => {
@@ -738,12 +738,12 @@ test('a preview refreshed after a refusal follows chat availability and keeps th
     let previews = 0
     const store = createStore({
       request: async (name, input) => {
-        if (name === 'docket.sendPreview')
+        if (name === 'kanban.sendPreview')
           return {
             ...(await base.request(name, input)),
             ...(previews++ === 0 ? { canChat: true, surface: onScreen } : fresh),
           }
-        if (name === 'docket.send') throw new Error('That target is gone. Nothing was sent')
+        if (name === 'kanban.send') throw new Error('That target is gone. Nothing was sent')
         return base.request(name, input)
       },
     })
@@ -757,8 +757,8 @@ test('a preview refreshed after a refusal follows chat availability and keeps th
     assert.equal(store.state.sending!.surface, expected)
     // Only the person's own pick was saved; the refresh saved nothing.
     assert.deepEqual(
-      log.filter(([n]) => n === 'docket.setSurface'),
-      [['docket.setSurface', { surface: onScreen }]],
+      log.filter(([n]) => n === 'kanban.setSurface'),
+      [['kanban.setSurface', { surface: onScreen }]],
     )
   }
 })

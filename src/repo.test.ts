@@ -12,7 +12,7 @@ const git = (cwd: string, ...args: string[]) =>
     cwd,
     stdio: 'pipe',
   })
-const top = () => realpathSync(mkdtempSync(join(tmpdir(), 'docket-repo-')))
+const top = () => realpathSync(mkdtempSync(join(tmpdir(), 'kanban-repo-')))
 
 test("a repo, a folder inside it and each of its worktrees go by the repo folder's name", () => {
   const t = top()
@@ -99,10 +99,10 @@ test("a git directory counts only when it holds HEAD; a symlinked workspace goes
   mkdirSync(pointed)
   writeFileSync(join(pointed, '.git'), `gitdir: ${join(t, 'empty-gitdir')}\n`)
   assert.equal(gitCommonDir(pointed), null)
-  const repo = join(t, 'orca-docket')
+  const repo = join(t, 'agent-kanban')
   git(t, 'init', '-q', repo)
   const link = join(t, 'elsewhere')
   symlinkSync(repo, link)
   assert.equal(gitCommonDir(link), join(repo, '.git'))
-  assert.equal(repoNameOf(link), 'orca-docket')
+  assert.equal(repoNameOf(link), 'agent-kanban')
 })

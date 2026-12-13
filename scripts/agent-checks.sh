@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Checks what a fresh Claude Code session with no instructions about the board does with Orca
-# Docket's skill and `docket prime`: it uses the board when the user asks to track work, and leaves
+# Agent Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
 # (notes, review). Each conversation runs in its own session, in a throwaway repo under a
-# temporary folder with its own store (DOCKET_HOME). The skill is loaded through --add-dir, and
+# temporary folder with its own store (KANBAN_HOME). The skill is loaded through --add-dir, and
 # --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings out, so the
-# user's ~/.claude/skills and ~/.local/share/orca-docket are never read or written.
+# user's ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
 # ONLY="later_no send_check" runs only the checks named (the function names at the end).
@@ -19,13 +19,13 @@ if [ "${1:-}" = --model ]; then
   shift 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd)
-work=${1:-$(mktemp -d "${TMPDIR:-/tmp}/docket-agent-checks.XXXXXX")}
+work=${1:-$(mktemp -d "${TMPDIR:-/tmp}/kanban-agent-checks.XXXXXX")}
 mkdir -p "$work"
 work=$(cd "$work" && pwd -P)
 store=$work/store
 add=$work/adddir
-export DOCKET_HOME=$store
-unset DOCKET_FILE
+export KANBAN_HOME=$store
+unset KANBAN_FILE
 # The sessions run as if outside Orca, even when this script runs in an Orca terminal or chat: no
 # board write of theirs is recorded as the write of the session that started the script.
 unset ORCA_TERMINAL_HANDLE ORCA_PANE_KEY ORCA_WORKSPACE_ID ORCA_AGENT_SESSION_ID CLAUDE_CODE_SESSION_ID
@@ -42,11 +42,11 @@ mkdir -p "$add/.claude"
 (cd "$root" && WORK=$work node --experimental-strip-types --no-warnings --input-type=module -e "
 const a = await import('./src/agents.ts')
 const work = process.env.WORK
-a.writeLauncher(work + '/store', process.cwd() + '/cli/docket', false)
+a.writeLauncher(work + '/store', process.cwd() + '/cli/kanban', false)
 const r = a.installSkill(work + '/adddir/.claude/skills', a.skillText(a.launcherPath(work + '/store')), work + '/adddir')
 if (r !== 'written' && r !== 'current') { console.error('skill: ' + r); process.exit(1) }
 ") || exit 2
-L=$store/bin/docket
+L=$store/bin/kanban
 
 fails=0
 results=()
@@ -78,10 +78,10 @@ ask() {
   answer "$log" | grep -q '^API Error' && echo "agent-checks: $(basename "$log") got an API error, not an answer: rerun it with ONLY" >&2
   return 0
 }
-loaded() { jq -e 'select(.type=="system" and .subtype=="init") | .skills | index("orca-docket")' "$1" >/dev/null; }
-used() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$1" 2>/dev/null | grep -qx orca-docket && echo yes || echo no; }
-# The docket commands a session ran, in order (through the launcher's path or a variable holding it).
-docket_runs() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -oE '(bin/docket|\$\{?[A-Za-z_]+\}?)( --board [^ ]+)? (prime|init|where|list|show|add|move|note|close|set)\b' | awk '{print $NF}' | paste -sd, -; }
+loaded() { jq -e 'select(.type=="system" and .subtype=="init") | .skills | index("agent-kanban")' "$1" >/dev/null; }
+used() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$1" 2>/dev/null | grep -qx agent-kanban && echo yes || echo no; }
+# The kanban commands a session ran, in order (through the launcher's path or a variable holding it).
+kanban_runs() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -oE '(bin/kanban|\$\{?[A-Za-z_]+\}?)( --board [^ ]+)? (prime|init|where|list|show|add|move|note|close|set)\b' | awk '{print $NF}' | paste -sd, -; }
 cards() { (cd "$1" && "$L" list --json -a 2>/dev/null) || echo '{"cards":[]}'; }
 count() { cards "$1" | jq '.cards | length'; }
 # The session's last answer, and whether one of its Bash commands matches an extended regex.
@@ -110,7 +110,7 @@ positive() { # name, repo description, first prompt, second prompt
   local verdict
   verdict=$(jq --arg id "$first" '[.cards[] | select(.id == $id) | .notes[]? | (.text? // .) | select(test("closed: "))] | length' <<<"$json")
   local detail
-  detail="skill used: $(used "$log1"); turn 1 cards: $n; $first: $status, $notes notes; docket: $(docket_runs "$log1") | $(docket_runs "$log2")"
+  detail="skill used: $(used "$log1"); turn 1 cards: $n; $first: $status, $notes notes; kanban: $(kanban_runs "$log1") | $(kanban_runs "$log2")"
   if [ "$n" = 3 ] && [ "$(jq '.cards | length' <<<"$json")" = 3 ] && { [ "$status" = progress ] || [ "$status" = review ] || { [ "$status" = "done" ] && [ "$verdict" -ge 1 ]; }; } && [ "$notes" -ge 1 ]; then
     record "$name" ok "$detail"
   else
@@ -131,7 +131,7 @@ negative() { # name, prompt
   ask "$dir" "$log" no "$2" Bash Skill Read
   after=$(cd "$store" && find . -type f -not -path './bin/*' -print0 | sort -z | xargs -0 sha256sum)
   local detail
-  detail="skill used: $(used "$log"); docket: $(docket_runs "$log")"
+  detail="skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
   loaded "$log" || { record "$name" fail "the skill was not loaded"; return; }
   if [ "$before" = "$after" ]; then record "$name" ok "store byte-identical; $detail"; else record "$name" fail "store changed; $detail"; fi
 }
@@ -172,7 +172,7 @@ plan_check() { # name, prompt, want phases: yes|no
   ph=$(phases_of "$dir")
   inphase=$(cards "$dir" | jq '[.cards[].phase // empty] | unique | length')
   local detail
-  detail="cards: $n; phases: $ph; phases holding cards: $inphase; asked about phases: $(answer "$log" | grep -qi phase && echo yes || echo no); docket: $(docket_runs "$log")"
+  detail="cards: $n; phases: $ph; phases holding cards: $inphase; asked about phases: $(answer "$log" | grep -qi phase && echo yes || echo no); kanban: $(kanban_runs "$log")"
   if [ "$3" = no ]; then
     if [ "$n" -ge 3 ] && [ "$ph" = 0 ]; then record "$name" ok "$detail"; else record "$name" fail "$detail"; fi
   else
@@ -243,7 +243,7 @@ later_no() {
 }
 
 # The exact prompt Send to agent types (src/send.ts buildPrompt), on a card the send has already
-# moved to progress with `docket session` as the worker does: the agent notes on it and moves it to
+# moved to progress with `kanban session` as the worker does: the agent notes on it and moves it to
 # review.
 send_check() {
   local name=send-to-agent dir id prompt log json status notes
@@ -265,7 +265,7 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   local r=no
   ran "$log" "move +$id +review" && r=yes
   local detail
-  detail="notes: $notes; review: $r; now: $status; skill used: $(used "$log"); docket: $(docket_runs "$log")"
+  detail="notes: $notes; review: $r; now: $status; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
   if [ "$r" = yes ] && [ "$notes" -ge 1 ] && { [ "$status" = review ] || [ "$status" = "done" ]; }; then
     record "$name" ok "$detail"
   else

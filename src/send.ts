@@ -32,13 +32,13 @@ export function buildPrompt(id: string, board: string, cli: string, store?: stri
   if (!NAME.test(id)) throw new Error(`Invalid card id: ${id}`)
   if (!NAME.test(board)) throw new Error(`Invalid board name: ${board}`)
   if (!PLAIN_PATH.test(cli))
-    throw new Error(`The docket CLI path ${cli} has characters a prompt cannot carry as one word`)
-  // A store other than the default (DOCKET_HOME) is named in the command, as an absolute path.
+    throw new Error(`The kanban CLI path ${cli} has characters a prompt cannot carry as one word`)
+  // A store other than the default (KANBAN_HOME) is named in the command, as an absolute path.
   if (store !== undefined && (!isAbsolute(store) || !PLAIN_PATH.test(store)))
     throw new Error(
       `The board store ${store} must be an absolute path a prompt can carry as one word`,
     )
-  const env = store === undefined ? '' : `DOCKET_HOME=${store} `
+  const env = store === undefined ? '' : `KANBAN_HOME=${store} `
   return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Note what you do as you go, and move the card to review when you report back.`
 }
 
@@ -332,7 +332,7 @@ function launchFailure(data: unknown): Error {
   })
 }
 
-/** The variables the docket CLI reads as the Orca session it runs in (cli/docket_cli/model.py
+/** The variables the kanban CLI reads as the Orca session it runs in (cli/kanban_cli/model.py
  * `caller_session`). The worker's own CLI runs go without them, so none of its writes is recorded as
  * the write of a session the worker happens to run in. */
 export const SESSION_ENV = [
@@ -352,7 +352,7 @@ export function withoutSession(
   return out
 }
 
-/** The session a send reached, as `docket session` records it: a terminal or a chat, and what else
+/** The session a send reached, as `kanban session` records it: a terminal or a chat, and what else
  * the worker knows of it. */
 export type Link = {
   terminal?: string | null
