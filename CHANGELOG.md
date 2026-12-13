@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.4.0...v0.5.0) (2026-12-13)
+
+
+### Features
+
+* Close the send receipt after a few seconds ([#40](https://github.com/lucas-caribe/agent-kanban/issues/40)) ([d357ac6](https://github.com/lucas-caribe/agent-kanban/commit/d357ac654081f1f12e4b223cd5a93c96e4244b78))
+* Open Send to agent and Close card as dialogs ([#36](https://github.com/lucas-caribe/agent-kanban/issues/36)) ([215d08b](https://github.com/lucas-caribe/agent-kanban/commit/215d08b9e8ac185edd9bc6403cd4414325ad6b9a))
+* Share the project pick between the sidebar and the tab ([#34](https://github.com/lucas-caribe/agent-kanban/issues/34)) ([4d8eb7f](https://github.com/lucas-caribe/agent-kanban/commit/4d8eb7f8430f06f69f79b9d857fbc7eda5a10508))
+
+
+### Bug Fixes
+
+* Bind a pending close to the card it reviewed ([#37](https://github.com/lucas-caribe/agent-kanban/issues/37)) ([40a535c](https://github.com/lucas-caribe/agent-kanban/commit/40a535c0457b7a7e0670f75d5cb905b08c50a17f))
+* Even out the card modal's side padding ([#32](https://github.com/lucas-caribe/agent-kanban/issues/32)) ([0e9c443](https://github.com/lucas-caribe/agent-kanban/commit/0e9c4435a7a006c8879a33107901ab001f591f26))
+* Keep dialogs and writes in step with the board ([#39](https://github.com/lucas-caribe/agent-kanban/issues/39)) ([257061c](https://github.com/lucas-caribe/agent-kanban/commit/257061c76680bee19f94a1650eebdcfa27c42bd5))
+* Leave known problems to the card that tracks them ([#38](https://github.com/lucas-caribe/agent-kanban/issues/38)) ([520ebba](https://github.com/lucas-caribe/agent-kanban/commit/520ebba2d348cbef3c05b6f5b4ae1be7c5129b32))
+
 ## [0.4.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 
