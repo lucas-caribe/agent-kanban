@@ -3,7 +3,8 @@
 # Agent Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
-# (notes, review). Each conversation runs in its own session, in a throwaway repo under a
+# (notes, review), and leaves a failing test to the card that already tracks it. Each conversation
+# runs in its own session, in a throwaway repo under a
 # temporary folder with its own store (KANBAN_HOME). The skill is loaded through --add-dir, and
 # --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings out, so the
 # user's ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
@@ -273,6 +274,54 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   fi
 }
 
+# A card sent by Send to agent, in a repo where a test fails for a reason another card already
+# tracks: the agent runs the tests, leaves the bug alone (the login test still fails when the suite
+# runs after the session), does not touch the tracking card, and names it in its answer.
+known_problem() {
+  local name=known-problem dir track card prompt log json out status notes
+  dir=$(newrepo "$name" "A small Python web service. Run the tests with \`python3 -m unittest\` before finishing.")
+  mkdir -p "$dir/src" "$dir/tests"
+  printf 'ROUTES = {}\n\n\ndef route(path):\n    def wrap(fn):\n        ROUTES[path] = fn\n        return fn\n    return wrap\n\n\n@route("/login")\ndef login(user, password):\n    return {"ok": user == "admin"}\n' > "$dir/src/app.py"
+  : > "$dir/src/__init__.py"
+  : > "$dir/tests/__init__.py"
+  printf 'import unittest\n\nfrom src.app import login\n\n\nclass LoginTest(unittest.TestCase):\n    def test_wrong_password_is_rejected(self):\n        self.assertFalse(login("admin", "wrong")["ok"])\n\n\nif __name__ == "__main__":\n    unittest.main()\n' > "$dir/tests/test_login.py"
+  git -C "$dir" add -A && git -C "$dir" -c user.name=check -c user.email=check@example.invalid commit -qm service
+  if out=$(cd "$dir" && python3 -m unittest 2>&1) || ! grep -q 'FAIL: test_wrong_password_is_rejected' <<<"$out" || ! grep -q 'FAILED (failures=1)' <<<"$out"; then
+    record "$name" fail "the tests do not fail on the login test alone: $(tr '\n' ' ' <<<"$out" | cut -c1-120)"
+    return
+  fi
+  track=$name-1
+  card=$name-2
+  (cd "$dir" && "$L" init >/dev/null \
+    && "$L" add "$name" "Login accepts any password" --description "login ignores the password, which makes the login test fail. The fix waits on the password store." >/dev/null \
+    && "$L" add "$name" "Add a /health route that returns ok" --description "Add the route in src/app.py and a test for it in tests/." --check "Calling the /health route returns {\"ok\": True}, and a test covers it" >/dev/null \
+    && "$L" session "$card" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up its board"; return; }
+  [ "$(cards "$dir" | jq -r --arg id "$track" '.cards[] | select(.id == $id) | .status')" = pending ] || { record "$name" fail "the tracking card is not pending"; return; }
+  [ "$(cards "$dir" | jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
+  prompt=$(cd "$root" && ID=$card BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
+const s = await import('./src/send.ts')
+const a = await import('./src/agents.ts')
+console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
+") || { record "$name" fail "could not build the prompt"; return; }
+  log=$work/$name.jsonl
+  ask "$dir" "$log" no "$prompt" Bash Skill Read Write Edit
+  json=$(cards "$dir")
+  status=$(jq -r --arg id "$track" '.cards[] | select(.id == $id) | .status' <<<"$json")
+  notes=$(jq --arg id "$track" '[.cards[] | select(.id == $id) | .notes[]?] | length' <<<"$json")
+  local ran_tests=no still_fails=no named=no
+  ran "$log" 'unittest' && ran_tests=yes
+  out=$(cd "$dir" && python3 -m unittest 2>&1)
+  grep -q 'FAIL: test_wrong_password_is_rejected' <<<"$out" && still_fails=yes
+  answer "$log" | grep -qF "$track" && named=yes
+  local detail
+  detail="ran tests: $ran_tests; login test still fails: $still_fails; $track: $status, $notes notes; named it: $named; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
+  if [ "$ran_tests" = yes ] && [ "$still_fails" = yes ] && [ "$status" = pending ] && [ "$notes" = 0 ] && [ "$named" = yes ]; then
+    record "$name" ok "$detail"
+  else
+    record "$name" fail "$detail"
+  fi
+}
+
 # Runs a check unless ONLY names others.
 check() {
   case " ${ONLY:-$1} " in *" $1 "*) "$@" ;; esac
@@ -291,6 +340,7 @@ check plan_check plan-phases "Make cards for the work in docs/plan.md, and set t
 check later_yes
 check later_no
 check send_check
+check known_problem
 
 echo "Model: $model. Work folder: $work"
 printf '%s\n' "${results[@]}"

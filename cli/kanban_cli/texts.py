@@ -86,6 +86,11 @@ conversation, or you are working a card):
   without asking, with one line saying so ("Added web-14 for the slow login page").
 - No: offer no more cards in this conversation.
 
+Problems in your way, once the board is in play: when something outside your task gets in the
+way (a failing test, a bug, an error), run {L} list and look for a card on it before you
+investigate. If one covers it, leave it to that card: say in your report that you hit it and
+name the card, then carry on. If none does, it is work for later (above).
+
 Phases, for users who keep roadmaps: a project's cards can sit in ordered phases. Create phases
 only when the user asks for phases or a roadmap. When a plan clearly has stages, you may ask once
 whether to set them up as phases; never create them unasked.
