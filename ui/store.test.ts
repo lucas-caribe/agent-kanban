@@ -925,15 +925,47 @@ test('a failed list and a failed board lookup keep the cards, the open card and 
   assert.equal(store.state.error, UNSURE)
   assert.equal(store.state.closing?.verdict, 'Checked.')
   assert.equal(o.sent.length, 0)
+  // A lookup that names the same board is not a load: writes still wait.
+  o.failWhere = false
+  await store.changed(1)
+  assert.equal(await store.close(), false)
+  assert.equal(store.state.error, UNSURE)
   // The next poll loads even though the board file did not move; once it reads, Close card writes.
   o.failList = false
-  o.failWhere = false
   await store.changed(1)
   assert.equal(store.state.error, '')
   assert.equal(await store.close(), true)
   assert.deepEqual(
     o.sent.map((x) => x.name),
     ['kanban.close'],
+  )
+})
+
+test('while the board is unsure, Send to agent and Resume wait for a load too', async () => {
+  const { store, o } = outside()
+  await store.load()
+  await store.open('web-1')
+  const target = { kind: 'new', key: 'new:w', workspaceId: 'w', workspace: 'w', label: 'New agent' }
+  assert.equal(await store.startSend(), true)
+  store.state.sending!.targets = [target as any]
+  store.state.sending!.choice = target.key
+  o.failList = true
+  o.failWhere = true
+  await store.changed(-1)
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.error, UNSURE)
+  assert.ok(store.state.sending)
+  await store.resumeSession('session-1')
+  assert.equal(store.state.error, UNSURE)
+  assert.equal(store.state.resuming, null)
+  assert.equal(o.sent.length, 0)
+  o.failList = false
+  o.failWhere = false
+  await store.changed(1)
+  await store.resumeSession('session-1')
+  assert.deepEqual(
+    o.sent.map((x) => x.name),
+    ['kanban.resume'],
   )
 })
 

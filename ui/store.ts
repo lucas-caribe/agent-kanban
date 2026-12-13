@@ -44,7 +44,8 @@ export type WriteKind = 'move' | 'note' | 'close'
 /** What one write did: `wrote` once the CLI took it, `reloaded` once the board was read after it. */
 type Done = { wrote: boolean; reloaded: boolean }
 
-/** Why a write is not sent while the board on screen is unsure (a failed list and board lookup). */
+/** Why a write, send or resume does not go out while the board on screen is unsure (a failed
+ * list and board lookup, and no load since). */
 export const UNSURE = 'The board could not be read, so nothing is saved until it loads again.'
 
 /** What a drop did: nothing (`same` column, or `refused`: no such card or column, or a write already
@@ -189,8 +190,8 @@ export function createStore(
   /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
   let retry = false
   /** A list failed and so did the lookup of the board it should show: what is on screen may belong
-   * to a board no longer in focus. It stays, but nothing is written until a load succeeds, and the
-   * next `changed()` loads, board moved or not. */
+   * to a board no longer in focus. It stays, but nothing is written, sent or resumed until a load
+   * succeeds, and each `changed()` loads, board moved or not. */
   let unsure = false
 
   const resetDetail = () => {
@@ -298,7 +299,7 @@ export function createStore(
   async function dropIfSwitched(seq: number): Promise<void> {
     const w: Where | null = await api.request('kanban.where', where).catch(() => null)
     if (seq !== loads) return
-    unsure = !w
+    if (!w) unsure = true
     if (!w || (w.board?.file ?? null) === (state.board?.file ?? null)) return
     if (state.cards) onSwitch()
     resetDetail()
@@ -708,6 +709,11 @@ export function createStore(
       const board = state.board?.file
       const target = s?.targets.find((t) => t.key === s.choice)
       if (!s || !board || !target || s.loading || s.pending) return false
+      if (unsure) {
+        state.error = UNSURE
+        emit()
+        return false
+      }
       // Kept apart from the preview: closing the detail and opening the card again does not let a
       // second send of it out while the first is.
       const key = sendKey(board, s.id)
@@ -814,6 +820,11 @@ export function createStore(
       const c = state.detail
       const board = state.board?.file
       if (!c || !board || !resume || state.resuming) return
+      if (unsure) {
+        state.error = UNSURE
+        emit()
+        return
+      }
       state.resuming = resume
       state.error = ''
       emit()
