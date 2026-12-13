@@ -1,5 +1,6 @@
-// The project each surface shows (ui/follow.ts): the panel follows the focused workspace's repo, a
-// pick by hand holds until the workspace changes, and the tab never changes on focus.
+// The project both surfaces show (ui/follow.ts): the panel follows the focused workspace's repo, a
+// pick by hand holds until the workspace changes, the tab never changes on focus, and a pick on
+// either surface shows on both.
 import { assert, test } from 'orca/testing'
 import { ALL, createPick, isFollow, type Seen } from './follow'
 import type { Card, Status } from './model'
@@ -137,6 +138,23 @@ test('the tab never changes its project on focus: only a pick by hand does', () 
   assert.equal(fresh.waiting(CARDS, true), false)
   tab.choose('orca')
   assert.equal(tab.project(CARDS), 'orca')
+})
+
+test("a pick shows on both surfaces: the panel's on a workspace change, a hand pick from either", () => {
+  const panel = createPick('sidebar')
+  panel.seen(at('/w/agent-kanban', 'agent-kanban'))
+  const tab = createPick('tab', panel.value)
+  assert.equal(tab.project(CARDS), 'orca')
+  // A pick by hand on the tab reaches the panel and holds on the same workspace.
+  tab.choose('pantry')
+  panel.replace(tab.value)
+  assert.equal(panel.project(CARDS), 'pantry')
+  assert.equal(panel.seen(at('/w/agent-kanban', 'agent-kanban')), false)
+  assert.equal(panel.project(CARDS), 'pantry')
+  // Another workspace picks again on the panel, and the tab shows it.
+  assert.equal(panel.seen(at('/w/site-backend', 'site-backend')), true)
+  tab.replace(panel.value)
+  assert.equal(tab.project(CARDS), 'web')
 })
 
 test('a kept pick is read back only in its own shape', () => {

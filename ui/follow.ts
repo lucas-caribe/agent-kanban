@@ -1,14 +1,16 @@
-// The project a surface shows. The panel follows the focused workspace: when the workspace changes,
-// it picks the project the workspace's folder, repo or repo family names (ui/model.ts
-// projectForWorkspace), or none, and a pick by hand holds until the workspace changes again. The tab keeps the pick it has, whatever has focus.
+// The project both surfaces show, one pick shared by the panel and the tab. The panel follows the
+// focused workspace: when the workspace changes, it picks the project the workspace's folder, repo or
+// repo family names (ui/model.ts projectForWorkspace), or none, and a pick by hand holds until the
+// workspace changes again. The tab never follows focus by itself: it shows what the panel or a pick
+// by hand on either surface saved.
 import { projectForWorkspace, projectsOf, type Card, type FollowSignal } from './model'
 
 /** The explicit "All projects" pick. */
 export const ALL = '*'
 
 /** A pick and the workspace it was set for. `project` is a project, `ALL`, or '' when the workspace
- * picked none (`repo` and `tied` say why); `by` names the signal that picked it. The tab's `root`
- * stays null. */
+ * picked none (`repo` and `tied` say why); `by` names the signal that picked it. `root` is null
+ * until the panel sets it. */
 export type Follow = {
   root: string | null
   project: string
@@ -81,7 +83,7 @@ export function createPick(
     choose(value: string): void {
       pick = { ...pick, project: value || ALL, tied: [] }
     },
-    /** Another page of this surface saved a pick. */
+    /** The other surface, or another page, saved a pick. */
     replace(next: Follow): void {
       pick = { ...next }
     },

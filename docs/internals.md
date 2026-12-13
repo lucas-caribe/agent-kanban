@@ -8,7 +8,7 @@ Boards live in one store, `~/.local/share/agent-kanban`, outside your repos. A r
 
 ## How the sidebar picks a project
 
-The sidebar follows the focused workspace. It tries three signals and stops at the first that names exactly one project. First, the workspace's folder below the board's root may be a project's name. Next, one project's cards may name the workspace's repo most often. Last, the repo's name before its first dash may match. A worktree counts as its repo. With no match, the panel asks you to pick from the menu. Your pick holds until the focused workspace changes. The tab keeps its own pick.
+The sidebar follows the focused workspace. It tries three signals and stops at the first that names exactly one project. First, the workspace's folder below the board's root may be a project's name. Next, one project's cards may name the workspace's repo most often. Last, the repo's name before its first dash may match. A worktree counts as its repo. With no match, the panel asks you to pick from the menu. Your pick holds until the focused workspace changes. The tab shows the same project as the sidebar, and a pick made in either one shows in both.
 
 ## What Send to agent does
 
