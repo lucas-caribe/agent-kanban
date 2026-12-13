@@ -3,7 +3,7 @@
 // tests drive them directly; src/worker.ts makes the calls.
 import { basename } from 'node:path'
 import type { LiveSessions, LiveState, Session, SessionLive } from './protocol'
-import { inWorkspace, wsLabel, type CliAgent, type Ws } from './send'
+import { inWorkspace, oneLine, wsLabel, type CliAgent, type Ws } from './send'
 
 /** The key a session's live state goes under: its terminal handle, or its chat's session id. */
 export const sessionKey = (s: Session): string =>
@@ -15,6 +15,16 @@ export type HostAgent = {
   state: string
   stateStartedAt: number
   sessionId?: string | null
+  title?: string | null
+}
+
+/** The longest session title passed to the pages; the pages shorten it further to fit. */
+export const TITLE_MAX = 200
+
+/** Orca's title as one line of at most TITLE_MAX characters, or nothing when it is blank. */
+export const titleOf = (title: string | null | undefined): { title?: string } => {
+  const t = oneLine(title ?? '').slice(0, TITLE_MAX)
+  return t ? { title: t } : {}
 }
 
 /** Orca's agent state as a card shows it: needs you for blocked or waiting; null for one it does not name. */
@@ -78,6 +88,7 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
       const state = !got.chats ? null : row ? liveState(row.state) : 'closed'
       live = {
         state,
+        ...(row ? titleOf(row.title) : {}),
         ...(row?.updatedAt != null && state !== 'closed' ? { since: row.updatedAt } : {}),
         ...reply(row, state),
       }
@@ -89,6 +100,7 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
       const pane = s.pane ? got.chats?.find((a) => a.paneKey === s.pane) : undefined
       live = {
         state,
+        ...(row ? titleOf(row.title) : {}),
         ...(row && state !== 'closed' ? { since: row.stateStartedAt } : {}),
         ...reply(pane, state),
       }

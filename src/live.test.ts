@@ -164,6 +164,32 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
   )
 })
 
+test("a listed session carries Orca's title as one line, capped; a blank or missing one is left out", () => {
+  const out = liveOf([chat(1), chat(2), term(1), term(2), term(3)], {
+    workspaces: WS,
+    complete: true,
+    chats: [
+      row({ orcaSessionId: 'c1', title: 'Fix the **login**\n`redirect`\tloop' }),
+      row({ orcaSessionId: 'c2', title: '  ' }),
+    ],
+    agents: new Map([
+      [
+        'w-web',
+        [
+          { terminalId: 't1', state: 'working', stateStartedAt: 1, title: 'x'.repeat(300) },
+          { terminalId: 't2', state: 'done', stateStartedAt: 1, title: null },
+        ],
+      ],
+    ]),
+  })
+  assert.equal(out.sessions['chat:c1'].title, 'Fix the **login** `redirect` loop')
+  assert.equal('title' in out.sessions['chat:c2'], false)
+  assert.equal(out.sessions['terminal:t1'].title, 'x'.repeat(200))
+  assert.equal('title' in out.sessions['terminal:t2'], false)
+  // A closed session has no row, so no title.
+  assert.deepEqual(out.sessions['terminal:t3'], { state: 'closed' })
+})
+
 test('only a session that needs you carries the last reply, cut to a few lines', () => {
   const long = 'x'.repeat(2000)
   const out = liveOf([chat(1), chat(2)], {

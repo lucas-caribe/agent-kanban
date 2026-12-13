@@ -52,6 +52,9 @@ export const placeName = (s: Session, live: LiveSessions = NO_LIVE): string =>
 export const agentName = (s: Session): string =>
   s.agent ? s.agent.charAt(0).toUpperCase() + s.agent.slice(1) : ''
 
+/** What a session is called on the page: Orca's title while it lists one, else sessionName. */
+export const displayName = (r: SessionRow): string => r.live?.title || sessionName(r.session)
+
 /** `Claude terminal`, `Claude chat`, or `Terminal` when the agent is not named. */
 export const sessionName = (s: Session): string => {
   const name = agentName(s)
@@ -118,10 +121,22 @@ export type StatusEvent = {
   terminalId?: string
   state: string
   receivedAt: number
+  title?: string
 }
 
-/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal or
- * pane) take its state at once. Null when it names none of them, or its state is not one Orca lists. */
+/** The longest session title kept (src/live.ts TITLE_MAX). */
+const TITLE_MAX = 200
+
+/** A title as one line of at most TITLE_MAX characters ('' when blank), as the worker passes it. */
+export const oneLineTitle = (t: string | undefined): string =>
+  (t ?? '')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+    .slice(0, TITLE_MAX)
+
+/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal, or by pane
+ * when the event or the session has no terminal) take its state, and its title when it carries one, at once. Null when it names none of them, or its state is not one Orca lists. */
 export function applyStatus(
   cards: readonly Card[],
   live: LiveSessions,
@@ -141,7 +156,9 @@ export function applyStatus(
       .filter(
         (s) =>
           s.kind === 'terminal' &&
-          ((!!e.terminalId && s.terminal === e.terminalId) || (!!s.pane && s.pane === e.paneKey)),
+          (e.terminalId && s.terminal
+            ? s.terminal === e.terminalId
+            : !!s.pane && s.pane === e.paneKey),
       )
       .map(sessionKey),
   )
@@ -150,7 +167,12 @@ export function applyStatus(
   for (const key of keys) {
     const was = sessions[key]
     // A new state has no reply yet: the next poll brings the agent's last one.
-    sessions[key] = was?.state === state ? was : { state, since: e.receivedAt }
+    const next: SessionLive =
+      was?.state === state
+        ? was
+        : { state, since: e.receivedAt, ...(was?.title ? { title: was.title } : {}) }
+    const title = oneLineTitle(e.title)
+    sessions[key] = title && title !== next.title ? { ...next, title } : next
   }
   return { ...live, sessions }
 }
