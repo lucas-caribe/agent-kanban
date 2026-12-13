@@ -20,6 +20,7 @@ import {
   sendDialogHtml,
   sendMenuGroups,
   sentHtml,
+  sentWarns,
   sessionsPropHtml,
   type DetailState,
   type SendDialog,
@@ -360,6 +361,19 @@ test('the receipt says when the card could not be updated', () => {
   assert.ok(
     !sentHtml({ id: 'web-1', target: target('agent', 't1'), terminalId: 't1' }).includes('is-warn'),
   )
+})
+
+test('only a warning receipt keeps its dialog from closing itself', () => {
+  const base = { id: 'web-1', target: target('agent', 't1'), terminalId: 't1' }
+  assert.equal(sentWarns(base), false)
+  assert.equal(sentWarns({ ...base, cardError: 'locked' }), true)
+  const fresh = { ...base, target: { ...base.target, kind: 'new' as const } }
+  const started = (delivery: 'pending' | 'delivered' | 'unconfirmed' | 'not-delivered') =>
+    ({ ...fresh, started: { surface: 'chat', delivery } }) as Parameters<typeof sentWarns>[0]
+  assert.equal(sentWarns(started('delivered')), false)
+  assert.equal(sentWarns(started('pending')), false)
+  assert.equal(sentWarns(started('unconfirmed')), true)
+  assert.equal(sentWarns(started('not-delivered')), true)
 })
 
 // The store against a stand-in worker.

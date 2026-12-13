@@ -890,6 +890,13 @@ export function closeDialogHtml(c: Card, d: CloseDialog): string {
   )
 }
 
+/** Whether the receipt is a warning rather than a plain success: Orca could not confirm the prompt
+ * reached a new agent, or says it did not, or the card shows neither the session nor the move. */
+export function sentWarns(s: Sent): boolean {
+  const delivery = s.target.kind === 'new' ? s.started?.delivery : undefined
+  return delivery === 'unconfirmed' || delivery === 'not-delivered' || !!s.cardError
+}
+
 /** After a send: where the card went, with a way to look at that terminal. A new agent says what
  * started; when Orca could not confirm the prompt arrived, or says it did not, the line is a warning
  * (it started, but sending again is the person's call). */
@@ -898,7 +905,7 @@ export function sentHtml(s: Sent): string {
   let verb = s.target.kind === 'chat' && s.target.state === 'working' ? 'Queued for' : 'Sent to'
   let what = s.target.label
   let after = ''
-  let warn = false
+  const warn = sentWarns(s)
   const st = s.started
   if (s.target.kind === 'new' && st) {
     const agent = s.target.label.replace(/^New /, '')
@@ -914,11 +921,9 @@ export function sentHtml(s: Sent): string {
       after = line('Orca types the prompt once it is ready.')
     } else if (st.delivery === 'unconfirmed') {
       verb = 'Started'
-      warn = true
       after = line('Orca could not confirm the prompt arrived: look there before sending again.')
     } else if (st.delivery === 'not-delivered') {
       verb = 'Started'
-      warn = true
       after = line('The prompt did not reach it.')
     }
     if (st.why) after += line(`Orca opened a terminal instead of a chat: ${esc(st.why)}`)
@@ -926,7 +931,6 @@ export function sentHtml(s: Sent): string {
   }
   // The prompt went out, but the card shows neither the session nor the move.
   if (s.cardError) {
-    warn = true
     after += `<span class="sent-why">${esc(s.cardError)}</span>`
   }
   const show = s.terminalId
