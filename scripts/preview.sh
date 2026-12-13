@@ -43,7 +43,7 @@ trap 'rm -rf "$pages"' EXIT
 while read -r name w h url; do
   # --no-sandbox: unprivileged user namespaces may be off. The browser only opens the local
   # pages written above.
-  "$chrome" --headless --no-sandbox --hide-scrollbars --force-device-scale-factor=1 \
+  "$chrome" --headless --no-sandbox --force-device-scale-factor=1 \
     --virtual-time-budget=1500 --window-size="$w,$h" --screenshot="$out/$name.png" \
     "$url" >/dev/null 2>&1
   echo "$out/$name.png"
