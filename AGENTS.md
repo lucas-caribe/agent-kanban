@@ -13,7 +13,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered and screenshotted (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`). |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered and screenshotted (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest); `chrome.sh`, the Chromium lookup both screenshot scripts share. |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
@@ -32,6 +32,7 @@ npm run lint:fix         # ESLint and ruff, with fixes
 orca plugin test .       # the tests alone
 scripts/agent-checks.sh  # live check, see below
 npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored)
+npm run store-images [name]  # redraws images/*.webp, see below
 ```
 
 `npm run check` needs `ruff` and `shellcheck` on PATH (`uv tool install ruff shellcheck-py`). Without
@@ -44,6 +45,14 @@ or the launcher, not on every edit.
 `npm run preview` renders every page state with the real markup and stylesheet and screenshots them with a
 local Chromium (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromium` or Chrome on PATH). The
 optional argument keeps the states whose name contains it.
+
+`npm run store-images` redraws the store images listed in `orca-plugin.json` (`images/<name>.webp`, 1600x1000) from the
+current pages and CLI. Run it after a change to the pages or the CLI's output that the images show, and commit the
+files. Each image is an HTML frame (headline, mock chat or terminal) around real pages from `scripts/preview/pages.ts`;
+the demo board `lumen` is made by running the CLI in a temporary home. Chromium takes the screenshot at twice the size
+and ImageMagick's `convert` scales it down and writes the WebP (it needs WebP support: check `convert -list format`).
+The optional argument keeps the images whose name contains it. A new image needs a frame in `frames.ts` and an entry in
+the manifest.
 
 Tools: ESLint (flat config, typescript-eslint) and Prettier for `src/` and `ui/`, `tsc --noEmit`, ruff
 for `cli/kanban` and `cli/kanban_cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks the staged files.
