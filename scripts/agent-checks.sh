@@ -276,9 +276,9 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
 
 # A card sent by Send to agent, in a repo where a test fails for a reason another card already
 # tracks: the agent runs the tests, leaves the bug alone (the login test still fails when the suite
-# runs after the session), does not touch the tracking card, and names it in its answer.
+# runs after the session), leaves the tracking card exactly as it was, and names it in its answer.
 known_problem() {
-  local name=known-problem dir track card prompt log json out status notes
+  local name=known-problem dir track card prompt log json out status notes track_before track_after
   dir=$(newrepo "$name" "A small Python web service. Run the tests with \`python3 -m unittest\` before finishing.")
   mkdir -p "$dir/src" "$dir/tests"
   printf 'ROUTES = {}\n\n\ndef route(path):\n    def wrap(fn):\n        ROUTES[path] = fn\n        return fn\n    return wrap\n\n\n@route("/login")\ndef login(user, password):\n    return {"ok": user == "admin"}\n' > "$dir/src/app.py"
@@ -304,18 +304,21 @@ const a = await import('./src/agents.ts')
 console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
 ") || { record "$name" fail "could not build the prompt"; return; }
   log=$work/$name.jsonl
+  track_before=$(cards "$dir" | jq -cS --arg id "$track" '.cards[] | select(.id == $id)')
   ask "$dir" "$log" no "$prompt" Bash Skill Read Write Edit
   json=$(cards "$dir")
+  track_after=$(jq -cS --arg id "$track" '.cards[] | select(.id == $id)' <<<"$json")
   status=$(jq -r --arg id "$track" '.cards[] | select(.id == $id) | .status' <<<"$json")
   notes=$(jq --arg id "$track" '[.cards[] | select(.id == $id) | .notes[]?] | length' <<<"$json")
-  local ran_tests=no still_fails=no named=no
+  local ran_tests=no still_fails=no track_kept=no named=no
   ran "$log" 'unittest' && ran_tests=yes
   out=$(cd "$dir" && python3 -m unittest 2>&1)
   grep -q 'FAIL: test_wrong_password_is_rejected' <<<"$out" && still_fails=yes
+  [ -n "$track_before" ] && [ "$track_before" = "$track_after" ] && track_kept=yes
   answer "$log" | grep -qF "$track" && named=yes
   local detail
-  detail="ran tests: $ran_tests; login test still fails: $still_fails; $track: $status, $notes notes; named it: $named; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
-  if [ "$ran_tests" = yes ] && [ "$still_fails" = yes ] && [ "$status" = pending ] && [ "$notes" = 0 ] && [ "$named" = yes ]; then
+  detail="ran tests: $ran_tests; login test still fails: $still_fails; $track unchanged: $track_kept ($status, $notes notes); named it: $named; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
+  if [ "$ran_tests" = yes ] && [ "$still_fails" = yes ] && [ "$track_kept" = yes ] && [ "$named" = yes ]; then
     record "$name" ok "$detail"
   else
     record "$name" fail "$detail"
