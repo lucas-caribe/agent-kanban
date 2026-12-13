@@ -47,8 +47,9 @@ driven by Playwright core (`PREVIEW_CHROME`, then Playwright's headless shell, t
 prints each shot's path and, indented below it, the layout problems found in that page: the page or an element
 scrolling sideways (apart from the scrollers by design listed in `scripts/preview/layout.ts`), an element reaching past
 the window's left or right edge, and a vertical scroller whose content sits unevenly between its left edge and its
-scrollbar. The last line counts the shots and those with problems, and the exit status is 1 when there is any. The
-optional argument keeps the states whose name contains it.
+scrollbar (again apart from the scrollers by design, which scroll both ways). The last line counts the shots and those
+with problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains
+it.
 
 `npm run store-images` redraws the store images listed in `orca-plugin.json` (`images/<name>.webp`, 1600x1000) from the
 current pages and CLI. Run it after a change to the pages or the CLI's output that the images show, and commit the

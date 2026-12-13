@@ -94,3 +94,17 @@ test('even insets, no gutter or a border-only difference are fine', () => {
   const bordered = { ...none, offsetWidth: 402, borderLeft: 1, borderRight: 1 }
   assert.deepEqual(layoutProblems(page([box(bordered)])), [])
 })
+
+test('a sideways scroller by design is not checked for even insets', () => {
+  const both = {
+    name: 'main#board',
+    overflowX: 'auto',
+    overflowY: 'auto',
+    offsetWidth: 400,
+    clientWidth: 390,
+  }
+  assert.deepEqual(layoutProblems(page([box(both)])), [
+    'main#board: content 0px from the left edge, 10px from the right',
+  ])
+  assert.deepEqual(layoutProblems(page([box({ ...both, scroller: true })])), [])
+})

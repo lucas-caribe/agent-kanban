@@ -3,7 +3,9 @@
 // internals, so the rules are tested on hand-made data (layout.test.ts).
 
 /** Elements that scroll sideways on purpose; neither they nor what they hold are checked for
- * sideways overflow. */
+ * sideways overflow. Their insets are not checked against a vertical scrollbar either: Chromium stops
+ * a sideways scroll short of an empty reserved gutter (`scrollbar-gutter: stable`), so an element
+ * that scrolls both ways cannot take its scrollbar out of its padding. */
 export const SIDEWAYS_SCROLLERS: readonly { selector: string; why: string }[] = [
   { selector: '.board', why: 'the kanban tab’s columns scroll sideways (ui/hscroll.ts)' },
   { selector: '.tabs', why: 'the project tab strip scrolls sideways, with its scrollbar hidden' },
@@ -112,7 +114,7 @@ export function layoutProblems(m: Measurements): string[] {
         out.push(`${b.name}: reaches ${px(b.right - m.viewportWidth)} past the right edge`)
       }
     }
-    if (scrolls(b.overflowY)) {
+    if (scrolls(b.overflowY) && !b.scroller) {
       const gutter = b.offsetWidth - b.clientWidth - b.borderLeft - b.borderRight
       const right = b.paddingRight + gutter
       if (gutter > 0 && Math.abs(b.paddingLeft - right) > SLACK) {
