@@ -1,6 +1,6 @@
 // The tab's card detail as a modal (ui/modal.ts): its keys, its focus trap, its backdrop.
 import { assert, test } from 'orca/testing'
-import { backdropCloses, modalKey, returnTo, trapTab } from './modal'
+import { backdropCloses, modalKey, pagingKey, returnTo, trapTab } from './modal'
 
 test('Tab stays in the modal wherever focus is', () => {
   assert.equal(modalKey('Tab', false, true), 'tab')
@@ -59,4 +59,15 @@ test('a click on the backdrop closes the modal, but not while a send is in fligh
   assert.equal(backdropCloses(true, false), true)
   assert.equal(backdropCloses(true, true), false)
   assert.equal(backdropCloses(false, false), false)
+})
+
+test('the paging keys scroll the body by a page, a line or to an end', () => {
+  assert.equal(pagingKey('PageDown', 400), 360)
+  assert.equal(pagingKey('PageUp', 400), -360)
+  assert.equal(pagingKey('PageDown', 30), 40)
+  assert.equal(pagingKey('Home', 400), 'start')
+  assert.equal(pagingKey('End', 400), 'end')
+  assert.equal(pagingKey('ArrowDown', 400), 40)
+  assert.equal(pagingKey('ArrowUp', 400), -40)
+  assert.equal(pagingKey('a', 400), null)
 })

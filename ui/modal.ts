@@ -34,3 +34,26 @@ export function backdropCloses(onBackdrop: boolean, sending: boolean): boolean {
 export function returnTo(openedFrom: string | null, open: string | null): string | null {
   return openedFrom ?? open
 }
+
+/** What a key does to the scrolling body when focus is on the modal itself, which does not scroll:
+ * PageUp and PageDown move by `height` (less a line of overlap), Home and End go to the ends
+ * (`start`, `end`), the arrows step a line. Any other key is null. */
+export function pagingKey(key: string, height: number): number | 'start' | 'end' | null {
+  const page = Math.max(height - 40, 40)
+  switch (key) {
+    case 'PageDown':
+      return page
+    case 'PageUp':
+      return -page
+    case 'Home':
+      return 'start'
+    case 'End':
+      return 'end'
+    case 'ArrowDown':
+      return 40
+    case 'ArrowUp':
+      return -40
+    default:
+      return null
+  }
+}

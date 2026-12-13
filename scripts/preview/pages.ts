@@ -278,6 +278,8 @@ type Focus = {
   id: string
   value?: string
   scroll?: boolean
+  /** Scrolls the tab detail's body this many px down, so the fixed head shows over moved content. */
+  bodyScroll?: number
   /** Runs the find for this query over the open card, with the match at `findAt` (0-based) current. */
   find?: string
   findAt?: number
@@ -285,12 +287,12 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
   const attrs = f
-    ? ` data-focus="${v.esc(f.id)}"${f.value !== undefined ? ` data-value="${v.esc(f.value)}"` : ''}${f.scroll ? ' data-scroll' : ''}${f.find !== undefined ? ` data-find="${v.esc(f.find)}" data-find-at="${f.findAt ?? 0}"` : ''}`
+    ? ` data-focus="${v.esc(f.id)}"${f.value !== undefined ? ` data-value="${v.esc(f.value)}"` : ''}${f.scroll ? ' data-scroll' : ''}${f.bodyScroll !== undefined ? ` data-body-scroll="${f.bodyScroll}"` : ''}${f.find !== undefined ? ` data-find="${v.esc(f.find)}" data-find-at="${f.findAt ?? 0}"` : ''}`
     : ''
   const body = /<body class="[^"]*"/.exec(html)
   if (!body) throw new Error('the page has no body')
@@ -1092,6 +1094,20 @@ export function renderPages(cssUrl: string): Page[] {
           { ...descLongCard, description: `${descLong}\n\n${descLong}` },
           { surface: 'tab', descLong: true, descOpen: true },
         ),
+      }),
+    ),
+    page(
+      'tab-detail-scrolled',
+      1280,
+      640,
+      'Show less',
+      tab({
+        open: 'web-4',
+        detail: d(
+          { ...descLongCard, description: `${descLong}\n\n${descLong}` },
+          { surface: 'tab', descLong: true, descOpen: true },
+        ),
+        focus: { id: 'detail-view', bodyScroll: 260 },
       }),
     ),
     page(

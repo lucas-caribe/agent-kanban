@@ -951,7 +951,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       : `<button class="btn outline close-card" type="button" data-action="start-close"${writes}>${ICON.checkCircle}Close card</button>`
   }
 
-  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}${sendArea}<h1 class="d-title">${esc(c.title)}</h1>${status}<dl class="props">${props}</dl>${verdict}${what}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</article>`
+  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}${sendArea}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${what}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
 }
 
 /** The detail while its card loads: same frame, placeholder lines. */
@@ -960,5 +960,5 @@ export function detailSkeletonHtml(id: string, surface: 'sidebar' | 'tab'): stri
     surface === 'sidebar'
       ? `<div class="d-bar"><button class="back" type="button" data-action="back">${ICON.back}Board</button><span class="d-id">${esc(id)}</span></div>`
       : `<div class="d-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn" type="button" data-action="back" aria-label="Close detail">${ICON.close}</button></div>`
-  return `<article class="detail" aria-busy="true">${head}<div class="skeleton"><span class="sk sk-title"></span><span class="sk sk-title sk-mid"></span><span class="sk sk-status"></span>${'<span class="sk sk-line"></span>'.repeat(4)}</div></article>`
+  return `<article class="detail" aria-busy="true"><div class="d-head">${head}</div><div class="d-body"><div class="skeleton"><span class="sk sk-title"></span><span class="sk sk-title sk-mid"></span><span class="sk sk-status"></span>${'<span class="sk sk-line"></span>'.repeat(4)}</div></div></article>`
 }
