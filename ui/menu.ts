@@ -318,8 +318,10 @@ export function createMenus(doc: Document = document) {
         return
       }
       if (!open || !open.pop.contains(e.target as Node)) return
-      // The page's own keys (search, Esc for the detail, row arrows) wait while a menu is open.
-      e.stopPropagation()
+      // The page's own keys (search, Esc for the detail, row arrows) wait while a menu is open,
+      // except Tab inside a dialog or the tab's modal: its focus trap steps on from the button.
+      const trapped = !!open.pop.parentElement?.closest('#card-dialog, #detail-modal')
+      if (!(e.key === 'Tab' && trapped)) e.stopPropagation()
       const to = footerKey(open.spec.footer, open.items[open.active]?.value, e.key)
       if (to !== null) {
         e.preventDefault()

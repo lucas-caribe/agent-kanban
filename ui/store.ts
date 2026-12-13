@@ -403,9 +403,10 @@ export function createStore(
     return ok ? 'moved' : 'failed'
   }
 
-  /** The card `id` on the board, or the open card when the list does not hold it. */
+  /** The card `id`: the open card when it is that one (its write's answer can be newer than the
+   * list), else the board's. */
   const cardOf = (id: string): Card | undefined =>
-    (state.cards && byId(state.cards, id)) ?? (state.detail?.id === id ? state.detail : undefined)
+    state.detail?.id === id ? state.detail : state.cards ? byId(state.cards, id) : undefined
 
   /** Opens the Close card dialog on card `id`, which is not done yet: not while a write runs or
    * another dialog is up. Nothing is written until the dialog's Close card. */
@@ -555,12 +556,15 @@ export function createStore(
       return true
     },
     drop,
+    cardOf,
     /** Send to agent: opens the send dialog on the open card's preview (the worker's prompt and
-     * targets). A card whose send is still out opens it pending, so it cannot go out twice. */
-    async startSend(): Promise<void> {
+     * targets). A card whose send is still out opens it pending, so it cannot go out twice.
+     * Resolves true when the dialog this call opened is still the one up (loaded) or was shut by
+     * the preview's error; false when it was cancelled or replaced meanwhile, or none opened. */
+    async startSend(): Promise<boolean> {
       const c = state.detail
       const board = state.board?.file
-      if (!c || !board || state.sending || state.closing) return
+      if (!c || !board || state.sending || state.closing) return false
       state.sent = null
       state.error = ''
       const sending: Sending = {
@@ -577,17 +581,19 @@ export function createStore(
       emit()
       try {
         const answer = await api.request('kanban.sendPreview', { id: c.id, board })
-        if (state.sending !== sending) return
+        if (state.sending !== sending) return false
         sending.prompt = String(answer.prompt ?? '')
         sending.targets = onCardFirst(answer.targets ?? [], state.detail?.sessions)
         sending.choice = sending.targets[0]?.key ?? ''
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
         sending.surface = !sending.canChat || answer.surface === 'terminal' ? 'terminal' : 'chat'
+        return true
       } catch (e) {
-        if (state.sending !== sending) return
+        if (state.sending !== sending) return false
         state.sending = null
         state.error = message(e)
+        return true
       } finally {
         sending.loading = false
         // The send that was out may have settled while the preview loaded.

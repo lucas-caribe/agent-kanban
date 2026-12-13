@@ -144,6 +144,41 @@ test('a failed preview shows the error and opens nothing', async () => {
   assert.match(store.state.error, /kanban board/)
 })
 
+test('startSend says whether its dialog is still the one up: loaded and failed yes, cancelled while loading no', async () => {
+  const gate = { release: () => {} }
+  const base = worker([])
+  const held: Api = {
+    request: async (name, input) => {
+      if (name === 'kanban.sendPreview') {
+        await new Promise<void>((r) => (gate.release = r))
+        return { prompt: PROMPT, targets: [IDLE] }
+      }
+      return base.request(name, input)
+    },
+  }
+  const store = createStore(held)
+  await store.load()
+  await store.open('web-1')
+  const cancelled = store.startSend()
+  assert.equal(store.state.sending?.loading, true)
+  store.cancelSend()
+  gate.release()
+  assert.equal(await cancelled, false)
+  assert.equal(store.state.sending, null)
+
+  const loaded = store.startSend()
+  gate.release()
+  assert.equal(await loaded, true)
+  assert.equal((store.state.sending as Sending | null)?.loading, false)
+  assert.equal(await store.startSend(), false)
+
+  const failing = createStore(worker([], { 'kanban.sendPreview': 'nope' }))
+  await failing.load()
+  await failing.open('web-1')
+  assert.equal(await failing.startSend(), true)
+  assert.equal(failing.state.sending, null)
+})
+
 test('choiceOf sends ids only', () => {
   assert.deepEqual(choiceOf(NEW), { kind: 'new', workspaceId: 'w1' })
   assert.deepEqual(choiceOf(IDLE), { kind: 'agent', terminalId: 't9' })

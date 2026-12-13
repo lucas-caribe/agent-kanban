@@ -1021,3 +1021,32 @@ test("a full read still out when a write's card is applied is dropped", async ()
   await retried
   assert.equal(store.state.detail?.description, 'written')
 })
+
+test('Close card works on the open card after a status row move whose reload failed', async () => {
+  let lists = 0
+  const sent: [string, unknown][] = []
+  const api: Api = {
+    request: async (name, input) => {
+      if (name === 'kanban.list') {
+        if (++lists > 1) throw new Error('board is locked')
+        return { updated: 'u', mtime: 1, cards: [card('web-1', 'done')], board: B }
+      }
+      if (name === 'kanban.show') return { card: card('web-1', 'done') }
+      if (name === 'kanban.where') return { board: B, workspace: null }
+      sent.push([name, input])
+      return { card: card('web-1', 'review'), mtime: 2 }
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  assert.equal(await store.move('review'), true)
+  assert.match(store.state.error, /^Saved\. Reloading the board failed/)
+  assert.equal(store.state.detail?.status, 'review')
+  assert.equal(store.state.cards?.[0].status, 'done')
+  assert.equal(await store.move('done'), false)
+  assert.equal(store.state.closing?.id, 'web-1')
+  assert.equal(await store.close(), true)
+  assert.equal(sent[1][0], 'kanban.close')
+  assert.equal((sent[1][1] as { id: string }).id, 'web-1')
+})

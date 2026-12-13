@@ -547,8 +547,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The card the Close card dialog closes: on the board, or the open card. */
   const closingCard = (): Card | null => {
     const id = state.closing?.id
-    if (!id) return null
-    return (state.cards && byId(state.cards, id)) ?? (state.detail?.id === id ? state.detail : null)
+    return (id && store.cardOf(id)) || null
   }
   /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt) on the open card. */
   function dialogKind(): DialogKind | null {
@@ -929,7 +928,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'start-send':
         // Focus starts on the target picker once the preview loads, and goes back to this button.
         dialogFrom = '[data-action="start-send"]'
-        return void store.startSend().then(() => {
+        return void store.startSend().then((current) => {
+          // A dialog cancelled or replaced while its preview loaded leaves focus where it is.
+          if (!current) return render()
           wantControl = !state.sending
             ? dialogFrom
             : state.sending.targets.length
@@ -1010,7 +1011,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const items = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
       (el) => !el.matches(':disabled') && el.getClientRects().length > 0,
     )
-    const to = trapTab(items.length, items.indexOf(e.target as HTMLElement), e.shiftKey)
+    // From the focused control: a Tab out of a closing menu has the menu's list as target, and it is gone.
+    const to = trapTab(
+      items.length,
+      items.indexOf(document.activeElement as HTMLElement),
+      e.shiftKey,
+    )
     if (to === null) return
     e.preventDefault()
     ;(items[to] ?? home).focus({ preventScroll: true })
