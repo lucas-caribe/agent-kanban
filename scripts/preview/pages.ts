@@ -127,17 +127,19 @@ const targets = [
   },
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web', label: 'New Claude agent' },
 ] as const
+/** The dialog as it opens: New agent picked. */
 const sending: Sending = {
   id: 'web-4',
   loading: false,
   pending: false,
   prompt: 'Board card web-4: Settings page. Run `kanban show web-4` and work on it.',
   targets: [...targets],
-  choice: 'a1',
+  choice: 'n',
   surface: 'chat',
   canChat: true,
 }
-const newAgent: Sending = { ...sending, choice: 'n' }
+/** An agent at its prompt, picked from the menu. */
+const agentPicked: Sending = { ...sending, choice: 'a1' }
 
 // Cards that recorded agent sessions, and what Orca says of each now (the agent-* states).
 const MIN = 60_000
@@ -257,11 +259,11 @@ const guardTargets = [
   },
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web-app', label: 'New Claude agent' },
 ] as const
-/** The preview as the store orders it: the card's own session first, and picked. */
+/** The preview as the store orders it: the card's own session first, New agent picked. */
 const guardSending: Sending = {
   ...sending,
   targets: [guardTargets[1], guardTargets[0], guardTargets[2]],
-  choice: 'a3',
+  choice: 'n',
 }
 
 const boardInfo = { name: 'web-app', file: '/demo/web-app/.agent-kanban/board.json' }
@@ -693,28 +695,28 @@ export function renderPages(cssUrl: string): Page[] {
       sendD({ sending: { ...sending, loading: true, prompt: '', targets: [], choice: '' } }),
     ),
     ...both('send', 'id="send-target"', sendD({ sending }), { focus: { id: 'send-target' } }),
-    ...both('send-new-chat', 'title="Opens in Chat"', sendD({ sending: newAgent })),
+    ...both('send-agent', 'id="send-target"', sendD({ sending: agentPicked })),
     ...both(
       'send-new-terminal',
       'title="Opens in Terminal"',
-      sendD({ sending: { ...newAgent, surface: 'terminal' } }),
+      sendD({ sending: { ...sending, surface: 'terminal' } }),
     ),
-    ...both('send-menu-chat', 'class="menu-foot"', sendD({ sending: newAgent }), {
-      menu: { sending: newAgent },
-    }),
+    ...both('send-menu-chat', 'class="menu-foot"', sendD({ sending }), { menu: { sending } }),
     side(
       'send-menu-terminal',
       'class="menu-foot"',
-      sendD({ sending: { ...newAgent, surface: 'terminal' } }),
-      { menu: { sending: { ...newAgent, surface: 'terminal' } } },
+      sendD({ sending: { ...sending, surface: 'terminal' } }),
+      { menu: { sending: { ...sending, surface: 'terminal' } } },
     ),
     side(
       'send-menu-no-chat',
       'class="menu-foot"',
-      sendD({ sending: { ...newAgent, surface: 'terminal', canChat: false } }),
-      { menu: { sending: { ...newAgent, surface: 'terminal', canChat: false } } },
+      sendD({ sending: { ...sending, surface: 'terminal', canChat: false } }),
+      { menu: { sending: { ...sending, surface: 'terminal', canChat: false } } },
     ),
-    side('send-menu-session', 'class="menu-foot"', sendD({ sending }), { menu: { sending } }),
+    side('send-menu-session', 'class="menu-foot"', sendD({ sending: agentPicked }), {
+      menu: { sending: agentPicked },
+    }),
     ...both(
       'send-guard',
       'class="send-guard"',

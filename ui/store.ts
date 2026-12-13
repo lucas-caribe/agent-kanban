@@ -132,6 +132,10 @@ export type Sent = {
   cardError?: string
 }
 
+/** The target Send to agent picks first: a new agent when the preview offers one, else the first. */
+const firstChoice = (targets: readonly SendTarget[]): string =>
+  (targets.find((t) => t.kind === 'new') ?? targets[0])?.key ?? ''
+
 /** What the page sends for a target: only its id, never its label or the prompt as the target. */
 export const choiceOf = (t: SendTarget): SendChoice =>
   t.kind === 'chat'
@@ -662,7 +666,7 @@ export function createStore(
         if (state.sending !== sending) return false
         sending.prompt = String(answer.prompt ?? '')
         sending.targets = onCardFirst(answer.targets ?? [], state.detail?.sessions)
-        sending.choice = sending.targets[0]?.key ?? ''
+        sending.choice = firstChoice(sending.targets)
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
         sending.surface = !sending.canChat || answer.surface === 'terminal' ? 'terminal' : 'chat'
@@ -761,7 +765,7 @@ export function createStore(
           if (state.sending === s) {
             s.prompt = String(fresh.prompt ?? '')
             s.targets = onCardFirst(fresh.targets ?? [], state.detail?.sessions)
-            if (!s.targets.some((t) => t.key === s.choice)) s.choice = s.targets[0]?.key ?? ''
+            if (!s.targets.some((t) => t.key === s.choice)) s.choice = firstChoice(s.targets)
             // Availability follows Orca now. Without a chat the screen shows Terminal (unsaved);
             // otherwise the pick on screen stays, never the stored one.
             s.canChat = fresh.canChat !== false

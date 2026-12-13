@@ -72,7 +72,7 @@ function worker(
   }
 }
 
-test('the preview asks the worker for the open card, picks the first target, and send names only the target and the previewed prompt', async () => {
+test('the preview asks the worker for the open card, picks the new agent, and send names only the target and the previewed prompt', async () => {
   const log: [string, unknown][] = []
   const store = createStore(worker(log))
   await store.load()
@@ -81,12 +81,11 @@ test('the preview asks the worker for the open card, picks the first target, and
   const s = store.state.sending!
   assert.equal(s.loading, false)
   assert.equal(s.prompt, PROMPT)
-  assert.equal(s.choice, 'agent:t9')
-  store.pickTarget('new:w1')
-  assert.equal(store.state.sending!.choice, 'new:w1')
+  assert.equal(s.choice, 'new:w1')
   store.pickTarget('agent:forged')
   assert.equal(store.state.sending!.choice, 'new:w1')
   store.pickTarget('agent:t9')
+  assert.equal(store.state.sending!.choice, 'agent:t9')
   assert.equal(await store.send(), true)
   assert.deepEqual(
     log.filter(([n]) => n.startsWith('kanban.send')),
@@ -109,6 +108,14 @@ test('the preview asks the worker for the open card, picks the first target, and
   assert.deepEqual(log[log.length - 1], ['kanban.showAgent', { terminalId: 't-new' }])
 })
 
+test('without a new agent in the preview, the first target is picked', async () => {
+  const store = createStore(worker([], {}, [[IDLE]]))
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  assert.equal(store.state.sending?.choice, 'agent:t9')
+})
+
 test('a refused send keeps the preview open with the error and the refreshed list; another card or Cancel drops it', async () => {
   const log: [string, unknown][] = []
   const refused =
@@ -118,7 +125,7 @@ test('a refused send keeps the preview open with the error and the refreshed lis
   await store.load()
   await store.open('web-1')
   await store.startSend()
-  assert.equal(store.state.sending?.choice, 'agent:t9')
+  store.pickTarget('agent:t9')
   assert.equal(await store.send(), false)
   assert.equal(store.state.error, refused)
   assert.deepEqual(store.state.sending?.targets, [NEW])
@@ -131,6 +138,26 @@ test('a refused send keeps the preview open with the error and the refreshed lis
   await store.startSend()
   store.cancelSend()
   assert.equal(store.state.sending, null)
+})
+
+test('a refused send keeps a pick the fresh preview still lists, and else picks the new agent', async () => {
+  const OTHER: SendTarget = { ...IDLE, key: 'agent:t8', terminalId: 't8' }
+  const refused = 'Nothing was sent: pick again.'
+  const store = createStore(
+    worker([], { 'kanban.send': refused }, [
+      [IDLE, OTHER, NEW],
+      [OTHER, IDLE, NEW],
+      [OTHER, NEW],
+    ]),
+  )
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  store.pickTarget('agent:t9')
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.sending?.choice, 'agent:t9')
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.sending?.choice, 'new:w1')
 })
 
 test('a failed preview shows the error and opens nothing', async () => {
