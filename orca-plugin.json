@@ -67,8 +67,7 @@
         "title": "Agent Kanban",
         "icon": "icons/kanban-tab.png",
         "filenames": [
-          "Agent Kanban",
-          "Orca Docket"
+          "Agent Kanban"
         ],
         "entry": "ui/kanban.html"
       }

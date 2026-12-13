@@ -1,6 +1,6 @@
 # Agent Kanban: working on the plugin's code
 
-An Orca plugin (id `kanban`): a board of cards for the work agents do, a Python CLI over it, and a
+An Orca plugin (id `agent-kanban`): a board of cards for the work agents do, a Python CLI over it, and a
 sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so there is no build step.
 
 ## Layout
