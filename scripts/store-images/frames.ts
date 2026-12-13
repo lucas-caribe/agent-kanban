@@ -17,7 +17,9 @@ export const HEIGHT = 1000
 export type Frame = { name: string; html: string; pages: { file: string; html: string }[] }
 export type Ctx = { demo: Demo; cssUrl: string }
 
-const url = (path: string) => pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href
+// Apostrophes may appear in a file URL but would end the CSS strings it goes into.
+const url = (path: string) =>
+  pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href.replace(/'/g, '%27')
 const FONTS = url('../../ui/fonts/')
 const ICON = url('../../images/icon.svg')
 
