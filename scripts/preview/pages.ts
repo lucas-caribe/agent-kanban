@@ -591,6 +591,22 @@ export function renderPages(cssUrl: string): Page[] {
   const sendD = (d: Partial<v.SendDialog>, c: Card = detailCard) =>
     v.sendDialogHtml(c, { ...sendBase, ...d })
   const typed = 'Changed the name and reloaded: it shows.'
+  // The card closed by an agent while the dialog was open, on the board and in the detail.
+  const closedCard: Card = {
+    ...detailCard,
+    status: 'done',
+    verdict: 'The form saves and the new name shows after a reload.',
+    notes: [
+      {
+        at: '2026-12-10 11:42',
+        text: 'closed: The form saves and the new name shows after a reload.',
+      },
+      ...detailCard.notes,
+    ],
+  }
+  const closedCards = cards.map((c): Card =>
+    c.id === closedCard.id ? { ...c, status: 'done' } : c,
+  )
   const verdictAt: Focus = { id: 'verdict-draft' }
   const sentD = (sent: NonNullable<v.SendDialog['sent']>) => sendD({ sent })
   const started = (st: Partial<Started>): Started => ({
@@ -627,6 +643,28 @@ export function renderPages(cssUrl: string): Page[] {
       'This card changed while the dialog was open',
       closeD({ verdict: typed, changed: ['title', 'check'] }),
       { focus: verdictAt },
+    ),
+    ...both('close-done', 'This card is already Done', closeD({ verdict: typed }, closedCard), {
+      card: closedCard,
+      cards: closedCards,
+      focus: verdictAt,
+    }),
+    ...both(
+      'close-gone',
+      'This card is no longer on the board',
+      closeD({ verdict: typed, gone: true }),
+      { cards: cards.filter((c) => c.id !== detailCard.id), focus: verdictAt },
+    ),
+    page(
+      'tab-dialog-close-gone-drop',
+      1280,
+      800,
+      'This card is no longer on the board',
+      tab({
+        cards: cards.filter((c) => c.id !== cards[4].id),
+        dialog: closeD({ verdict: typed, gone: true }, cards[4]),
+        focus: verdictAt,
+      }),
     ),
     page(
       'tab-dialog-close-drop',

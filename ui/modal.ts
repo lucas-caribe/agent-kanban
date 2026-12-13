@@ -58,9 +58,16 @@ export const DONE_RADIO = '#detail-view [data-move="done"]'
 
 /** Where focus goes when a dialog shuts: back to what opened it (`opener`, a selector), except
  * after a close written from the card detail, whose Close card button is gone with it: then the
- * status row's Done, now checked. A card dropped on Done keeps its own: it is in Done now. */
-export function dialogReturn(opener: string, written: boolean, inDetail: boolean): string {
-  return written && inDetail ? DONE_RADIO : opener
+ * status row's Done, now checked. A card dropped on Done keeps its own: it is in Done now. The
+ * status row's Done too when the opener is no longer `shown` in the detail (the card was closed
+ * elsewhere, and the detail draws neither Close card nor Send to agent for a Done card). */
+export function dialogReturn(
+  opener: string,
+  written: boolean,
+  inDetail: boolean,
+  shown = true,
+): string {
+  return (written || !shown) && inDetail ? DONE_RADIO : opener
 }
 
 /** The card that gets focus back when the modal closes: the one it was opened from, even after a

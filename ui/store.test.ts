@@ -1,7 +1,7 @@
 // The shared state and writes (ui/store.ts) against a stand-in worker.
 import { assert, test } from 'orca/testing'
 import { neighbour, type Card, type Status } from './model'
-import { createStore, type Api } from './store'
+import { createStore, UNSURE, type Api } from './store'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
@@ -407,7 +407,7 @@ test('a drop on another column moves the card there, shown in its new column whi
   const { store, sent } = dropStore(() => reply.promise)
   await store.load()
   const dropped = store.drop('web-1', 'progress', STUDIO_COLUMNS)
-  assert.deepEqual(store.state.moving, { id: 'web-1', to: 'progress' })
+  assert.deepEqual(store.state.moving, { board: B.file, id: 'web-1', to: 'progress' })
   reply.resolve({ card: null, mtime: 2 })
   assert.equal(await dropped, 'moved')
   assert.deepEqual(sent, [
@@ -448,12 +448,18 @@ test('a drop on Done opens the Close card dialog, the card staying put; Close ca
   const { store, sent } = dropStore(() => reply.promise)
   await store.load()
   assert.equal(await store.drop('web-2', 'done', STUDIO_COLUMNS), 'ask')
-  assert.deepEqual(store.state.closing, { id: 'web-2', verdict: '', rev: null, changed: null })
+  assert.deepEqual(store.state.closing, {
+    id: 'web-2',
+    verdict: '',
+    rev: null,
+    changed: null,
+    gone: null,
+  })
   assert.equal(store.state.moving, null)
   assert.deepEqual(sent, [])
   store.state.closing!.verdict = 'Checked on staging.'
   const closing = store.close()
-  assert.deepEqual(store.state.moving, { id: 'web-2', to: 'done' })
+  assert.deepEqual(store.state.moving, { board: B.file, id: 'web-2', to: 'done' })
   assert.equal(store.state.pending, 'close')
   // The dialog stays up, and cannot be cancelled, while the write runs.
   assert.equal(store.cancelClose(), false)
@@ -505,6 +511,7 @@ test('a failed close puts the card back and keeps the dialog open with the verdi
     verdict: 'Checked on staging.',
     rev: null,
     changed: null,
+    gone: null,
   })
   assert.equal(store.state.moving, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-2')?.status, 'review')
@@ -677,7 +684,13 @@ test("one Close card dialog for the detail's button, its status row's Done and a
   await store.open('web-1')
   // The status row's Done writes nothing: it opens the dialog on the open card.
   assert.equal(await store.move('done'), false)
-  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '', rev: null, changed: null })
+  assert.deepEqual(store.state.closing, {
+    id: 'web-1',
+    verdict: '',
+    rev: null,
+    changed: null,
+    gone: null,
+  })
   assert.equal(store.state.detail?.status, 'pending')
   // While it is up, no other way to Done, drop, send or other dialog starts.
   assert.equal(store.startClose('web-2'), false)
@@ -687,7 +700,13 @@ test("one Close card dialog for the detail's button, its status row's Done and a
   assert.equal(store.cancelClose(), true)
   // Close card, the button: the same dialog, and the same write.
   assert.equal(store.startClose('web-1'), true)
-  assert.deepEqual(store.state.closing, { id: 'web-1', verdict: '', rev: null, changed: null })
+  assert.deepEqual(store.state.closing, {
+    id: 'web-1',
+    verdict: '',
+    rev: null,
+    changed: null,
+    gone: null,
+  })
   assert.equal(await store.close(), true)
   assert.deepEqual(sent, [
     { name: 'kanban.close', input: { id: 'web-1', verdict: '', board: B.file } },
@@ -701,6 +720,253 @@ test("one Close card dialog for the detail's button, its status row's Done and a
     name: 'kanban.move',
     input: { id: 'web-1', status: 'review', board: B.file },
   })
+})
+
+/** A board that changes from outside, as another agent or a hand edit would change it: `o.cards`
+ * and `o.board` are what the next list, lookup and show read, `failList` and `failWhere` fail them.
+ * A write answers `write(name, input)`, by default as the CLI would after taking it. */
+function outside(write?: (name: string, input: any) => any) {
+  const o = {
+    cards: [card('web-1', 'review', { rev: 'r1' }), card('web-2', 'pending')],
+    board: B,
+    failList: false,
+    failWhere: false,
+    sent: [] as { name: string; input: any }[],
+  }
+  const set = (id: string, extra: Partial<Card>) =>
+    (o.cards = o.cards.map((c) => (c.id === id ? { ...c, ...extra } : c)))
+  const store = createStore({
+    request: async (name, input: any) => {
+      if (name === 'kanban.list') {
+        if (o.failList) throw new Error('list failed')
+        return { updated: 'u', mtime: 1, cards: o.cards, board: o.board }
+      }
+      if (name === 'kanban.where') {
+        if (o.failWhere) throw new Error('lookup failed')
+        return { board: o.board, workspace: null }
+      }
+      if (name === 'kanban.show') return { card: o.cards.find((c) => c.id === input.id) }
+      if (name === 'kanban.sendPreview')
+        return { prompt: 'p', targets: [], surface: 'chat', canChat: true }
+      o.sent.push({ name, input })
+      if (write) return write(name, input)
+      const status = name === 'kanban.close' ? 'done' : input.status
+      set(input.id, { status, ...(name === 'kanban.close' ? { verdict: input.verdict } : {}) })
+      return { card: o.cards.find((c) => c.id === input.id), mtime: 2 }
+    },
+  })
+  return { store, o, set }
+}
+
+test('a Close card dialog whose card leaves the board stays up with the card as last seen and nothing to close; Cancel frees drops, Send to agent and Close card', async () => {
+  const { store, o } = outside()
+  await store.load()
+  assert.equal(await store.drop('web-1', 'done', STUDIO_COLUMNS), 'ask')
+  store.state.closing!.verdict = 'Checked.'
+  const was = o.cards
+  o.cards = o.cards.filter((c) => c.id !== 'web-1')
+  await store.changed(-1)
+  assert.equal(store.state.closing?.gone?.id, 'web-1')
+  assert.equal(store.closingCard()?.title, 'Card web-1')
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(await store.close(), false)
+  assert.equal(o.sent.length, 0)
+  // A later reload keeps the card as it was last seen; its return puts the dialog back on it.
+  await store.changed(-1)
+  assert.equal(store.closingCard()?.id, 'web-1')
+  o.cards = was
+  await store.changed(-1)
+  assert.equal(store.state.closing?.gone, null)
+  assert.equal(store.closingCard(), store.cardOf('web-1'))
+  o.cards = o.cards.filter((c) => c.id !== 'web-1')
+  await store.changed(-1)
+  assert.equal(store.cancelClose(), true)
+  assert.equal(store.closingCard(), null)
+  assert.equal(await store.drop('web-2', 'progress', STUDIO_COLUMNS), 'moved')
+  await store.open('web-2')
+  assert.equal(await store.startSend(), true)
+  assert.equal(store.cancelSend(), true)
+  assert.equal(store.startClose('web-2'), true)
+  assert.equal(await store.close(), true)
+  assert.deepEqual(
+    o.sent.map((x) => [x.name, x.input.id]),
+    [
+      ['kanban.move', 'web-2'],
+      ['kanban.close', 'web-2'],
+    ],
+  )
+})
+
+test('the open card leaving the board leaves its Close card dialog with nothing to close too', async () => {
+  const { store, o } = outside()
+  await store.load()
+  await store.open('web-1')
+  store.startClose('web-1')
+  o.cards = o.cards.filter((c) => c.id !== 'web-1')
+  await store.changed(-1)
+  assert.equal(store.state.closing?.gone?.id, 'web-1')
+  assert.equal(store.closingCard(), store.state.detail)
+  assert.equal(await store.close(), false)
+  assert.equal(o.sent.length, 0)
+})
+
+test('a reload that shows the card closed elsewhere keeps the dialog and its verdict; Close card writes nothing', async () => {
+  const { store, o, set } = outside()
+  await store.load()
+  await store.open('web-1')
+  store.startClose('web-1')
+  store.state.closing!.verdict = 'Checked.'
+  set('web-1', { status: 'done', verdict: 'Closed by an agent.' })
+  await store.changed(-1)
+  assert.equal(store.closingCard()?.status, 'done')
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(await store.close(), false)
+  assert.equal(o.sent.length, 0)
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(store.cancelClose(), true)
+})
+
+test('a close the worker refuses as closed elsewhere keeps the dialog and its verdict, the card in Done, and no error', async () => {
+  const { store, o, set } = outside(() => ({
+    card: o.cards[0],
+    mtime: null,
+    closedElsewhere: true,
+  }))
+  await store.load()
+  assert.equal(await store.drop('web-1', 'done', STUDIO_COLUMNS), 'ask')
+  store.state.closing!.verdict = 'Checked.'
+  // Closed elsewhere before the page heard of it: the board on screen still shows it in review.
+  set('web-1', { status: 'done', verdict: 'Closed by an agent.' })
+  assert.equal(await store.close(), false)
+  assert.equal(store.state.error, '')
+  assert.equal(store.state.moving, null)
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(store.closingCard()?.status, 'done')
+  assert.equal(store.cardOf('web-1')?.status, 'done')
+  assert.equal(await store.close(), false)
+  assert.equal(o.sent.length, 1)
+})
+
+test('a close retried after its answer was lost shuts the dialog when the worker answers with the card', async () => {
+  let tries = 0
+  const { store, o, set } = outside(() => {
+    set('web-1', { status: 'done', verdict: 'Checked.' })
+    if (++tries === 1) throw new Error('Orca timed out')
+    return { card: o.cards[0], mtime: null }
+  })
+  await store.load()
+  await store.open('web-1')
+  store.startClose('web-1')
+  store.state.closing!.verdict = 'Checked.'
+  assert.equal(await store.close(), false)
+  assert.equal(store.state.error, 'Orca timed out')
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(await store.close(), true)
+  assert.equal(store.state.closing, null)
+  assert.equal(o.sent.length, 2)
+  assert.equal(store.cardOf('web-1')?.status, 'done')
+})
+
+test('a reload that succeeds after a write shows the card as it read it, even back in its old status', async () => {
+  // Another writer puts the card back before the reload: the write answers, the board is unchanged.
+  const { store } = outside(() => ({ card: null, mtime: 2 }))
+  await store.load()
+  assert.equal(await store.drop('web-2', 'progress', STUDIO_COLUMNS), 'moved')
+  assert.equal(store.cardOf('web-2')?.status, 'pending')
+  assert.equal(await store.drop('web-1', 'done', STUDIO_COLUMNS), 'ask')
+  assert.equal(await store.close(), true)
+  assert.equal(store.cardOf('web-1')?.status, 'review')
+  assert.equal(store.state.error, '')
+})
+
+test('a write whose reload fails shows the card where the write put it', async () => {
+  const { store, o } = outside(() => {
+    o.failList = true
+    return { card: null, mtime: 2 }
+  })
+  await store.load()
+  assert.equal(await store.drop('web-2', 'progress', STUDIO_COLUMNS), 'moved')
+  assert.equal(store.cardOf('web-2')?.status, 'progress')
+  assert.match(store.state.error, /^Saved\. Reloading the board failed: list failed/)
+})
+
+test('a write still running when the page switches boards moves no card on the new board', async () => {
+  const reply = deferred<any>()
+  const { store, o } = outside(() => reply.promise)
+  await store.load()
+  const dropped = store.drop('web-2', 'progress', STUDIO_COLUMNS)
+  assert.deepEqual(store.moving, { board: B.file, id: 'web-2', to: 'progress' })
+  o.board = M
+  o.cards = [card('web-2', 'pending')]
+  await store.changed(-1)
+  assert.equal(store.state.board?.file, M.file)
+  assert.equal(store.moving, null)
+  reply.resolve({ card: null, mtime: 2 })
+  assert.equal(await dropped, 'moved')
+  assert.equal(store.cardOf('web-2')?.status, 'pending')
+})
+
+test('a failed list and a failed board lookup keep the cards, the open card and the dialog with its verdict; writes wait for a load', async () => {
+  const { store, o } = outside()
+  await store.load()
+  await store.open('web-1')
+  store.startClose('web-1')
+  store.state.closing!.verdict = 'Checked.'
+  o.failList = true
+  o.failWhere = true
+  await store.changed(-1)
+  assert.equal(store.state.error, 'list failed')
+  assert.equal(store.state.board?.file, B.file)
+  assert.equal(store.state.cards?.length, 2)
+  assert.equal(store.state.openId, 'web-1')
+  assert.equal(store.state.detail?.id, 'web-1')
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(await store.close(), false)
+  assert.equal(store.state.error, UNSURE)
+  assert.equal(store.state.closing?.verdict, 'Checked.')
+  assert.equal(o.sent.length, 0)
+  // A lookup that names the same board is not a load: writes still wait.
+  o.failWhere = false
+  await store.changed(1)
+  assert.equal(await store.close(), false)
+  assert.equal(store.state.error, UNSURE)
+  // The next poll loads even though the board file did not move; once it reads, Close card writes.
+  o.failList = false
+  await store.changed(1)
+  assert.equal(store.state.error, '')
+  assert.equal(await store.close(), true)
+  assert.deepEqual(
+    o.sent.map((x) => x.name),
+    ['kanban.close'],
+  )
+})
+
+test('while the board is unsure, Send to agent and Resume wait for a load too', async () => {
+  const { store, o } = outside()
+  await store.load()
+  await store.open('web-1')
+  const target = { kind: 'new', key: 'new:w', workspaceId: 'w', workspace: 'w', label: 'New agent' }
+  assert.equal(await store.startSend(), true)
+  store.state.sending!.targets = [target as any]
+  store.state.sending!.choice = target.key
+  o.failList = true
+  o.failWhere = true
+  await store.changed(-1)
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.error, UNSURE)
+  assert.ok(store.state.sending)
+  await store.resumeSession('session-1')
+  assert.equal(store.state.error, UNSURE)
+  assert.equal(store.state.resuming, null)
+  assert.equal(o.sent.length, 0)
+  o.failList = false
+  o.failWhere = false
+  await store.changed(1)
+  await store.resumeSession('session-1')
+  assert.deepEqual(
+    o.sent.map((x) => x.name),
+    ['kanban.resume'],
+  )
 })
 
 test('closing the detail, or opening another card, drops its Close card dialog', async () => {

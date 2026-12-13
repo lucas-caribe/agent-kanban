@@ -830,13 +830,14 @@ export function sendDialogHtml(c: Card, d: SendDialog): string {
 /** What the Close card dialog draws: the verdict typed so far, whether the close is being written
  * (`writing`, its spinner) or any write runs (`busy`, the controls wait), and why the last close
  * failed. `changed`: the fields of the card edited while the dialog was open, when a close was
- * refused for it. */
+ * refused for it. `gone`: the card left the board while the dialog was open. */
 export type CloseDialog = {
   verdict: string
   writing: boolean
   busy: boolean
   error: string
   changed?: CardField[] | null
+  gone?: boolean
 }
 
 /** "title", "title and check", "title, description and check": a roadmap card's `what` reads as its description. */
@@ -852,16 +853,40 @@ function closeChangedHtml(changed: CardField[]): string {
   return `<div class="send-guard close-changed" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">This card changed while the dialog was open</span><span class="send-guard-place close-changed-why">Its ${esc(text)} ${many ? 'were' : 'was'} edited. Close card now closes it as it is.</span></span></div>`
 }
 
+/** The notice above the verdict when nothing is left to close: the card was closed elsewhere, or
+ * left the board, while the dialog was open. */
+function closeShutHtml(name: string, why: string, verdict: string): string {
+  const kept = verdict.trim() ? ' The verdict stays here to copy.' : ''
+  return `<div class="send-guard close-changed" role="status">${ICON.warn}<span class="send-guard-text"><span class="send-guard-name">${name}</span><span class="send-guard-place close-changed-why">${why}${kept}</span></span></div>`
+}
+
 /** Close card, as a dialog: the optional verdict, Cancel and Close card. Enter closes the card from
- * the verdict, Shift+Enter breaks a line in it. */
+ * the verdict, Shift+Enter breaks a line in it. A card closed elsewhere, or gone from the board,
+ * keeps the verdict read-only with Close card off, for Cancel. */
 export function closeDialogHtml(c: Card, d: CloseDialog): string {
   const off = d.busy ? ' disabled' : ''
+  const shut = d.gone
+    ? closeShutHtml(
+        'This card is no longer on the board',
+        'It was removed while the dialog was open.',
+        d.verdict,
+      )
+    : c.status === 'done'
+      ? closeShutHtml(
+          'This card is already Done',
+          'It was closed while the dialog was open.',
+          d.verdict,
+        )
+      : ''
+  const notice = shut || (d.changed?.length ? closeChangedHtml(d.changed) : '')
   return dialogHtml(
     'Close card',
     c,
-    `${d.changed?.length ? closeChangedHtml(d.changed) : ''}<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
-    `<span class="nw"><kbd>Enter</kbd> to close<span class="sep" aria-hidden="true">·</span></span><span class="nw"><kbd>Shift</kbd><kbd>Enter</kbd> new line</span>`,
-    `<button class="btn ghost" type="button" data-action="cancel-close"${off}>Cancel</button><button class="btn success" type="button" data-action="close"${off}>${d.writing ? spinner : ICON.check}Close card</button>`,
+    `${notice}<label class="d-label" for="verdict-draft">Verdict${shut ? '' : ' <span class="n">optional</span>'}</label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${shut ? ' readonly' : ''}${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
+    shut
+      ? ''
+      : `<span class="nw"><kbd>Enter</kbd> to close<span class="sep" aria-hidden="true">·</span></span><span class="nw"><kbd>Shift</kbd><kbd>Enter</kbd> new line</span>`,
+    `<button class="btn ghost" type="button" data-action="cancel-close"${off}>Cancel</button><button class="btn success" type="button" data-action="close"${shut ? ' disabled' : off}>${d.writing ? spinner : ICON.check}Close card</button>`,
   )
 }
 

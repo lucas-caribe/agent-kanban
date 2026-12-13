@@ -576,6 +576,13 @@ export default function activate(
     const listed = await listOf(board)
     const current = listed.cards.find((c) => c.id === id)
     if (!current) throw new Error(`No card ${id}`)
+    // A close of a card already Done writes nothing. With this close's verdict (trimmed; a blank close
+    // matches a card without one) it is this close's own earlier attempt, whose answer was lost: the
+    // answer is the card, as after a close. Otherwise it was closed elsewhere, and the close is refused.
+    if (kind === 'close' && current.status === 'done')
+      return (current.verdict ?? '').trim() === value.trim()
+        ? { card: current, mtime: null }
+        : { card: current, mtime: null, closedElsewhere: true }
     // A close that names the revision it reviewed is refused, writing nothing, when the card has changed.
     if (kind === 'close' && rev !== undefined && rev !== current.rev)
       return { card: current, mtime: null, changed: changedFields(rev, current) }

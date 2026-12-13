@@ -142,4 +142,10 @@ test('focus goes back to what opened the dialog, or to Done after a close writte
     dialogReturn('[data-action="start-send"]', false, true),
     '[data-action="start-send"]',
   )
+  // The card was closed elsewhere: its detail draws neither Close card nor Send to agent now.
+  assert.equal(dialogReturn(button, false, true, false), DONE_RADIO)
+  assert.equal(dialogReturn('[data-action="start-send"]', false, true, false), DONE_RADIO)
+  assert.equal(dialogReturn(button, false, true, true), button)
+  // Without the card open there is no status row to fall back on.
+  assert.equal(dialogReturn(dropped, false, false, false), dropped)
 })
