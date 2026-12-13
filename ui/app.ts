@@ -1030,10 +1030,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const box = $('dialog-box')
     if (!layer || !box || e.isComposing) return
     const on = t.closest?.('button') ? 'button' : t.id === 'verdict-draft' ? 'field' : 'other'
-    const act = dialogKey(kind, e.key, { shift: e.shiftKey, chord: e.ctrlKey || e.metaKey }, on)
+    const mods = { shift: e.shiftKey, chord: e.ctrlKey || e.metaKey, repeat: e.repeat }
+    const act = dialogKey(kind, e.key, mods, on)
     if (act === 'tab') return trapFocus(e, layer, box)
     if (act === 'pass') return
     e.preventDefault()
+    if (act === 'hold') return
     if (act === 'cancel') {
       if (!dialogBusy()) cancelDialog()
       return

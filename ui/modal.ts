@@ -34,20 +34,23 @@ export type DialogKind = 'close' | 'send'
 
 /** What a key does while a dialog is up, with focus on a `button`, the verdict `field` or anything
  * else in it: `tab` stays in the dialog, `cancel` shuts it (Esc), `confirm` is its action (Close card,
- * Send), `pass` leaves the key to the control. The page's own shortcuts wait either way. Ctrl+Enter
- * (Cmd+Enter) confirms from anywhere. In Close card, Enter confirms too, except on a button, which
- * takes it as its own press, and Shift+Enter breaks a line in the verdict. */
+ * Send), `hold` does nothing, `pass` leaves the key to the control. The page's own shortcuts wait
+ * either way. Ctrl+Enter (Cmd+Enter) confirms from anywhere. In Close card, Enter confirms too,
+ * except on a button, which takes it as its own press, and Shift+Enter breaks a line in the verdict.
+ * A held key's repeats never confirm: the Enter that opened the dialog from its button would
+ * otherwise go on into it. */
 export function dialogKey(
   kind: DialogKind,
   key: string,
-  mods: { shift: boolean; chord: boolean },
+  mods: { shift: boolean; chord: boolean; repeat?: boolean },
   on: 'button' | 'field' | 'other',
-): 'tab' | 'cancel' | 'confirm' | 'pass' {
+): 'tab' | 'cancel' | 'confirm' | 'hold' | 'pass' {
   if (key === 'Tab') return 'tab'
   if (key === 'Escape') return 'cancel'
   if (key !== 'Enter') return 'pass'
-  if (mods.chord) return 'confirm'
-  return kind === 'close' && !mods.shift && on !== 'button' ? 'confirm' : 'pass'
+  const confirms = mods.chord || (kind === 'close' && !mods.shift && on !== 'button')
+  if (!confirms) return 'pass'
+  return mods.repeat ? 'hold' : 'confirm'
 }
 
 /** The status row's Done in the open card. */

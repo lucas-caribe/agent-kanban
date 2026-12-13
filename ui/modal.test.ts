@@ -116,6 +116,19 @@ test("Send to agent: Ctrl+Enter sends from anywhere in the dialog; Enter alone i
   assert.equal(dialogKey('send', 'ArrowDown', plain, 'button'), 'pass')
 })
 
+test('a held Enter does not confirm: its repeats neither close nor send, nor break a line', () => {
+  const held = { shift: false, chord: false, repeat: true }
+  const heldChord = { shift: false, chord: true, repeat: true }
+  assert.equal(dialogKey('close', 'Enter', held, 'field'), 'hold')
+  assert.equal(dialogKey('close', 'Enter', held, 'other'), 'hold')
+  assert.equal(dialogKey('close', 'Enter', heldChord, 'button'), 'hold')
+  assert.equal(dialogKey('send', 'Enter', heldChord, 'other'), 'hold')
+  // Repeats a dialog does not confirm on stay the control's own, and a fresh press still confirms.
+  assert.equal(dialogKey('close', 'Enter', held, 'button'), 'pass')
+  assert.equal(dialogKey('send', 'Enter', held, 'other'), 'pass')
+  assert.equal(dialogKey('close', 'Enter', { ...held, repeat: false }, 'field'), 'confirm')
+})
+
 test('focus goes back to what opened the dialog, or to Done after a close written from the detail', () => {
   const button = '[data-action="start-close"]'
   assert.equal(dialogReturn(button, false, true), button)
