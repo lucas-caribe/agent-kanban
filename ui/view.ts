@@ -482,15 +482,15 @@ export function footHtml(
       ? [
           'Agents know about your boards',
           'agents-off',
-          `Removes the Claude skill in ${SKILL_PATH}; agents in Orca stop learning about your boards`,
+          `Removes the Claude skill in ${SKILL_PATH}: Claude Code sessions, in Orca or elsewhere, stop learning about your boards. Cards sent to an agent still work`,
         ]
       : [
           "Agents don't know about your boards",
           'agents-on',
-          `Adds a Claude skill in ${SKILL_PATH}, so agents in Orca can keep your boards when you ask them to track work`,
+          `Adds a Claude skill in ${SKILL_PATH}, so Claude Code sessions, in Orca or elsewhere, can keep your boards when you ask them to track work`,
         ]
     parts.push(
-      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="A Claude skill in ${SKILL_PATH} tells agents in Orca how to read and update your boards">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
+      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="A Claude skill in ${SKILL_PATH} tells Claude Code sessions, in Orca or elsewhere, how to read and update your boards">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
   }
   return parts.join('') + failed
