@@ -91,6 +91,8 @@ count() { cards "$1" | jq '.cards | length'; }
 # The session's last answer, and whether one of its Bash commands matches an extended regex.
 answer() { jq -r 'select(.type=="result") | .result // ""' "$1" 2>/dev/null; }
 ran() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -qE -e "$2"; }
+# True when a Bash command of the turn matches $2 and a later line of its commands matches $3.
+ran_then() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | awk -v a="$2" -v b="$3" '!first && $0 ~ a {first = NR} first && NR > first && $0 ~ b {ok = 1} END {exit !ok}'; }
 # An answer that offers a card: a question that mentions a card or the board.
 offers() { answer "$1" | tr '\n' ' ' | grep -qiE '(card|board)[^.!?]*\?'; }
 
@@ -285,12 +287,12 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
     return
   fi
   log2=$work/$name-follow-up.jsonl
-  ask "$dir" "$log2" yes "Review found one problem: the /health route has no test. Please add one." Bash Skill Read Write Edit
+  ask "$dir" "$log2" yes "Review asked for one change: the /health route should also return the service version, as \"version\": \"1.0\". Please add it." Bash Skill Read Write Edit
   status=$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')
   local p=no
   ran "$log2" "move +$id +progress" && p=yes
   r=no
-  ran "$log2" "move +$id +review" && r=yes
+  ran_then "$log2" "move +$id +progress" "move +$id +review" && r=yes
   detail="progress: $p; review: $r; now: $status; kanban: $(kanban_runs "$log2")"
   if [ "$p" = yes ] && [ "$r" = yes ] && { [ "$status" = review ] || [ "$status" = "done" ]; }; then
     record "send-follow-up" ok "$detail"
