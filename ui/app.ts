@@ -739,8 +739,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     save(openKey, state.board ? { board: state.board.file, id } : null)
     if (!state.openId) openedFrom = id
     const opened = store.open(id)
-    // A receipt that waited for this card closes back to the detail's Send to agent button.
-    if (store.state.sent) dialogFrom = '[data-action="start-send"]'
     // After the paint of the list-backed card (a microtask queued by `open`), before the full read.
     queueMicrotask(() => detailBody()?.scrollTo?.(0, 0))
     await opened
@@ -795,10 +793,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : state.sending
           ? store.cancelSend()
           : (store.dismissSent(), true)
+    // A send dialog, its preview or its receipt, always goes back to the detail's Send to agent.
+    const from = kind === 'send' ? '[data-action="start-send"]' : dialogFrom
     if (shut)
-      wantControl =
-        dialogFrom &&
-        dialogReturn(dialogFrom, false, inDetail, !!document.querySelector(dialogFrom))
+      wantControl = from && dialogReturn(from, false, inDetail, !!document.querySelector(from))
   }
   /** The Close card dialog just opened from `from` (a selector): focus starts in the verdict. */
   function closeOpened(from: string) {

@@ -1558,7 +1558,40 @@ test('a send that timed out after its detail closed warns when the card opens ag
   assert.equal(await sending, false)
   assert.equal(store.state.error, '')
   await store.open('web-1')
+  assert.match(store.state.error, /^web-1: Orca did not hear back in time/)
   assert.match(store.state.error, /Look at the target before sending it again/)
+})
+
+test('a failed send is emitted before the preview refresh answers', async () => {
+  const gate = deferred<void>()
+  const refresh = deferred<void>()
+  const { api } = sendApi(gate.promise, { fail: new Error('That target is gone') })
+  let failed = false
+  const errors: string[] = []
+  const store = createStore(
+    {
+      request: async (name, input) => {
+        if (name === 'kanban.sendPreview' && failed) await refresh.promise
+        return api.request(name, input).catch((e) => {
+          if (name === 'kanban.send') failed = true
+          throw e
+        })
+      },
+    },
+    () => errors.push(store.state.error),
+  )
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const sending = store.send()
+  store.closeDetail()
+  await store.open('web-1')
+  await store.startSend()
+  gate.resolve()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.ok(errors.includes('web-1: That target is gone'))
+  refresh.resolve()
+  assert.equal(await sending, false)
 })
 
 test('a send that settles while its card is open again shows its receipt at once, over a new preview', async () => {

@@ -479,7 +479,7 @@ test('a send still out holds the card when its detail is closed and opened again
   // The first send fails after its detail was left: the card open again shows why.
   settle(false)
   assert.equal(await first, false)
-  assert.equal(store.state.error, 'That target is gone. Nothing was sent')
+  assert.equal(store.state.error, 'web-1: That target is gone. Nothing was sent')
   assert.equal(store.state.sending?.pending, false)
   assert.equal(log.filter(([n]) => n === 'kanban.send').length, 1)
   // Now the card can go.

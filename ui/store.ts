@@ -773,8 +773,11 @@ export function createStore(
         const said = lost
           ? 'Orca did not hear back in time: the card may have been sent. Look at the target before sending it again.'
           : message(e)
-        if (here()) state.error = said
-        else settled.set(key, { error: said })
+        // Once its preview is gone the message names its card: the page's alert can outlast that card.
+        const shown = state.sending === s ? said : `${s.id}: ${said}`
+        if (here()) state.error = shown
+        else settled.set(key, { error: shown })
+        emit()
         // The worker refused or failed: show the targets as Orca lists them now, and the prompt as
         // the card reads now, for the person to pick again.
         try {
