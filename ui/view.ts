@@ -460,6 +460,15 @@ export function noFollowHtml(repo: string | null, tied: readonly string[]): stri
 /** The skill's folder, as the person would look for it. */
 const SKILL_PATH = '~/.claude/skills/agent-kanban'
 
+/** What the skill has Claude do, as the agents line's tooltip says it, one point a line. */
+const SKILL_TIP = [
+  `A Claude skill in ${SKILL_PATH}, read by every Claude Code session you run on this machine. With it, Claude:`,
+  '• adds cards when you ask it to track work',
+  '• works a card when you name its id, moving it and adding notes',
+  '• offers a card when work is left for later',
+  '• checks the board before chasing a problem a card may cover',
+].join('\n')
+
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's Claude skill),
  * with a switch that adds or removes the skill, in every state. Nothing for the agents line until
@@ -482,15 +491,15 @@ export function footHtml(
       ? [
           'Agents know about your boards',
           'agents-off',
-          `Removes the Claude skill in ${SKILL_PATH}: Claude Code sessions, in Orca or elsewhere, stop learning about your boards. Cards sent to an agent still work`,
+          'Removes the skill: Claude stops adding or working cards on its own. Cards sent with Send to agent still work, since the message carries the instructions.',
         ]
       : [
           "Agents don't know about your boards",
           'agents-on',
-          `Adds a Claude skill in ${SKILL_PATH}, so Claude Code sessions, in Orca or elsewhere, can keep your boards when you ask them to track work`,
+          'Adds the skill, so Claude can keep your boards in any Claude Code session: when you ask it to track work, name a card or mention your board.',
         ]
     parts.push(
-      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="A Claude skill in ${SKILL_PATH} tells Claude Code sessions, in Orca or elsewhere, how to read and update your boards">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
+      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(SKILL_TIP)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
   }
   return parts.join('') + failed
