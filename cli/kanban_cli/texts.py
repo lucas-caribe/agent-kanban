@@ -129,7 +129,8 @@ Writing a card (the panel renders Markdown in the description, the check and not
 Working a card:
 1. {L} move <id> progress when you start it, and again when you take it up from review or blocked
    (a fix, review findings, what it waited on).
-2. {L} note <id> "<what you did or found>"; each note is dated. Note results, not plans.
+2. {L} note <id> "<what you did or found>" when you have a result (a part of the work done, a
+   cause found); each note is dated. Note results, not plans: no note to say you started.
 3. Set the status from the state of the work, not from the end of your turn:
    - progress: you and the user are going back and forth (updates, questions, answers), or you
      wait on CI, a review or a merge. A turn that ends on a question to the user stays here.
