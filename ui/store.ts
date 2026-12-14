@@ -121,7 +121,7 @@ export type Sending = {
   /** False when Orca's command-line tool was not found: a chat cannot start, so Terminal is used. */
   canChat: boolean
 }
-/** The last card sent from this detail, and where it went. */
+/** The receipt of a card's send, shown on that card: where it went. */
 export type Sent = {
   id: string
   target: SendTarget
@@ -190,6 +190,9 @@ export function createStore(
   /** Sends still out, by board and card: they outlive the preview that started them. */
   const inFlight = new Set<string>()
   const sendKey = (board: string, id: string) => `${board}\n${id}`
+  /** A send that settled while its card was not open on its board: its receipt or why it failed,
+   * shown when that card opens again. */
+  const settled = new Map<string, { sent: Sent } | { error: string }>()
 
   /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
   let retry = false
@@ -358,6 +361,15 @@ export function createStore(
       retry = false
       state.openId = id
       state.detail = (state.cards && byId(state.cards, id)) ?? null
+      if (state.board) {
+        const key = sendKey(state.board.file, id)
+        const o = settled.get(key)
+        if (o) {
+          settled.delete(key)
+          if ('sent' in o) state.sent = o.sent
+          else state.error = o.error
+        }
+      }
     }
     emit()
     await read(id, true)
@@ -723,6 +735,7 @@ export function createStore(
       const key = sendKey(board, s.id)
       if (inFlight.has(key)) return false
       inFlight.add(key)
+      const here = () => state.openId === s.id && state.board?.file === board
       s.pending = true
       state.error = ''
       emit()
@@ -738,26 +751,33 @@ export function createStore(
           },
           { timeoutMs: SEND_TIMEOUT_MS },
         )
-        if (state.sending === s) {
-          state.sending = null
-          state.sent = {
-            id: s.id,
-            target: answer.target ?? target,
-            terminalId: answer.terminalId ?? null,
-            ...(answer.started ? { started: answer.started } : {}),
-            ...(answer.cardError ? { cardError: String(answer.cardError) } : {}),
-          }
+        const receipt: Sent = {
+          id: s.id,
+          target: answer.target ?? target,
+          terminalId: answer.terminalId ?? null,
+          ...(answer.started ? { started: answer.started } : {}),
+          ...(answer.cardError ? { cardError: String(answer.cardError) } : {}),
         }
+        if (here()) {
+          // Also replaces a preview of this card opened while the send was out.
+          state.sending = null
+          state.sent = receipt
+        } else settled.set(key, { sent: receipt })
         return true
       } catch (e) {
-        // Only the detail that sent shows its error; one opened since has its own.
+        // The outcome goes to the card that was sent when it is open on that board, and else waits
+        // for the card's next open.
         // The page gave up waiting, but the worker may have gone on: never Orca's bare timeout text.
         const lost =
           (e as { code?: unknown } | null)?.code === 'timeout' || /timed? ?out/i.test(message(e))
         const said = lost
           ? 'Orca did not hear back in time: the card may have been sent. Look at the target before sending it again.'
           : message(e)
-        if (state.sending === s) state.error = said
+        // Once its preview is gone the message names its card: the page's alert can outlast that card.
+        const shown = state.sending === s ? said : `${s.id}: ${said}`
+        if (here()) state.error = shown
+        else settled.set(key, { error: shown })
+        emit()
         // The worker refused or failed: show the targets as Orca lists them now, and the prompt as
         // the card reads now, for the person to pick again.
         try {

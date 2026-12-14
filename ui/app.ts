@@ -793,10 +793,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : state.sending
           ? store.cancelSend()
           : (store.dismissSent(), true)
+    // A send dialog, its preview or its receipt, always goes back to the detail's Send to agent.
+    const from = kind === 'send' ? '[data-action="start-send"]' : dialogFrom
     if (shut)
-      wantControl =
-        dialogFrom &&
-        dialogReturn(dialogFrom, false, inDetail, !!document.querySelector(dialogFrom))
+      wantControl = from && dialogReturn(from, false, inDetail, !!document.querySelector(from))
   }
   /** The Close card dialog just opened from `from` (a selector): focus starts in the verdict. */
   function closeOpened(from: string) {

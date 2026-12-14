@@ -1,7 +1,7 @@
 // The shared state and writes (ui/store.ts) against a stand-in worker.
 import { assert, test } from 'orca/testing'
 import { neighbour, type Card, type Status } from './model'
-import { createStore, UNSURE, type Api } from './store'
+import { createStore, UNSURE, type Api, type Sent } from './store'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
@@ -1477,4 +1477,177 @@ test('Close card works on the open card after a status row move whose reload fai
   assert.equal(await store.close(), true)
   assert.equal(sent[1][0], 'kanban.close')
   assert.equal((sent[1][1] as { id: string }).id, 'web-1')
+})
+
+// A send's outcome outlives the preview that started it.
+const sentOf = (s: { state: { sent: Sent | null } }) => s.state.sent
+const SEND_TARGET = {
+  kind: 'agent' as const,
+  key: 'agent:t9',
+  terminalId: 't9',
+  workspaceId: 'w1',
+  workspace: 'studio',
+  label: 'Reviewing',
+}
+function sendApi(gate: Promise<void>, opts: { fail?: Error; boards?: { file: string }[] } = {}) {
+  const calls: string[] = []
+  let boardNow = 0
+  const api: Api = {
+    request: async (name, input: any) => {
+      calls.push(name)
+      if (name === 'kanban.list')
+        return {
+          updated: 'u',
+          mtime: 1,
+          cards: [card('web-1', 'pending'), card('web-2', 'pending')],
+          board: opts.boards ? opts.boards[boardNow] : B,
+        }
+      if (name === 'kanban.show') return { card: card(input.id, 'pending') }
+      if (name === 'kanban.sendPreview') return { prompt: 'p', targets: [SEND_TARGET] }
+      if (name === 'kanban.send') {
+        await gate
+        if (opts.fail) throw opts.fail
+        return { target: SEND_TARGET, terminalId: 't9' }
+      }
+      throw new Error(`unexpected ${name}`)
+    },
+  }
+  return {
+    api,
+    calls,
+    showBoard: (i: number) => {
+      boardNow = i
+    },
+  }
+}
+
+test('a send that settles after its detail closed shows its receipt, once, when the card opens again', async () => {
+  const gate = deferred<void>()
+  const { api } = sendApi(gate.promise)
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const sending = store.send()
+  store.closeDetail()
+  await store.open('web-2')
+  assert.equal(store.state.sent, null)
+  gate.resolve()
+  assert.equal(await sending, true)
+  assert.equal(store.state.sent, null)
+  await store.open('web-1')
+  assert.equal(sentOf(store)?.id, 'web-1')
+  assert.deepEqual(sentOf(store)?.target, SEND_TARGET)
+  store.closeDetail()
+  await store.open('web-1')
+  assert.equal(store.state.sent, null)
+})
+
+test('a send that timed out after its detail closed warns when the card opens again', async () => {
+  const gate = deferred<void>()
+  const { api } = sendApi(gate.promise, {
+    fail: Object.assign(new Error('Request timed out'), { code: 'timeout' }),
+  })
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const sending = store.send()
+  store.closeDetail()
+  gate.resolve()
+  assert.equal(await sending, false)
+  assert.equal(store.state.error, '')
+  await store.open('web-1')
+  assert.match(store.state.error, /^web-1: Orca did not hear back in time/)
+  assert.match(store.state.error, /Look at the target before sending it again/)
+})
+
+test('a failed send is emitted before the preview refresh answers', async () => {
+  const gate = deferred<void>()
+  const refresh = deferred<void>()
+  const { api } = sendApi(gate.promise, { fail: new Error('That target is gone') })
+  let failed = false
+  const errors: string[] = []
+  const store = createStore(
+    {
+      request: async (name, input) => {
+        if (name === 'kanban.sendPreview' && failed) await refresh.promise
+        return api.request(name, input).catch((e) => {
+          if (name === 'kanban.send') failed = true
+          throw e
+        })
+      },
+    },
+    () => errors.push(store.state.error),
+  )
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const sending = store.send()
+  store.closeDetail()
+  await store.open('web-1')
+  await store.startSend()
+  gate.resolve()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.ok(errors.includes('web-1: That target is gone'))
+  refresh.resolve()
+  assert.equal(await sending, false)
+})
+
+test('a send that settles while its card is open again shows its receipt at once, over a new preview', async () => {
+  const gate = deferred<void>()
+  const { api, calls } = sendApi(gate.promise)
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const first = store.send()
+  store.closeDetail()
+  await store.open('web-1')
+  gate.resolve()
+  assert.equal(await first, true)
+  assert.equal(sentOf(store)?.id, 'web-1')
+
+  const gate2 = deferred<void>()
+  const second = sendApi(gate2.promise)
+  const again = createStore(second.api)
+  await again.load()
+  await again.open('web-1')
+  await again.startSend()
+  const out = again.send()
+  again.closeDetail()
+  await again.open('web-1')
+  await again.startSend()
+  assert.equal(again.state.sending?.pending, true)
+  gate2.resolve()
+  assert.equal(await out, true)
+  assert.equal(again.state.sending, null)
+  assert.equal(again.state.sent?.id, 'web-1')
+  assert.equal(second.calls.filter((n) => n === 'kanban.send').length, 1)
+  assert.equal(calls.filter((n) => n === 'kanban.send').length, 1)
+})
+
+test('a send outcome belongs to its board: another board with the same card id does not show it', async () => {
+  const gate = deferred<void>()
+  const other = { file: '/work/other/.kanban.json', name: 'other' }
+  const { api, showBoard } = sendApi(gate.promise, { boards: [B, other] })
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  const sending = store.send()
+  showBoard(1)
+  await store.changed(1, other.file)
+  assert.equal(store.state.board?.file, other.file)
+  assert.equal(store.state.openId, null)
+  gate.resolve()
+  assert.equal(await sending, true)
+  await store.open('web-1')
+  assert.equal(store.state.sent, null)
+  store.closeDetail()
+  showBoard(0)
+  await store.changed(1, B.file)
+  assert.equal(store.state.board?.file, B.file)
+  await store.open('web-1')
+  assert.equal(sentOf(store)?.id, 'web-1')
 })

@@ -443,7 +443,7 @@ test('the send menu lists chats first, saying whether each is idle or working, t
   assert.match(receipt({ id: 'web-1', target: busy, terminalId: null }), /Queued for Plugin plan/)
 })
 
-test('a send still out holds the card when its detail is closed and opened again; a late failure stays with the detail that sent', async () => {
+test('a send still out holds the card when its detail is closed and opened again; a late failure shows on the card open again', async () => {
   let settle!: (ok: boolean) => void
   const gate = new Promise<boolean>((r) => (settle = r))
   const log: [string, unknown][] = []
@@ -476,10 +476,10 @@ test('a send still out holds the card when its detail is closed and opened again
   store.closeDetail()
   await store.open('web-1')
   await store.startSend()
-  // The first send fails after its detail was left: its error is not put on this one.
+  // The first send fails after its detail was left: the card open again shows why.
   settle(false)
   assert.equal(await first, false)
-  assert.equal(store.state.error, '')
+  assert.equal(store.state.error, 'web-1: That target is gone. Nothing was sent')
   assert.equal(store.state.sending?.pending, false)
   assert.equal(log.filter(([n]) => n === 'kanban.send').length, 1)
   // Now the card can go.
