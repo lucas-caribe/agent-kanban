@@ -127,7 +127,8 @@ Writing a card (the panel renders Markdown in the description, the check and not
     - the login tests pass"
 
 Working a card:
-1. {L} move <id> progress when you start it.
+1. {L} move <id> progress when you start it, and again when you take it up while it is in review
+   (a fix, review findings).
 2. {L} note <id> "<what you did or found>" as you go; each note is dated. Note results, not plans.
 3. {L} move <id> review when you report back to the user. Never go from progress straight to done.
 4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.

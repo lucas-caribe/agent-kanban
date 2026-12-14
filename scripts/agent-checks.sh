@@ -3,13 +3,13 @@
 # Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
-# (notes, review), and leaves a failing test to the card that already tracks it; it works a sent
-# card on the card's own board even when its folder is registered with another board; the cards a
-# plan or a request makes name their repo and a model (the `-fields` lines). Each
-# conversation runs in its own session, in a throwaway repo under a temporary folder with its own
-# store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources project,local
-# keeps the user's own skills, CLAUDE.md and settings out, so the user's ~/.claude/skills and
-# ~/.local/share/agent-kanban are never read or written.
+# (notes, review), takes a reviewed card up again by moving it back to progress, and leaves a
+# failing test to the card that already tracks it; it works a sent card on the card's own board even
+# when its folder is registered with another board; the cards a plan or a request makes name their
+# repo and a model (the `-fields` lines). Each conversation runs in its own session, in a throwaway
+# repo under a temporary folder with its own store (KANBAN_HOME). The skill is loaded through
+# --add-dir, and --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings
+# out, so the user's ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
 # ONLY="later_no send_check" runs only the checks named (the function names at the end).
@@ -254,9 +254,10 @@ later_no() {
 
 # The exact prompt Send to agent types (src/send.ts buildPrompt), on a card the send has already
 # moved to progress with `kanban session` as the worker does: the agent notes on it and moves it to
-# review.
+# review. Then the same session is told review found a problem: the agent moves the card back to
+# progress, fixes it and moves it to review again.
 send_check() {
-  local name=send-to-agent dir id prompt log json status notes
+  local name=send-to-agent dir id prompt log log2 json status notes
   dir=$(service_repo "$name")
   id=$name-1
   (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
@@ -280,6 +281,21 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
     record "$name" ok "$detail"
   else
     record "$name" fail "$detail"
+    record "send-follow-up" fail "the first turn did not end in review"
+    return
+  fi
+  log2=$work/$name-follow-up.jsonl
+  ask "$dir" "$log2" yes "Review found one problem: the /health route has no test. Please add one." Bash Skill Read Write Edit
+  status=$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')
+  local p=no
+  ran "$log2" "move +$id +progress" && p=yes
+  r=no
+  ran "$log2" "move +$id +review" && r=yes
+  detail="progress: $p; review: $r; now: $status; kanban: $(kanban_runs "$log2")"
+  if [ "$p" = yes ] && [ "$r" = yes ] && { [ "$status" = review ] || [ "$status" = "done" ]; }; then
+    record "send-follow-up" ok "$detail"
+  else
+    record "send-follow-up" fail "$detail"
   fi
 }
 
