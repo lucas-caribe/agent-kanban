@@ -1,0 +1,83 @@
+name: Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Release PRs only bump the version and the changelog, and Dependabot and fork PRs get no Actions secrets.
+    if: >-
+      !github.event.pull_request.draft &&
+      !startsWith(github.event.pull_request.title, 'chore(main): release') &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Review with Claude
+        id: claude
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          classify_inline_comments: 'false'
+          include_fix_links: 'false'
+          claude_args: |
+            --model opus
+            --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh api:*),mcp__github_inline_comment__create_inline_comment"
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            HEAD COMMIT: ${{ github.event.pull_request.head.sha }}
+
+            Review this pull request. Its merge with the base branch is checked out in the working
+            directory. Read AGENTS.md first: it describes the project and its conventions.
+
+            Read the diff with `gh pr diff`, then the code around each change: its callers, the state
+            it touches and the tests beside it. Follow each changed path through its failure and retry
+            branches, the order of its async steps, its timeouts and what the pages show at each point.
+            Look for:
+            - bugs and regressions, with the input or sequence of events that triggers each one
+            - security problems: the worker runs with the user's access, types text into terminals,
+              sends prompts to agents and deletes files
+            - new behavior without a test, and tests that would still pass with the bug in place
+            - breaks of the conventions in AGENTS.md
+
+            Report only problems worth fixing. Each finding states the defect and a concrete failure
+            scenario. Leave out praise, summaries of the change and style points that ESLint, Prettier
+            and ruff already check in CI.
+
+            Earlier runs may have reviewed this pull request already. Read what is on it: the review
+            comments and their replies (`gh api --paginate repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments`)
+            and the top-level comments (`gh pr view ${{ github.event.pull_request.number }} --comments`).
+            Raise nothing that is already there, whether fixed, answered or still open.
+
+            Post each finding as an inline comment on the line it concerns, with
+            `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`. A finding that
+            belongs to no line of the diff goes in the closing comment. Close with one top-level comment
+            through `gh pr comment` that names the head commit and the number of new findings, or says
+            there are none. Write plainly, without em or en dashes.
+
+      # The action hides Claude's output. On a failure, print only its final message, which holds the error.
+      - name: Show why the review failed
+        if: failure() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: jq -r '[.[] | select(.type == "result")][-1].result // empty' "$EXECUTION_FILE"

@@ -66,6 +66,11 @@ CI runs `npm run check` and `orca plugin validate .` against Orca's desktop pack
 pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. CodeQL, release-please
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
+The review (`.github/workflows/review.yml`) runs Claude Code's GitHub Action with Opus on each pull request that is not
+a draft, a release PR, a Dependabot PR or from a fork, again on every push. It posts each finding as an inline comment
+and closes with a top-level comment that names the head commit it reviewed. It needs the `CLAUDE_CODE_OAUTH_TOKEN`
+secret, made with `claude setup-token`; when the token expires the review fails and the token is renewed.
+
 ## Conventions
 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
@@ -73,14 +78,14 @@ pushes to `main` and version tags; its Orca version is pinned in `.github/workfl
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
   explain each layout problem it prints, then delete `.preview/`.
-- CodeRabbit's review is the review. Only text typed into a terminal or sent to an agent as a prompt,
-  and file deletion, also get a second, independent review before they merge.
+- The Claude review on the pull request is the review. Only text typed into a terminal or sent to an agent as a
+  prompt, and file deletion, also get a second, independent review before they merge.
 
 ## Branches and pull requests
 
 - Work goes on a branch off `main` named `<type>/<topic>`: `feat`, `fix`, `refactor`, `docs`, `ci` or `chore`, then
   two or three words in kebab case, such as `fix/search-padding` or `feat/optional-verdict`.
-- Every branch lands through a pull request. CI and CodeQL must pass, and CodeRabbit reviews it.
+- Every branch lands through a pull request. CI and CodeQL must pass, and the Claude review runs on it.
 - The title is `<type>: <imperative line>`, using the branch's type, for example `fix: Pad the search field`. The
   squash commit takes the PR title as its subject. `feat` and `fix` are what reach the changelog and the version;
   `feat!:` (or `fix!:`) marks a change that breaks existing boards or setups.
