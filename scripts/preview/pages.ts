@@ -841,10 +841,10 @@ export function renderPages(cssUrl: string): Page[] {
         'agent-detail-title-focus',
         360,
         900,
-        'data-action="open-workspace"',
+        'agent-title-terminal:t6',
         sidebar({
-          detail: agentD([chatOf(1, '2026-12-12 10:02')]),
-          focus: { id: 'agent-title-chat:c1' },
+          detail: agentD([term(6, '2026-12-12 11:01', { via: 'picked-up' })]),
+          focus: { id: 'agent-title-terminal:t6' },
         }),
       ),
       page(

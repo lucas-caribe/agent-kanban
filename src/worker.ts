@@ -1113,19 +1113,6 @@ export default function activate(
     return { focused: (await orca.host.call('terminal.focus', { terminalId })).focused }
   })
 
-  // Open workspace: the workspace recorded on a chat session of the card the page names.
-  orca.panels.handle('kanban.openWorkspace', async ({ board: b, id, chat }) => {
-    const card = await sessionCard(b, id)
-    const session =
-      typeof chat === 'string' && chat
-        ? card.sessions?.find((s) => s.kind === 'chat' && s.chat === chat)
-        : undefined
-    if (!session) throw new Error(`That chat is not one of the sessions recorded on ${card.id}`)
-    if (!session.workspace) throw new Error('That chat has no workspace recorded')
-    await orca.host.call('workspace.open', { workspaceId: session.workspace })
-    return { opened: true }
-  })
-
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
   // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
   // host `agents.list` once for each workspace a terminal session names.
