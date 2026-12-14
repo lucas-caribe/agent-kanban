@@ -109,6 +109,17 @@ Writing a card (the panel renders Markdown in the description, the check and not
 - Description: what the work is and why, for whoever picks the card up: context, cause,
   files, plan. Short paragraphs, a list for several points, `code` for commands, paths and ids.
 - Check: how to tell it is done: one sentence, or a short list of testable conditions.
+- Repo (--repo): the folder name of the git repo the work happens in, usually the one you are
+  in; several, comma separated. Set it whenever the work is in a repo: the panel uses it to show
+  a workspace its project's cards.
+- Ref (--ref): the ticket key (WEB-123) or the file (a plan, a spec) the work comes from, when
+  there is one.
+- Model (--model): who should do the work, the cheapest that will finish it in one go:
+  you when only the user can do it (a decision, a login, a purchase); haiku for mechanical
+  edits whose every change is spelled out; sonnet for a build with a spec and a clear check;
+  opus for design, or decisions that cross several files or systems; main when the session
+  that works the card should do it itself (back-and-forth with the user, coordination); fable
+  only when the user asks for it. Set it on every card; a model the user names wins.
 - Notes: the result first, in one sentence; a short list for several points. A few lines,
   not a report. A quoted argument can span lines:
     {L} note web-12 "Login fixed: the session cookie lacked SameSite.
@@ -120,6 +131,15 @@ Working a card:
 2. {L} note <id> "<what you did or found>" as you go; each note is dated. Note results, not plans.
 3. {L} move <id> review when you report back to the user. Never go from progress straight to done.
 4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.
+Who does the work, from the card's model:
+- you: it is the user's own task. Say what they need to do, and do only the parts they ask you to.
+- main, no model, or a change of a few small edits you can make from where you are: do it yourself.
+- haiku, sonnet, opus or fable: hand it to one subagent on that model. Brief it with the card's
+  description and check and what you already know (files, causes), so it does not search again;
+  send follow-ups to that same subagent rather than a new one; check its result against the
+  card's check without redoing its work. The card's notes and status stay with you.
+- The user's own instructions about subagents win. When you cannot choose a subagent's model, do
+  the work yourself.
 Never move, note or close a card that was not named to you or added by you in this conversation,
 and leave other people's and agents' cards alone.
 
@@ -128,10 +148,11 @@ Commands:
   {L} list [-p <project>] [-a]           every card (-a: done and archived too)
   {L} show <id>                          one card: its description, check and notes
   {L} add <project> "<title>" [--description "<what and why>"] [--check "<how to tell it is done>"] [--deps <id>,<id>]
+                                         [--repo <repo>] [--ref <ref>] [--model <model>]
   {L} move <id> <status>                 pending, progress, review, blocked, archived or done
   {L} note <id> "<text>"                 append a dated note
   {L} close <id> "<verdict>"             append the verdict and move the card to done
-  {L} set <id> <field> <value>           title, description, check, deps, repo, parent, project, phase
+  {L} set <id> <field> <value>           title, description, check, deps, repo, ref, model, parent, project, phase
   {L} init                               register the current folder with a new board
 -h after any command prints its usage and changes nothing; {L} -h lists every command."""
 

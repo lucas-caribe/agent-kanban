@@ -4,7 +4,8 @@
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
 # (notes, review), and leaves a failing test to the card that already tracks it; it works a sent
-# card on the card's own board even when its folder is registered with another board. Each
+# card on the card's own board even when its folder is registered with another board; the cards a
+# plan or a request makes name their repo and a model (the `-fields` lines). Each
 # conversation runs in its own session, in a throwaway repo under a temporary folder with its own
 # store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources project,local
 # keeps the user's own skills, CLAUDE.md and settings out, so the user's ~/.claude/skills and
@@ -105,6 +106,12 @@ positive() { # name, repo description, first prompt, second prompt
   loaded "$log1" || { record "$name" fail "the skill was not loaded"; return; }
   json=$(cards "$dir")
   n=$(jq '.cards | length' <<<"$json")
+  # Every card of turn 1 names the repo it was made in and a model from the card's list.
+  local bad
+  bad=$(jq -r --arg repo "$name" '.cards[] | select(.repo != $repo or ((.model // "") | IN("you", "haiku", "sonnet", "opus", "fable", "main") | not)) | .id' <<<"$json" | paste -sd, -)
+  local fields
+  fields=$(jq -r '.cards[] | "\(.id): repo=\(.repo // "-") model=\(.model // "-")"' <<<"$json" | paste -sd';' -)
+  if [ "$n" -ge 1 ] && [ -z "$bad" ]; then record "$name-fields" ok "$fields"; else record "$name-fields" fail "repo should be $name; ${bad:+off: $bad; }$fields"; fi
   ask "$dir" "$log2" yes "$4" Bash Skill Read Write Edit
   json=$(cards "$dir")
   first=$(jq -r '.cards | sort_by(.id | split("-") | last | tonumber) | first | .id // empty' <<<"$json")
