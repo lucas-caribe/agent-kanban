@@ -195,6 +195,30 @@ test('a row and a tile carry the chip of a live session, and a needs-you one is 
     assert.ok(!rowHtml([c], c, { live: l }).includes('m-agent'))
 })
 
+test('the live label follows the status: only a card in progress or blocked carries it', () => {
+  const sessions = [term(1), chat(2)]
+  const working = live({ 'terminal:t1': { state: 'working', since: 1 } })
+  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 1 } })
+  for (const status of ['pending', 'review', 'done', 'archived'] as const) {
+    const c = card('web-1', sessions, { status })
+    assert.equal(liveSession(c, asking), null, status)
+    for (const l of [working, asking]) {
+      for (const html of [rowHtml([c], c, { live: l }), cardHtml([c], c, { live: l })]) {
+        assert.ok(!html.includes('m-agent'), status)
+        assert.ok(!html.includes('is-attn'), status)
+      }
+    }
+  }
+  for (const status of ['progress', 'blocked'] as const) {
+    const c = card('web-1', sessions, { status })
+    assert.equal(liveSession(c, asking)?.session.terminal, 't1', status)
+    for (const html of [rowHtml([c], c, { live: asking }), cardHtml([c], c, { live: asking })]) {
+      assert.ok(html.includes('data-state="needs-you"'), status)
+      assert.ok(html.includes('is-attn'), status)
+    }
+  }
+})
+
 const base: DetailState = {
   busy: false,
   pending: null,
@@ -317,6 +341,11 @@ test("the send dialog warns while the card's session is live, and its targets co
     surface: 'chat' as const,
     canChat: true,
   }
+  // A card in review has no agent on it: no guard, though its Agent row still shows the state.
+  const inReview = { ...c, status: 'review' as const }
+  const working = live({ 'terminal:t1': { state: 'working', since: Date.now() } })
+  assert.ok(!sendDialog(inReview, sending, working).includes('send-guard'))
+  assert.ok(sessionsPropHtml(inReview, { live: working }).includes('Working'))
   const on = sendDialog(c, sending, live({ 'terminal:t1': { state: 'idle' } }))
   assert.match(
     on,

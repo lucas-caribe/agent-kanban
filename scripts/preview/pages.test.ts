@@ -227,6 +227,11 @@ test('the agent pages draw each live state, in both themes', () => {
   for (const state of ['working', 'needs-you', 'idle'])
     assert.ok(list.includes(`data-state="${state}"`), state)
   assert.equal([...list.matchAll(/class="row is-attn"/g)].length, 1)
+  // web-1 and web-3 record the same working chat; only web-1, in progress, carries its chip.
+  const rowOf = (id: string) =>
+    list.split('<button class="row').find((r) => r.includes(`>${id}<`)) ?? ''
+  assert.ok(rowOf('web-1').includes('class="m-agent"'))
+  assert.ok(rowOf('web-3') && !rowOf('web-3').includes('m-agent'))
   assert.ok(html('agent-tab').includes('class="card is-attn"'))
   assert.ok(!html('agent-detail-chat').includes('show-session'))
   assert.ok(html('agent-detail-terminal').includes('show-session'))

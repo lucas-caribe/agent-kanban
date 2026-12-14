@@ -34,8 +34,10 @@ export function cardSessions(c: Card, live: LiveSessions = NO_LIVE): SessionRow[
   return rows
 }
 
-/** The session the card is on now, when it is live. */
+/** The session the card is on now, when it is live and the card is in progress or blocked: a card in
+ * any other status has been handed back, finished or not started, so no agent is on it. */
 export function liveSession(c: Card, live: LiveSessions = NO_LIVE): SessionRow | null {
+  if (c.status !== 'progress' && c.status !== 'blocked') return null
   const first = cardSessions(c, live)[0]
   return first && isLive(first.live?.state) ? first : null
 }
