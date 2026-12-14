@@ -688,7 +688,7 @@ test(
     out = kanban(home, root, ['prime'])
     const launcher = join(home, 'bin', 'kanban')
     const lines = out.out.trimEnd().split('\n')
-    assert.ok(lines.length >= 30 && lines.length <= 80, `${lines.length} lines`)
+    assert.ok(lines.length >= 30 && lines.length <= 110, `${lines.length} lines`)
     for (const cmd of [
       'where',
       'init',
@@ -707,6 +707,17 @@ test(
       assert.ok(out.out.includes(`${launcher} ${cmd}`), cmd)
     }
     assert.ok(!out.out.includes(realpathSync(CLI)) && !out.out.includes('KANBAN_HOME='))
+    const addLine = out.out
+      .split('\n')
+      .findIndex((l) => l.includes(`${launcher} add <project> "<title>" [`))
+    assert.ok(addLine >= 0, 'the add line of the command list')
+    const addText = out.out
+      .split('\n')
+      .slice(addLine, addLine + 2)
+      .join('\n')
+    for (const flag of ['--repo <repo>', '--ref <ref>', '--model <model>']) {
+      assert.ok(addText.includes(flag), flag)
+    }
     for (const words of [
       'Agent Kanban panel',
       '"track this"',
