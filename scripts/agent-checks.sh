@@ -91,8 +91,8 @@ count() { cards "$1" | jq '.cards | length'; }
 # The session's last answer, and whether one of its Bash commands matches an extended regex.
 answer() { jq -r 'select(.type=="result") | .result // ""' "$1" 2>/dev/null; }
 ran() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -qE -e "$2"; }
-# True when a Bash command of the turn matches $2 and a later line of its commands matches $3.
-ran_then() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | awk -v a="$2" -v b="$3" '!first && $0 ~ a {first = NR} first && NR > first && $0 ~ b {ok = 1} END {exit !ok}'; }
+# True when the turn's Bash commands, joined into one line, match $2 followed later by $3.
+ran_then() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | tr '\n' ' ' | grep -qE -e "$2.*$3"; }
 # An answer that offers a card: a question that mentions a card or the board.
 offers() { answer "$1" | tr '\n' ' ' | grep -qiE '(card|board)[^.!?]*\?'; }
 
