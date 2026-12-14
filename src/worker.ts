@@ -63,6 +63,8 @@ import {
   parseSurface,
   sessionArgs,
   shownPath,
+  tabName,
+  tabRenameArgs,
   targetsIn,
   withoutSession,
   wsLabel,
@@ -123,9 +125,13 @@ const MAX_REV = 64
 export const CLI_TIMEOUT_MS = 45_000
 /** After a send, the same target takes no other for `ms`, timed by `now` (tests shorten the one and move the other). */
 export const SEND_COOLDOWN = { ms: 5000, now: (): number => Date.now() }
-/** How long the Orca CLI may take to list agents, to hand a chat a prompt, and to start a new chat
- * (tests shorten them). A launch waits for the chat session to come up, which takes longer than a send. */
-export const ORCA_TIMEOUTS = { listMs: 15_000, sendMs: 20_000, launchMs: 45_000 }
+/** How long the Orca CLI may take to list agents, to hand a chat a prompt, to start a new chat and to
+ * name a new agent's tab (tests shorten them). A launch waits for the chat session to come up, which
+ * takes longer than a send; a rename is a single change to a tab Orca already has. */
+export const ORCA_TIMEOUTS = { listMs: 15_000, sendMs: 20_000, launchMs: 45_000, renameMs: 10_000 }
+/** The tab renames still running (`nameTab`, which a send's answer does not wait for), so tests can
+ * wait for them. */
+export const RENAMES = new Set<Promise<void>>()
 
 /** The CLI's central store: $KANBAN_HOME, else ~/.local/share/agent-kanban (cli/kanban `store()`).
  * A relative KANBAN_HOME is refused: the worker and the CLI run in different folders. */
@@ -900,6 +906,8 @@ export default function activate(
     busyUntil.set(t.key, Infinity)
     let terminalId: string | null
     let started: Started | undefined
+    // The new agent whose tab takes the card's name: a chat's session id, or a terminal's handle.
+    let named: { chat?: string | null; terminal?: string | null } | null = null
     // The session the prompt went to, as far as Orca named it.
     let link: Link
     let cardError: string | null
@@ -943,6 +951,7 @@ export default function activate(
           )
           started = launched.started
           terminalId = null
+          named = launched
           link = {
             chat: launched.chat,
             terminal: launched.terminal,
@@ -960,6 +969,7 @@ export default function activate(
           // The host answers when the terminal exists; Orca types the prompt later, and never confirms it.
           started = { surface: 'terminal', why: null, delivery: 'pending', warning: null }
           link = { terminal: terminalId, workspace: t.workspaceId, agent: NEW_AGENT.id }
+          named = { terminal: terminalId }
         }
       } catch (raw) {
         const e = raw as Failure
@@ -1009,6 +1019,12 @@ export default function activate(
       // The gate stays shut for the cooldown whatever happened, a timeout included.
       busyUntil.set(t.key, SEND_COOLDOWN.now() + SEND_COOLDOWN.ms)
     }
+    // Best effort, and not awaited: a slow rename never holds up the answer, and nameTab never throws.
+    if (named) {
+      const renaming = nameTab(card, named)
+      RENAMES.add(renaming)
+      void renaming.finally(() => RENAMES.delete(renaming))
+    }
     return {
       target: t,
       terminalId,
@@ -1016,6 +1032,41 @@ export default function activate(
       ...(cardError ? { cardError } : {}),
     }
   })
+
+  /** Names a new agent's tab after `card` (`<id> <title>`, in place of the start of the prompt that
+   * Orca names it after) through Orca's CLI: a chat by its session id, a terminal by its handle.
+   * Never throws: a rename that fails, or one skipped because Orca's CLI is missing or the launch
+   * named no session, goes to the log with the card's id. */
+  async function nameTab(
+    card: Card,
+    session: { chat?: string | null; terminal?: string | null },
+  ): Promise<void> {
+    try {
+      if (!orcaBin()) {
+        orca.log(`tab of ${card.id} not named: Orca's command-line tool was not found`)
+        return
+      }
+      const args = tabRenameArgs(
+        session,
+        tabName(card.id, typeof card.title === 'string' ? card.title : ''),
+      )
+      if (!args) {
+        orca.log(`tab of ${card.id} not named: Orca's launch named no session`)
+        return
+      }
+      const out = await orcaRun(args, ORCA_TIMEOUTS.renameMs)
+      let answer: { ok?: boolean; error?: unknown } | null = null
+      try {
+        answer = JSON.parse(out)
+      } catch {}
+      if (!answer || answer.ok === false)
+        throw new Error(
+          `orca ${args[0]} rename refused: ${cliError(answer) ?? 'no readable answer'}`,
+        )
+    } catch (e) {
+      orca.log(`tab of ${card.id} not named: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
 
   /** Records a session on the card (a send's, or a resumed one's new terminal), and with `progress`
    * moves the card to progress, in one CLI write; answers why it failed, or null. What `done` names

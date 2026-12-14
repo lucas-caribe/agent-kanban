@@ -159,7 +159,7 @@ test("Orca's agent list runs when the send menu opens and when a send is checked
   const orca = join(STUBS, 'orca')
   writeFileSync(
     orca,
-    `#!/bin/sh\necho "$1 $2" >> ${lists}\necho '{"ok":true,"result":{"agents":[],"truncated":false}}'\n`,
+    `#!/bin/sh\nif [ "$1 $2" = "agent list" ]; then echo "$1 $2" >> ${lists}; fi\necho '{"ok":true,"result":{"agents":[],"truncated":false}}'\n`,
   )
   chmodSync(orca, 0o755)
   const worker = await mountWorker(
@@ -187,5 +187,7 @@ test("Orca's agent list runs when the send menu opens and when a send is checked
   })
   assert.equal(lines(lists), 2)
   assert.deepEqual(worker.refusals, [])
+  // The send names the new agent's tab after its answer: no stand-in outlives the test.
+  while (main.RENAMES.size) await Promise.all(main.RENAMES)
   await worker.deactivate()
 })

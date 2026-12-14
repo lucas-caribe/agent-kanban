@@ -1,5 +1,6 @@
-// Send to agent: the prompt the worker builds from a card it read itself, and the targets it offers
-// in the focused workspace. Pure functions of what Orca and the CLI answered, so the tests drive them directly.
+// Send to agent: the prompt the worker builds from a card it read itself, the name it gives a new
+// agent's tab, and the targets it offers in the focused workspace. Pure functions of what Orca and
+// the CLI answered, so the tests drive them directly.
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
@@ -312,6 +313,35 @@ export function parseLaunch(stdout: string): Launched {
     chat: kind === 'structured' ? id(r?.outcome?.sessionId) : null,
     terminal: kind === 'terminal' ? id(r?.outcome?.handle) : null,
   }
+}
+
+/** The name Send to agent gives a new agent's tab: `<id> <title>` as one line, or the id alone for an
+ * empty title. The id is a card id, so the name never starts with `-`. */
+export function tabName(id: string, title: string): string {
+  if (!NAME.test(id)) throw new Error(`Invalid card id: ${id}`)
+  const t = oneLine(title)
+  return t ? `${id} ${t}` : id
+}
+
+/** The Orca CLI arguments that name a new agent's tab `name`: `orca chat rename` for a chat, by its
+ * Orca session id (`--session` always: without it Orca renames the chat the CLI runs in), else
+ * `orca terminal rename` for a terminal, by its handle (the host's launch, or a chat launch that
+ * started a terminal). Null when `session` names neither. An id or handle that is not plain
+ * characters, or an empty name (which resets a terminal's title), is refused. */
+export function tabRenameArgs(
+  session: { chat?: string | null; terminal?: string | null },
+  name: string,
+): string[] | null {
+  if (!name) throw new Error('A tab name cannot be empty')
+  const plain = (v: string): string => {
+    if (!SESSION.test(v)) throw new Error(`Orca's command line cannot name session ${oneLine(v)}`)
+    return v
+  }
+  if (session.chat)
+    return ['chat', 'rename', '--session', plain(session.chat), '--name', name, '--json']
+  if (session.terminal)
+    return ['terminal', 'rename', '--terminal', plain(session.terminal), '--title', name, '--json']
+  return null
 }
 
 const unknownLaunch = (message: string): Error =>
