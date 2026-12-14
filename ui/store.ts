@@ -838,6 +838,13 @@ export function createStore(
       if (!c || !board || !terminalId) return Promise.resolve()
       return guard(() => api.request('kanban.showAgent', { terminalId, board, id: c.id }))
     },
+    /** Opens the workspace of a chat session recorded on the open card. */
+    openSessionWorkspace(chat: string): Promise<void> {
+      const c = state.detail
+      const board = state.board?.file
+      if (!c || !board || !chat) return Promise.resolve()
+      return guard(() => api.request('kanban.openWorkspace', { board, id: c.id, chat }))
+    },
     /** Resumes the open card's closed terminal session whose agent session id is `resume`; one at a
      * time. The worker records the new terminal on the card and posts `kanban.changed`. */
     async resumeSession(resume: string): Promise<void> {

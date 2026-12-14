@@ -973,6 +973,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return void store.showAgent()
       case 'show-session':
         return void store.showSession(t.dataset.terminal ?? '')
+      case 'open-workspace':
+        return void store.openSessionWorkspace(t.dataset.chat ?? '')
       case 'resume-session':
         return void store.resumeSession(t.dataset.resume ?? '')
       case 'more-sessions':

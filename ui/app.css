@@ -3440,6 +3440,16 @@ html.dark .dialog-backdrop {
   white-space: nowrap;
 }
 
+.agent-title-btn {
+  border-radius: 2px;
+  text-align: left;
+}
+
+.agent-title-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .agent-after {
   flex: none;
   max-width: 70%;

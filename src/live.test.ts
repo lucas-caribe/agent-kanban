@@ -326,6 +326,7 @@ function host(agents: Agents = {}, capabilities = GRANTED, truncated = false) {
         return { agents: (a ?? []).map((x) => ({ title: null, agent: 'claude', ...x })) }
       },
       'terminal.focus': () => ({ focused: true }),
+      'workspace.open': () => ({ opened: true }),
       'agent.resume': (p: { sessionId: string }) => ({
         terminalId: `t-new-${p.sessionId}`,
         started: true,
@@ -483,6 +484,39 @@ test('Show focuses a terminal recorded on the card it names, and nothing else', 
     ] as const)
       await assert.rejects(w.request('kanban.showAgent', input as never), why)
     assert.deepEqual(h.callsOf('terminal.focus'), [{ terminalId: 't1' }])
+  } finally {
+    await w.deactivate()
+  }
+})
+
+test("Open workspace shows the workspace recorded on the card's chat, and nothing else", async () => {
+  world([
+    card('web-1', [term(1), chat(2), chat(3, { workspace: undefined, worktree: 'uuid::/w/api' })]),
+    card('web-2', [chat(5, { workspace: 'w-api' })]),
+  ])
+  const h = host()
+  const w = await worker(h)
+  try {
+    assert.deepEqual(
+      await w.request('kanban.openWorkspace', { board: FILE, id: 'web-1', chat: 'c2' }),
+      { opened: true },
+    )
+    for (const [input, why] of [
+      [{ board: FILE, id: 'web-1', chat: 'c5' }, /not one of the sessions recorded on web-1/],
+      [{ board: FILE, id: 'web-1', chat: 't1' }, /not one of the sessions/],
+      [{ board: FILE, id: 'web-1', chat: '' }, /not one of the sessions/],
+      [{ board: FILE, id: 'web-1', chat: 'c3' }, /no workspace recorded/],
+      [{ board: '/elsewhere.json', id: 'web-1', chat: 'c2' }, /Unknown board/],
+      [{ board: FILE, id: '../x', chat: 'c2' }, /Invalid card id/],
+      [{ board: FILE, id: 'web-9', chat: 'c2' }, /no card web-9/],
+    ] as const)
+      await assert.rejects(w.request('kanban.openWorkspace', input as never), why)
+    // The workspace comes from the card, whichever card names the chat.
+    await w.request('kanban.openWorkspace', { board: FILE, id: 'web-2', chat: 'c5' })
+    assert.deepEqual(h.callsOf('workspace.open'), [
+      { workspaceId: 'w-web' },
+      { workspaceId: 'w-api' },
+    ])
   } finally {
     await w.deactivate()
   }

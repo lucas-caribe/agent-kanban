@@ -238,7 +238,7 @@ test('the Agent row: a live terminal with its state, time and Show; a chat has n
     live: live({ 'terminal:t1': { state: 'working', since: now - 4 * 60_000 } }),
   })
   assert.ok(t.includes('<dt>Agent</dt>'))
-  assert.ok(t.includes('<span class="agent-title">Claude terminal</span></span>'))
+  assert.ok(t.includes('>Claude terminal</button></span>'))
   assert.ok(t.includes('for 4m'))
   // Where it runs follows the time, on the state line.
   assert.match(t, /for 4m<\/span><span class="agent-since agent-where">in web-app<\/span>/)
@@ -249,6 +249,51 @@ test('the Agent row: a live terminal with its state, time and Show; a chat has n
   assert.ok(c.includes('title="Claude chat in web-app"'))
   assert.ok(!c.includes('show-session'))
   assert.equal(sessionsPropHtml(card('web-2'), { live: live({}) }), '')
+})
+
+test("a live terminal's title is a button that does what Show does; a live chat's opens its workspace; a closed session's is plain", () => {
+  const one = (sessions: Session[], l: LiveSessions, extra: Partial<DetailState> = {}) =>
+    sessionsPropHtml(card('web-1', sessions), { live: l, ...extra })
+  const t = one([term(1)], live({ 'terminal:t1': { state: 'idle', since: 1 } }))
+  assert.match(
+    t,
+    /<button class="agent-title agent-title-btn" type="button" id="agent-title-terminal:t1" data-action="show-session" data-terminal="t1">Claude terminal<\/button>/,
+  )
+  assert.ok(t.includes('id="agent-show-terminal:t1"'))
+  const c = one([chat(2)], live({ 'chat:c2': { state: 'working', since: 1 } }))
+  assert.match(
+    c,
+    /<button class="agent-title agent-title-btn" type="button" id="agent-title-chat:c2" data-action="open-workspace" data-chat="c2" title="Open web-app\nClaude chat in web-app">Claude chat<\/button>/,
+  )
+  assert.ok(!c.includes('show-session'))
+  // An earlier live line has it too.
+  const hist = one(
+    [term(1), chat(2, { at: at(2) }), term(3, { at: at(3) })],
+    live({
+      'terminal:t1': { state: 'closed' },
+      'chat:c2': { state: 'idle', since: 1 },
+      'terminal:t3': { state: 'working', since: 1 },
+    }),
+  )
+  assert.match(hist, /<div class="agent-cur"[^]*agent-title-terminal:t3/)
+  assert.ok(hist.includes('data-action="open-workspace" data-chat="c2"'))
+  // Closed: plain text, Resume is the action.
+  const closed = one(
+    [chat(2), term(1)],
+    live({ 'chat:c2': { state: 'closed' }, 'terminal:t1': { state: 'closed' } }),
+  )
+  assert.ok(!closed.includes('agent-title-btn'))
+  // A chat whose workspace Orca does not know stays plain.
+  const gone = one(
+    [chat(2, { workspace: 'w-gone' })],
+    live({ 'chat:c2': { state: 'working', since: 1 } }),
+  )
+  assert.ok(!gone.includes('agent-title-btn') && gone.includes('<span class="agent-title">'))
+  const none = one(
+    [chat(2, { workspace: undefined })],
+    live({ 'chat:c2': { state: 'working', since: 1 } }),
+  )
+  assert.ok(!none.includes('agent-title-btn'))
 })
 
 test('the Agent row: needs you quotes the last reply; closed says when it took the card and offers Resume', () => {
@@ -509,6 +554,17 @@ test('an agent event updates a terminal on the board at once', async () => {
   assert.equal(renders, before + 1)
 })
 
+test('a chat title names the board, the open card and the chat', async () => {
+  const w = worker([card('web-1', [chat(1)])], () => live({ 'chat:c1': { state: 'idle' } }))
+  const store = createStore(w.api)
+  await store.load()
+  await store.open('web-1')
+  await store.openSessionWorkspace('c1')
+  assert.deepEqual(w.of('kanban.openWorkspace'), [
+    ['kanban.openWorkspace', { board: B.file, id: 'web-1', chat: 'c1' }],
+  ])
+})
+
 test('Show and Resume name the board, the open card and the session; a failed Resume shows why', async () => {
   const c = card('web-1', [term(1)])
   const w = worker([c], () => live({ 'terminal:t1': { state: 'closed' } }))
@@ -637,7 +693,9 @@ test('each Show and Resume has its own id, built from its session, the same on e
   }
   const first = ids(l, sending)
   assert.deepEqual(first, [
+    'agent-title-terminal:t3',
     'agent-show-terminal:t3',
+    'agent-title-terminal:t2',
     'agent-show-terminal:t2',
     'agent-resume-terminal:t1',
     'guard-show-terminal:t3',
@@ -661,11 +719,12 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
   const row = sessionsPropHtml(c, { live: l })
   assert.ok(
     row.includes(
-      '<span class="agent-name" title="Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**\nClaude chat in web-app"><span class="agent-title">Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**</span></span>',
+      '<span class="agent-name" title="Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**\nClaude chat in web-app"><button class="agent-title agent-title-btn"',
     ),
   )
+  assert.ok(row.includes('>Fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; **y**</button></span>'))
   // An earlier session Orca still lists is named by its title too, without the date its chip replaces.
-  assert.ok(row.includes('<span class="agent-title">Review `#481`</span></span>'))
+  assert.ok(row.includes('>Review `#481`</button></span>'))
   const guard = sendDialog(
     c,
     {
@@ -694,8 +753,12 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
     live({ 'terminal:t1': { state: 'idle', since: 1 } }),
   ]) {
     const row = sessionsPropHtml(c, { live: l })
-    assert.ok(row.includes('<span class="agent-title">Claude terminal</span>'))
     assert.ok(row.includes('title="Claude terminal in web-app"'))
+    // Only a live session's name is a button.
+    assert.equal(
+      row.includes('<span class="agent-title">Claude terminal</span>'),
+      l.sessions['terminal:t1']?.state !== 'idle',
+    )
   }
   // The guard names the agent.
   const html = sendDialog(
