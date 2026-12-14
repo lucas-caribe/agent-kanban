@@ -838,6 +838,16 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({ detail: agentD([chatOf(1, '2026-12-12 10:02')]) }),
       ),
       page(
+        'agent-detail-title-focus',
+        360,
+        900,
+        'data-action="open-workspace"',
+        sidebar({
+          detail: agentD([chatOf(1, '2026-12-12 10:02')]),
+          focus: { id: 'agent-title-chat:c1' },
+        }),
+      ),
+      page(
         'agent-detail-needs-you',
         360,
         900,

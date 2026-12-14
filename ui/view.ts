@@ -689,10 +689,37 @@ const nameHover = (r: SessionRow, live?: LiveSessions) => {
   return r.live?.title ? `${r.live.title}\n${what}` : what
 }
 
+/** What a live session's title does when clicked, as the attributes of its button: a terminal's
+ * brings its tab forward (Show), a chat's opens its workspace (Orca cannot bring a chat tab
+ * forward). '' for a closed session, and for a chat whose workspace Orca does not know. */
+const titleAct = (r: SessionRow, live?: LiveSessions): string => {
+  const s = r.session
+  if (!isLive(r.live?.state)) return ''
+  const id = `id="${esc(`agent-title-${sessionKey(s)}`)}"`
+  if (s.kind === 'terminal')
+    return s.terminal ? ` ${id} data-action="show-session" data-terminal="${esc(s.terminal)}"` : ''
+  const place = s.workspace && live?.workspaces[s.workspace]
+  return s.chat && place
+    ? ` ${id} data-action="open-workspace" data-chat="${esc(s.chat)}" title="${esc(`Open ${place}\n${nameHover(r, live)}`)}"`
+    : ''
+}
+
 /** A session's name on one line, then `after` (where it runs, when it took the card): the name gives
- * way first, with an ellipsis, so what follows stays in view. Both are plain text. */
-const nameLine = (r: SessionRow, name: string, after: string, live?: LiveSessions, cls = '') =>
-  `<span class="agent-name${cls}" title="${esc(nameHover(r, live))}"><span class="agent-title">${esc(name)}</span>${after ? `<span class="agent-after">${esc(after)}</span>` : ''}</span>`
+ * way first, with an ellipsis, so what follows stays in view. With `act` (titleAct) the name is a
+ * button; the rest is plain text. */
+const nameLine = (
+  r: SessionRow,
+  name: string,
+  after: string,
+  live?: LiveSessions,
+  cls = '',
+  act = '',
+) => {
+  const title = act
+    ? `<button class="agent-title agent-title-btn" type="button"${act}>${esc(name)}</button>`
+    : `<span class="agent-title">${esc(name)}</span>`
+  return `<span class="agent-name${cls}" title="${esc(nameHover(r, live))}">${title}${after ? `<span class="agent-after">${esc(after)}</span>` : ''}</span>`
+}
 
 /** Above the target picker while the card's session is live: who is on it (Orca's title for it, else
  * the agent), its state and where, and Show for a terminal. */
@@ -745,7 +772,7 @@ export function sessionsPropHtml(
       ? `<p class="agent-reply">${esc(head.live.reply)}</p>`
       : ''
   const where = (x: Session) => (placeName(x, s.live) ? ` in ${placeName(x, s.live)}` : '')
-  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}${nameLine(head, displayName(head), '', s.live)}</span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
+  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}${nameLine(head, displayName(head), '', s.live, '', titleAct(head, s.live))}</span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
 
   const shown = s.sessionsOpen ? rest : rest.slice(0, SESSIONS_SHOWN)
   const lines = shown.map((r, i) => {
@@ -762,7 +789,7 @@ export function sessionsPropHtml(
     const live = isLive(r.live?.state)
     // A live line has its chip: the date gives the title its room.
     const after = live ? place : `${place}, ${friendlyDate(x.at)}`
-    return `<div class="agent-hist${live ? '' : ' is-closed'}" title="${via(x)}"><span class="m-item">${icon(x)}${nameLine(r, name, after, s.live)}</span>${live ? `<span class="agent-state">${agentChip(r)}</span>${show(r)}` : resume(r)}</div>`
+    return `<div class="agent-hist${live ? '' : ' is-closed'}" title="${via(x)}"><span class="m-item">${icon(x)}${nameLine(r, name, after, s.live, '', titleAct(r, s.live))}</span>${live ? `<span class="agent-state">${agentChip(r)}</span>${show(r)}` : resume(r)}</div>`
   })
   const more =
     rest.length > shown.length

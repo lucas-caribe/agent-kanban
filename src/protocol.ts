@@ -275,6 +275,13 @@ declare module 'orca' {
       input: { terminalId: string; board?: string; id?: string }
       output: { focused: boolean }
     }
+    /** Shows the workspace of a chat session recorded on card `id` (host `workspace.open`): the one
+     * the card records on that session, never an id from the page. Refused for a chat the card does
+     * not record, or one with no workspace recorded. */
+    'kanban.openWorkspace': {
+      input: { board: string; id: string; chat: string }
+      output: { opened: boolean }
+    }
     /** The live state of the sessions on the cards of `board` (a kanban board the worker resolved):
      * chats from one `orca agent list --json` run, terminals from host `agents.list` for each
      * workspace they name. Empty for a roadmap board. */
