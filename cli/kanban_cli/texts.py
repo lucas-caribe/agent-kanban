@@ -130,7 +130,15 @@ Working a card:
 1. {L} move <id> progress when you start it, and again when you take it up while it is in review
    (a fix, review findings).
 2. {L} note <id> "<what you did or found>" as you go; each note is dated. Note results, not plans.
-3. {L} move <id> review when you report back to the user. Never go from progress straight to done.
+3. Set the status from the state of the work, not from the end of your turn:
+   - progress: you and the user are going back and forth (updates, questions, answers), or you
+     wait on CI, a review or a merge. A turn that ends on a question to the user stays here.
+   - review: the work is done and the user still has to check or validate something (a pull
+     request: open, with its checks passing): {L} move <id> review when you report that.
+   - blocked: the work cannot go on without something outside you and this conversation (a
+     decision the user will make later, a login, another card): {L} move <id> blocked, and
+     note what it waits on.
+   Never go from progress straight to done.
 4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.
 Who does the work, from the card's model:
 - you: it is the user's own task. Say what they need to do, and do only the parts they ask you to.
