@@ -40,7 +40,7 @@ import type {
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
 import { listIdOf, liveOf, resumable, type HostAgent } from './live'
-import { folderBelow, repoNameOf } from './repo'
+import { folderBelow, repoNameFromPath } from './repo'
 import {
   defaultSkillsDir,
   installSkill,
@@ -331,8 +331,9 @@ export default function activate(
     return b
   }
 
-  /** The focused workspace, as `workspace.list` names it (it holds the path), with the name of the
-   * repo its folder belongs to when it is on this machine (src/repo.ts: a worktree names its repo). */
+  /** The focused workspace, as `workspace.list` names it (it holds the path), with the name of its
+   * repo when it is on this machine: the folder name of its Orca project's path (`project.list`, by
+   * the row's `projectId`), else the workspace folder's own name. */
   async function focusedEntry(): Promise<{
     id: string
     workspace: NonNullable<Where['workspace']>
@@ -343,13 +344,26 @@ export default function activate(
     const w = workspaces.find((x) => x.id === ctx.workspaceId)
     if (!w) return null
     const local = isLocal(w)
+    let repo: string | null = null
+    if (local) {
+      repo = basename(w.path)
+      if (w.projectId) {
+        try {
+          const { projects } = await orca.host.call('project.list')
+          const p = projects.find((x) => x.id === w.projectId)
+          repo = (p && repoNameFromPath(p.path)) || repo
+        } catch (e) {
+          orca.log(`project.list: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+    }
     return {
       id: w.id,
       workspace: {
         name: w.name || ctx.displayName,
         root: w.path,
         local,
-        repo: local ? repoNameOf(w.path) : null,
+        repo,
       },
     }
   }

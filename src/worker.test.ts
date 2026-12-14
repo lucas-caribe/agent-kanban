@@ -1,6 +1,5 @@
 // Runs src/worker.ts's activate(orca) over a mock host, with a stub kanban CLI.
 import './testenv'
-import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -62,6 +61,8 @@ type Ws = {
   path: string
   branch: string | null
   hostId: string | null
+  project?: string | null
+  projectId?: string | null
 }
 /** A host whose focused workspace is `focus()` among `workspaces`. */
 function hostOf(
@@ -974,13 +975,10 @@ test("a linked folder shows its board like any registered one, and the answer na
   const t = realpathSync(mkdtempSync(join(tmpdir(), 'kanban-link-')))
   const home = join(t, 'projects')
   const repo = join(t, 'agent-kanban')
-  mkdirSync(home)
-  const git = (cwd: string, ...a: string[]) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, stdio: 'pipe' })
-  git(t, 'init', '-q', repo)
-  git(repo, 'commit', '-q', '--allow-empty', '-m', 'first')
   const wt = join(t, 'agent-kanban-follow-wt')
-  git(repo, 'worktree', 'add', '-q', '-b', 'follow', wt)
+  mkdirSync(home)
+  mkdirSync(repo)
+  mkdirSync(wt)
   const name = `linked-${basename(t)}`
   const file = register(home, '{}', name)
   // `kanban link` from the repo: a second registry entry for the same board.
@@ -991,11 +989,36 @@ test("a linked folder shows its board like any registered one, and the answer na
   let focus = 'repo'
   const host = hostOf(
     [
-      { id: 'repo', kind: 'folder', name: 'agent-kanban', path: repo, branch: null, hostId: null },
-      { id: 'wt', kind: 'worktree', name: 'follow', path: wt, branch: 'follow', hostId: 'local' },
+      {
+        id: 'repo',
+        kind: 'folder',
+        name: 'agent-kanban',
+        path: repo,
+        branch: null,
+        hostId: null,
+        projectId: 'p-ak',
+      },
+      {
+        id: 'wt',
+        kind: 'worktree',
+        name: 'follow',
+        path: wt,
+        branch: 'follow',
+        hostId: 'local',
+        projectId: 'p-ak',
+      },
       { id: 'home', kind: 'folder', name: 'projects', path: home, branch: null, hostId: null },
     ],
     () => focus,
+    {
+      'project.list': () => ({
+        projects: [
+          { id: 'p-other', name: 'other', kind: 'git', hostId: null, path: join(t, 'other') },
+          { id: 'p-ak', name: 'agent-kanban', kind: 'git', hostId: null, path: repo },
+        ],
+        truncated: false,
+      }),
+    },
   )
   const worker = await mountWorker(stubbed, { host })
   const a: any = await worker.request('kanban.list')
@@ -1016,6 +1039,67 @@ test("a linked folder shows its board like any registered one, and the answer na
   const bound: any = await worker.request('kanban.list', { root: repo })
   assert.equal(bound.board.file, file)
   assert.equal(bound.workspace.repo, null)
+  assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+test("the repo name falls back to the workspace folder's own name without a usable project, and project.list is called only when a local row has a projectId", async () => {
+  const t = realpathSync(mkdtempSync(join(tmpdir(), 'kanban-repo-name-')))
+  const dirs = ['none', 'broken', 'missing', 'bare', 'dot'].map((n) => join(t, `ws-${n}`))
+  for (const d of dirs) mkdirSync(d)
+  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
+  chmodSync(CLI, 0o755)
+  const row = (id: string, path: string, extra: Partial<Ws>): Ws => ({
+    id,
+    kind: 'worktree',
+    name: id,
+    path,
+    branch: null,
+    hostId: 'local',
+    ...extra,
+  })
+  let focus = 'none'
+  let failing = false
+  const host = hostOf(
+    [
+      row('none', dirs[0], { projectId: null }),
+      row('broken', dirs[1], { projectId: 'p-broken' }),
+      row('missing', dirs[2], { projectId: 'p-gone' }),
+      row('bare', dirs[3], { projectId: 'p-bare' }),
+      row('dot', dirs[4], { projectId: 'p-dot' }),
+      row('remote', '/srv/x', { hostId: 'ssh:gpu', projectId: 'p-bare' }),
+    ],
+    () => focus,
+    {
+      'project.list': () => {
+        if (failing) throw new Error('host says no')
+        return {
+          projects: [
+            { id: 'p-bare', name: 'b', kind: 'git', hostId: null, path: '/r/camp-ansible.git' },
+            { id: 'p-dot', name: 'd', kind: 'git', hostId: null, path: '/r/site/.bare/' },
+          ],
+          truncated: false,
+        }
+      },
+    },
+  )
+  const worker = await mountWorker(stubbed, { host })
+  const repoOf = async () => ((await worker.request('kanban.list')) as any).workspace.repo
+  assert.equal(await repoOf(), 'ws-none')
+  assert.deepEqual(host.callsOf('project.list'), [])
+  focus = 'missing'
+  assert.equal(await repoOf(), 'ws-missing')
+  focus = 'bare'
+  assert.equal(await repoOf(), 'camp-ansible')
+  focus = 'dot'
+  assert.equal(await repoOf(), 'site')
+  focus = 'remote'
+  const calls = host.callsOf('project.list').length
+  assert.equal(await repoOf(), null)
+  assert.equal(host.callsOf('project.list').length, calls)
+  failing = true
+  focus = 'broken'
+  assert.equal(await repoOf(), 'ws-broken')
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })

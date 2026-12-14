@@ -122,11 +122,12 @@ export interface Bound {
 }
 
 /** Which board the pages show: the bound one, else the one of the focused workspace. A workspace on
- * another host (`local` false) has none: boards are local files. `repo` is the name of the repo the
- * focused workspace's folder belongs to (a worktree names the repo it was made from, a folder outside
- * git its own name); `folder` the workspace's first folder below its board's root (none at the root
- * itself). The panel picks a project from both (ui/model.ts projectForWorkspace). Null for a bound
- * tab and for a workspace on another host. */
+ * another host (`local` false) has none: boards are local files. `repo` is the name of the focused
+ * workspace's repo: the folder name of its Orca project's path (the repo's root folder, without a
+ * trailing `.git`), or the workspace folder's own name when it has no project; `folder` the
+ * workspace's first folder below its board's root (none at the root itself). The panel picks a
+ * project from both (ui/model.ts projectForWorkspace). Null for a bound tab and for a workspace on
+ * another host. */
 export interface Where {
   board: BoardRef | null
   workspace: {
