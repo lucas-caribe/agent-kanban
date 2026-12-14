@@ -695,6 +695,7 @@ test(
       'move <id> progress',
       'note <id>',
       'move <id> review',
+      'move <id> blocked',
       'close <id>',
       'list',
       'show <id>',

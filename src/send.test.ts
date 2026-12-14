@@ -56,7 +56,7 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
   const prompt = buildPrompt('web-96', 'projects', '~/Documents/agent-kanban/cli/kanban')
   assert.equal(
     prompt,
-    'Board card web-96: first run ~/Documents/agent-kanban/cli/kanban prime and follow it, then ~/Documents/agent-kanban/cli/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
+    'Board card web-96: first run ~/Documents/agent-kanban/cli/kanban prime and follow it, then ~/Documents/agent-kanban/cli/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when the work is ready for me to check.',
   )
   // One line, so it goes in as a single message; the workflow is named in it. The send itself
   // moves the card to progress, so the prompt does not ask for it.
@@ -64,7 +64,7 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
   for (const step of [
     'prime and follow it',
     'Note what you do as you go',
-    'move the card to review when you report back',
+    'move the card to review when the work is ready for me to check',
   ])
     assert.ok(prompt.includes(step), step)
   assert.ok(!prompt.includes('progress'))
@@ -375,7 +375,7 @@ test('the preview builds the prompt from the card the worker reads, and offers o
   const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.equal(
     out.prompt,
-    `Board card web-96: first run KANBAN_HOME=${STORE} ${STORE}/bin/kanban prime and follow it, then KANBAN_HOME=${STORE} ${STORE}/bin/kanban --board send show web-96 for the details. Note what you do as you go, and move the card to review when you report back.`,
+    `Board card web-96: first run KANBAN_HOME=${STORE} ${STORE}/bin/kanban prime and follow it, then KANBAN_HOME=${STORE} ${STORE}/bin/kanban --board send show web-96 for the details. Note what you do as you go, and move the card to review when the work is ready for me to check.`,
   )
   assert.equal(out.prompt.includes('touch'), false)
   assert.deepEqual(
@@ -853,7 +853,7 @@ test('chats with real Orca session ids and workspace ids: UUIDs and claude_ ids,
 test('the prompt names a store other than the default as KANBAN_HOME, an absolute path', () => {
   assert.equal(
     buildPrompt('web-96', 'projects', '~/x/kanban', '/srv/boards'),
-    'Board card web-96: first run KANBAN_HOME=/srv/boards ~/x/kanban prime and follow it, then KANBAN_HOME=/srv/boards ~/x/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when you report back.',
+    'Board card web-96: first run KANBAN_HOME=/srv/boards ~/x/kanban prime and follow it, then KANBAN_HOME=/srv/boards ~/x/kanban --board projects show web-96 for the details. Note what you do as you go, and move the card to review when the work is ready for me to check.',
   )
   assert.throws(() => buildPrompt('web-96', 'projects', '~/x/kanban', 'boards'), /absolute path/)
   assert.throws(

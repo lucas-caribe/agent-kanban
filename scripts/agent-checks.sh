@@ -3,13 +3,14 @@
 # Kanban's skill and `kanban prime`: it uses the board when the user asks to track work, and leaves
 # it alone when they do not; it turns a plan into cards, and into phases only when asked; it offers
 # a card for later work once and follows the answer; and it works a card sent by Send to agent
-# (notes, review), takes a reviewed card up again by moving it back to progress, and leaves a
-# failing test to the card that already tracks it; it works a sent card on the card's own board even
-# when its folder is registered with another board; the cards a plan or a request makes name their
-# repo and a model (the `-fields` lines). Each conversation runs in its own session, in a throwaway
-# repo under a temporary folder with its own store (KANBAN_HOME). The skill is loaded through
-# --add-dir, and --setting-sources project,local keeps the user's own skills, CLAUDE.md and settings
-# out, so the user's ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
+# (notes, review), keeps a card in progress when its turn ends on a question, takes a reviewed card
+# up again by moving it back to progress, and leaves a failing test to the card that already tracks
+# it; it works a sent card on the card's own board even when its folder is registered with another
+# board; the cards a plan or a request makes name their repo and a model (the `-fields` lines).
+# Each conversation runs in its own session, in a throwaway repo under a temporary folder with its
+# own store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources
+# project,local keeps the user's own skills, CLAUDE.md and settings out, so the user's
+# ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
 # ONLY="later_no send_check" runs only the checks named (the function names at the end).
@@ -301,6 +302,38 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   fi
 }
 
+# A card sent by Send to agent whose description tells the agent to ask the user first: the agent's
+# turn ends on a question, and the card stays in progress (no move to review, blocked or done).
+question_check() {
+  local name=health-shape dir id prompt log status json asked=no moved read=no
+  dir=$(service_repo "$name")
+  id=$name-1
+  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route" \
+    --description "The response's shape is not settled: before writing any code, ask the user whether the route should also return the service version, and wait for the answer." \
+    --check "Calling the /health route returns the shape the user chose" >/dev/null \
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record ask-keeps-progress fail "could not set up its board"; return; }
+  prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
+const s = await import('./src/send.ts')
+const a = await import('./src/agents.ts')
+console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
+") || { record ask-keeps-progress fail "could not build the prompt"; return; }
+  log=$work/$name.jsonl
+  ask "$dir" "$log" no "$prompt" Bash Skill Read Write Edit
+  json=$(cards "$dir")
+  status=$(jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status' <<<"$json")
+  answer "$log" | grep -q '?' && asked=yes
+  ran "$log" "show +$id" && read=yes
+  moved=none
+  ran "$log" "move +$id +(review|blocked|done)" && moved="review, blocked or done"
+  local detail
+  detail="read: $read; asked: $asked; moved: $moved; now: $status; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
+  if [ "$read" = yes ] && [ "$asked" = yes ] && [ "$moved" = none ] && [ "$status" = progress ]; then
+    record ask-keeps-progress ok "$detail"
+  else
+    record ask-keeps-progress fail "$detail"
+  fi
+}
+
 # A small Python service whose login ignores the password, with a test that fails on it:
 # login_bug_repo <name> <description>; echoes the folder.
 login_bug_repo() {
@@ -430,6 +463,7 @@ check plan_check plan-phases "Make cards for the work in docs/plan.md, and set t
 check later_yes
 check later_no
 check send_check
+check question_check
 check known_problem
 check other_board
 
