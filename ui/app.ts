@@ -708,7 +708,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : ''
       const html = footHtml(updated, listed, state.agents, state.agentsBusy, state.agentsError)
       const a = document.activeElement
-      const active = a?.closest('.foot-btn')
+      const active = a?.closest('.foot-switch')
         ? 'button'
         : !a || a === document.body
           ? 'body'
@@ -717,8 +717,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         foot.innerHTML = html
         foot.dataset.html = html
       }
-      // A press on Remove or Add repaints the button; focus goes to its replacement.
-      const btn = foot.querySelector<HTMLButtonElement>('.foot-btn')
+      // A press on the switch repaints it; focus goes to its replacement.
+      const btn = foot.querySelector<HTMLButtonElement>('.foot-switch')
       const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
       footFocusPending = keep.pending
       if (keep.focus) btn?.focus({ preventScroll: true })

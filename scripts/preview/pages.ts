@@ -12,7 +12,7 @@ import {
   type Status,
   type Tab,
 } from '../../ui/model'
-import type { LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
+import type { AgentsState, LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
 import { menuFooterHtml, menuListHtml } from '../../ui/menu'
 import * as v from '../../ui/view'
 
@@ -396,6 +396,7 @@ export function builders(cssUrl: string) {
     dialog = '',
     focus,
     live: liveOn,
+    foot = {},
     ...load
   }: Load & {
     tab?: Tab
@@ -406,6 +407,8 @@ export function builders(cssUrl: string) {
     dialog?: string
     focus?: Focus
     live?: LiveSessions
+    /** The footer's agents line, when not on and idle: the skill's state, a write running, its error. */
+    foot?: { agents?: AgentsState; busy?: boolean; error?: string }
   }) => {
     const { cards: all = cards, board = true } = load
     const noBoard = all !== null && !board
@@ -442,7 +445,13 @@ export function builders(cssUrl: string) {
     h = fill(
       h,
       'foot',
-      v.footHtml(board && all ? 'Board updated today 11:18' : '', listed, agents, false, ''),
+      v.footHtml(
+        board && all ? 'Board updated today 11:18' : '',
+        listed,
+        foot.agents ?? agents,
+        foot.busy ?? false,
+        foot.error ?? '',
+      ),
     )
     if (detail) {
       h = swap(h, '<section id="list-view">', '<section id="list-view" hidden>')
@@ -949,6 +958,41 @@ export function renderPages(cssUrl: string): Page[] {
       sidebar({ query: 'zzz', focus: { id: 'search', value: 'zzz' } }),
     ),
     page('sidebar-no-board', 360, 600, 'class="empty', sidebar({ board: false })),
+    // Sidebar footer: after the last card when the cards fill the panel, and each agents state.
+    page('sidebar-foot-long', 360, 520, 'class="foot-time"', sidebar({ tab: 'all' })),
+    ...[
+      page(
+        'sidebar-foot-off',
+        360,
+        640,
+        'aria-checked="false"',
+        sidebar({ foot: { agents: { on: false, problem: null } } }),
+      ),
+      page('sidebar-foot-busy', 360, 640, 'disabled></button>', sidebar({ foot: { busy: true } })),
+      page(
+        'sidebar-foot-problem',
+        360,
+        640,
+        'is not Agent Kanban',
+        sidebar({
+          foot: {
+            agents: { on: false, problem: "~/.claude/skills/agent-kanban is not Agent Kanban's" },
+          },
+        }),
+      ),
+      page(
+        'sidebar-foot-error',
+        360,
+        640,
+        'class="foot-error"',
+        sidebar({
+          foot: {
+            agents: { on: false, problem: null },
+            error: 'Could not add the skill: EACCES: permission denied',
+          },
+        }),
+      ),
+    ].flatMap(themed),
     // Sidebar detail.
     page('detail-composer-rest', 360, 1300, 'class="detail', sidebar({ detail: d(detailCard) })),
     page(

@@ -1000,39 +1000,68 @@ kbd {
   color: var(--fg);
 }
 
+/* The panel's footer sits at the bottom of the panel while the cards leave room, and after the
+   last card when they fill it: the page grows to the window's height and the list takes the
+   space left. */
+.surface-sidebar .app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.surface-sidebar #list-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.surface-sidebar .list {
+  flex-grow: 1;
+}
+
+/* Margins do not collapse in a flex column: the toolbar's 4px bottom margin and these 4px make the
+   error's usual 8px. */
+.surface-sidebar #error-slot > .error {
+  margin-top: 4px;
+}
+
 .foot {
   margin-top: 16px;
-  padding: 0 8px;
+  padding: 8px 8px 0;
+  border-top: 1px solid var(--border);
   color: var(--fg-3);
   font-size: 11px;
+  line-height: 16px;
 }
 
 .foot:empty {
   display: none;
 }
 
-.foot-line + .foot-line {
+/* The switch's 16px track sets the row's line, so a problem that wraps starts level with the icon. */
+.foot-agents {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+.foot-time + .foot-agents {
   margin-top: 8px;
 }
 
-.foot-agents {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 .foot-agents-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  flex: 1;
   min-width: 0;
 }
 
 .foot-agents .i {
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
   color: var(--st-done);
 }
 
@@ -1040,24 +1069,12 @@ kbd {
   color: var(--fg-3);
 }
 
-/* The button's padding reaches out of the line, so its label ends where the rows' ids end. */
-.foot .foot-btn {
+.foot-switch {
   flex: none;
-  margin: -4px -8px -4px auto;
-  color: var(--fg-2);
-  font-size: 11px;
-}
-
-.foot .foot-btn:hover {
-  color: var(--fg);
-}
-
-.foot .foot-btn:disabled {
-  opacity: 0.5;
 }
 
 .foot-error {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 75%, var(--fg));
 }
 
@@ -2276,16 +2293,25 @@ div.send-prompt {
   pointer-events: none;
 }
 
-.toggle-track {
+/* A switch: the track of the tab's Archived toggle (a checkbox in a label), or a button with
+   role="switch" (the panel footer's). Off, the track is outlined and the knob muted, so it reads on
+   both themes. */
+.toggle-track,
+.switch {
   position: relative;
+  flex: none;
   width: 26px;
   height: 16px;
   border-radius: 999px;
   background: var(--active);
-  transition: background-color 140ms;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition:
+    background-color 140ms,
+    opacity 120ms;
 }
 
-.toggle-track::after {
+.toggle-track::after,
+.switch::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -2293,21 +2319,32 @@ div.send-prompt {
   width: 12px;
   height: 12px;
   border-radius: 999px;
+  background: var(--fg-3);
+  transition:
+    transform 140ms,
+    background-color 140ms;
+}
+
+.toggle input:checked + .toggle-track,
+.switch[aria-checked='true'] {
+  background: var(--fg-2);
+  box-shadow: none;
+}
+
+.toggle input:checked + .toggle-track::after,
+.switch[aria-checked='true']::after {
   background: var(--bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 140ms;
-}
-
-.toggle input:checked + .toggle-track {
-  background: var(--fg-2);
-}
-
-.toggle input:checked + .toggle-track::after {
   transform: translateX(10px);
 }
 
-.toggle input:focus-visible + .toggle-track {
+.toggle input:focus-visible + .toggle-track,
+.switch:focus-visible {
   box-shadow: 0 0 0 2px var(--ring);
+}
+
+.switch:disabled {
+  opacity: 0.5;
 }
 
 .toggle:hover {

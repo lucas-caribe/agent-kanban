@@ -460,9 +460,19 @@ export function noFollowHtml(repo: string | null, tied: readonly string[]): stri
 /** The skill's folder, as the person would look for it. */
 const SKILL_PATH = '~/.claude/skills/agent-kanban'
 
-/** The panel's footer: when the board was updated, only while cards are listed (`listed`), then
- * whether agents know about the boards (Agent Kanban's Claude skill), with Remove or Add, in every
- * state. Nothing for the agents line until the worker answers. */
+/** What the skill has Claude do, as the agents line's tooltip says it, one point a line. */
+const SKILL_TIP = [
+  `A Claude skill in ${SKILL_PATH}, read by every Claude Code session you run on this machine. With it, Claude:`,
+  '• adds cards when you ask it to track work',
+  '• works a card when you name its id, moving it and adding notes',
+  '• offers a card when work is left for later',
+  '• checks the board before chasing a problem a card may cover',
+].join('\n')
+
+/** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
+ * are listed (`listed`), then whether agents know about the boards (Agent Kanban's Claude skill),
+ * with a switch that adds or removes the skill, in every state. Nothing for the agents line until
+ * the worker answers. */
 export function footHtml(
   updated: string,
   listed: boolean,
@@ -470,37 +480,35 @@ export function footHtml(
   busy: boolean,
   error: string,
 ): string {
-  const parts = updated && listed ? [`<div class="foot-line">${esc(updated)}</div>`] : []
+  const parts = updated && listed ? [`<div class="foot-time">${esc(updated)}</div>`] : []
   const failed = error ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
   if (agents?.problem) {
     parts.push(
-      `<div class="foot-line foot-agents is-off" title="Agent Kanban writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
+      `<div class="foot-agents is-off" title="Agent Kanban writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
     )
   } else if (agents) {
-    const [text, label, action, tip] = agents.on
+    const [text, action, tip] = agents.on
       ? [
           'Agents know about your boards',
-          'Remove',
           'agents-off',
-          `Removes the Claude skill in ${SKILL_PATH}; agents in Orca stop learning about your boards`,
+          'Removes the skill: Claude stops adding or working cards on its own. Cards sent with Send to agent still work, since the message carries the instructions.',
         ]
       : [
           "Agents don't know about your boards",
-          'Add',
           'agents-on',
-          `Adds a Claude skill in ${SKILL_PATH}, so agents in Orca can keep your boards when you ask them to track work`,
+          'Adds the skill, so Claude can keep your boards in any Claude Code session: when you ask it to track work, name a card or mention your board.',
         ]
     parts.push(
-      `<div class="foot-line foot-agents${agents.on ? '' : ' is-off'}"><span class="foot-agents-text" title="A Claude skill in ${SKILL_PATH} tells agents in Orca how to read and update your boards">${ICON.agent}${text}</span><button class="link-btn foot-btn" type="button" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}>${label}</button></div>`,
+      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(SKILL_TIP)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
   }
   return parts.join('') + failed
 }
 
-/** Whether the footer's Remove or Add button gets focus after a repaint. A press repaints the
- * button (disabled while the write runs, then the opposite action), which drops its focus: the
- * wish to keep it (`pending`) lasts until the button can take it, and ends when focus is moved
- * to something else. */
+/** Whether the footer's switch gets focus after a repaint. A press repaints the switch (disabled
+ * while the write runs, then turned the other way), which drops its focus: the wish to keep it
+ * (`pending`) lasts until the switch can take it, and ends when focus is moved to something
+ * else. */
 export function footFocus(
   active: 'button' | 'body' | 'other',
   pending: boolean,
