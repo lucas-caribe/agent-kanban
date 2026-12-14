@@ -159,7 +159,7 @@ test("Orca's agent list runs when the send menu opens and when a send is checked
   const orca = join(STUBS, 'orca')
   writeFileSync(
     orca,
-    `#!/bin/sh\necho "$1 $2" >> ${lists}\necho '{"ok":true,"result":{"agents":[],"truncated":false}}'\n`,
+    `#!/bin/sh\nif [ "$1 $2" = "agent list" ]; then echo "$1 $2" >> ${lists}; fi\necho '{"ok":true,"result":{"agents":[],"truncated":false}}'\n`,
   )
   chmodSync(orca, 0o755)
   const worker = await mountWorker(

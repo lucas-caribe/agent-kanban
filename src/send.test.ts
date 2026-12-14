@@ -26,6 +26,8 @@ import {
   parseSurface,
   sessionArgs,
   shownPath,
+  tabName,
+  tabRenameArgs,
   targetsIn,
   withoutSession,
   worktreeSelector,
@@ -161,7 +163,8 @@ function cliWorld(fail = false) {
 }
 const STORE = mkdtempSync(join(tmpdir(), 'kanban-send-store-'))
 // A stand-in for Orca's CLI: `agent list --json` answers the chats in ORCA_CHATS, `agent send` answers
-// accepted and `agent launch` a started chat; ORCA_MODE makes them fail, hang or answer otherwise. Every call's argv goes to ORCA_LOG.
+// accepted, `agent launch` a started chat, and `chat rename` and `terminal rename` renamed; ORCA_MODE
+// makes them fail, hang or answer otherwise. Every call's argv goes to ORCA_LOG.
 // No test runs the real Orca CLI, so no real session is ever listed or sent to.
 const ORCA = join(STUBS, 'orca')
 const ORCA_CHATS = join(STUBS, 'orca-chats.json')
@@ -208,6 +211,11 @@ if (a[0] === 'agent' && a[1] === 'list') {
   if (mode === 'launch-noprompt') return out({ outcome: { kind: 'structured', handle: 'chat_1', sessionId: 's-1' }, receipt: { detail: 'Started as a chat' } })
   if (mode === 'launch-env') fs.writeFileSync(${JSON.stringify(ORCA_ENV)}, JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(ORCA_|ANTIGRAVITY_|HERMES_SESSION_|UNRELATED_)/.test(k)))))
   out({ outcome: { kind: 'structured', handle: 'chat_1', sessionId: 's-1' }, receipt: { detail: 'Started as a chat' }, prompt: { delivery: 'submit', outcome: 'journaled', messageId: 'm-1' }, operationId: 'op-1' })
+} else if ((a[0] === 'chat' || a[0] === 'terminal') && a[1] === 'rename') {
+  if (mode === 'fail-rename') fail('no such session')
+  if (mode === 'hang-rename') { setTimeout(() => process.stdout.write(JSON.stringify({ ok: true, result: {} })), 3000); return }
+  if (mode === 'rename-notok') return process.stdout.write(JSON.stringify({ ok: false, error: 'renaming is not available' }))
+  process.stdout.write(JSON.stringify({ ok: true, result: { renamed: true } }))
 } else fail('unexpected command')
 `,
 )
@@ -215,6 +223,7 @@ chmodSync(ORCA, 0o755)
 const orcaCalls = (): string[][] =>
   existsSync(ORCA_LOG) ? JSON.parse(readFileSync(ORCA_LOG, 'utf8')) : []
 const orcaSends = () => orcaCalls().filter((a) => a[1] === 'send')
+const renames = () => orcaCalls().filter((a) => a[1] === 'rename')
 function orcaWorld(chats: unknown[] = [], mode = '') {
   writeFileSync(ORCA_CHATS, JSON.stringify(chats))
   writeFileSync(ORCA_MODE, mode)
@@ -1606,4 +1615,193 @@ test('the CLI never gets the Orca session variables of the process the worker ru
     '--progress',
   ])
   assert.equal(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, false), null)
+})
+
+// The tab Orca names after the start of the prompt takes the card's id and title instead.
+const TAB = `web-96 ${CARD.title}`
+
+test('the tab name and the rename arguments: a chat by its session, a terminal by its handle', () => {
+  assert.equal(tabName('web-96', 'Fix\nthe\tlogin  page '), 'web-96 Fix the login page')
+  assert.equal(tabName('web-96', ''), 'web-96')
+  assert.equal(tabName('web-96', ' \n '), 'web-96')
+  assert.throws(() => tabName('-web', 'x'), /Invalid card id/)
+  assert.deepEqual(tabRenameArgs({ chat: sid(1), terminal: null }, TAB), [
+    'chat',
+    'rename',
+    '--session',
+    sid(1),
+    '--name',
+    TAB,
+    '--json',
+  ])
+  const handle = 'term_00000000-0000-4000-8000-000000000001'
+  assert.deepEqual(tabRenameArgs({ terminal: handle }, TAB), [
+    'terminal',
+    'rename',
+    '--terminal',
+    handle,
+    '--title',
+    TAB,
+    '--json',
+  ])
+  // A chat launch that started a terminal answers its handle, never a chat session.
+  assert.deepEqual(
+    parseLaunch(JSON.stringify({ ok: true, result: { outcome: { kind: 'terminal', handle } } }))
+      .terminal,
+    handle,
+  )
+  assert.deepEqual(tabRenameArgs({ chat: null, terminal: handle }, TAB)?.slice(0, 4), [
+    'terminal',
+    'rename',
+    '--terminal',
+    handle,
+  ])
+  assert.equal(tabRenameArgs({ chat: null, terminal: null }, TAB), null)
+  assert.equal(tabRenameArgs({}, TAB), null)
+  for (const bad of ['-x', '--session', 'a b', 'a;b', `a\nb`, 'x'.repeat(201)]) {
+    assert.throws(() => tabRenameArgs({ chat: bad }, TAB), /cannot name session/)
+    assert.throws(() => tabRenameArgs({ terminal: bad }, TAB), /cannot name session/)
+  }
+  assert.throws(() => tabRenameArgs({ chat: sid(1) }, ''), /cannot be empty/)
+  assert.throws(() => tabRenameArgs({ terminal: handle }, ''), /cannot be empty/)
+})
+
+test("a new agent's tab takes the card's id and title: a chat, a terminal, and a chat Orca opened as a terminal", async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  const w = await worker(hostAt())
+  try {
+    orcaWorld()
+    await send(w, NEW, { surface: 'chat' })
+    assert.deepEqual(renames(), [['chat', 'rename', '--session', 's-1', '--name', TAB, '--json']])
+    orcaWorld()
+    await send(w, NEW, { surface: 'terminal' })
+    assert.deepEqual(renames(), [
+      ['terminal', 'rename', '--terminal', 't-new', '--title', TAB, '--json'],
+    ])
+    orcaWorld([], 'launch-terminal')
+    await send(w, NEW, { surface: 'chat' })
+    assert.deepEqual(renames(), [
+      ['terminal', 'rename', '--terminal', 'term_1', '--title', TAB, '--json'],
+    ])
+    // The rename runs after the launch, and the prompt carries no card text.
+    assert.deepEqual(
+      orcaCalls().map((a) => a.slice(0, 2).join(' ')),
+      ['agent list', 'agent launch', 'terminal rename'],
+    )
+    assert.ok(!PROMPT.includes(CARD.title))
+    assert.ok(!w.logs.some((l) => /not named/.test(l)))
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+    await w.deactivate()
+  }
+})
+
+test('a send to an existing chat or terminal agent renames nothing', async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  orcaWorld(CHATS)
+  const w = await worker(host())
+  try {
+    await send(w, { kind: 'chat', sessionId: sid(1) })
+    await send(w, { kind: 'agent', terminalId: 't-idle' })
+    assert.equal(orcaSends().length, 1)
+    assert.deepEqual(renames(), [])
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+    await w.deactivate()
+  }
+})
+
+test('a rename that fails or times out still answers sent, records the session, moves the card and logs why', async () => {
+  const before = { ...main.ORCA_TIMEOUTS }
+  main.ORCA_TIMEOUTS.renameMs = 300
+  const cooldown = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  const w = await worker(hostAt())
+  try {
+    for (const [mode, why] of [
+      ['fail-rename', /orca chat rename failed: no such session/],
+      ['rename-notok', /orca chat rename refused: renaming is not available/],
+      ['hang-rename', /orca chat rename failed: no answer in 0 s/],
+    ] as const) {
+      orcaWorld([], mode)
+      cliWorld()
+      const logged = w.logs.length
+      const out: any = await send(w, NEW, { surface: 'chat' })
+      assert.equal(out.terminalId, null)
+      assert.equal(out.cardError, undefined)
+      assert.deepEqual(out.started, {
+        surface: 'chat',
+        why: null,
+        delivery: 'delivered',
+        warning: null,
+      })
+      assert.equal(renames().length, 1)
+      assert.deepEqual(links(), [
+        [
+          'session',
+          'web-96',
+          '--',
+          '--chat',
+          's-1',
+          '--workspace',
+          FID,
+          '--agent',
+          'claude',
+          '--progress',
+        ],
+      ])
+      const fresh = w.logs.slice(logged)
+      assert.ok(fresh.some((l) => /^sent web-96 /.test(l)))
+      assert.ok(
+        fresh.some((l) => l.startsWith('tab of web-96 not named: ') && why.test(l)),
+        `${mode}: ${fresh.join(' | ')}`,
+      )
+    }
+  } finally {
+    Object.assign(main.ORCA_TIMEOUTS, before)
+    main.SEND_COOLDOWN.ms = cooldown
+    orcaWorld()
+    await w.deactivate()
+  }
+  // The gate shuts for the cooldown after a send whose rename failed, as after any other.
+  orcaWorld([], 'fail-rename')
+  const g = await worker(hostAt())
+  try {
+    await send(g, NEW, { surface: 'terminal' })
+    await assert.rejects(
+      () => send(g, NEW, { surface: 'terminal' }),
+      /A card just went to New Claude agent/,
+    )
+  } finally {
+    orcaWorld()
+    await g.deactivate()
+  }
+})
+
+test("without Orca's command line, or when the launch named no session, the tab is left as Orca names it", async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  cliWorld()
+  try {
+    orcaWorld()
+    const w = await worker(hostAt(), noOrca)
+    const out: any = await send(w, NEW, { surface: 'terminal' })
+    assert.equal(out.terminalId, 't-new')
+    assert.deepEqual(orcaCalls(), [])
+    assert.ok(w.logs.includes("tab of web-96 not named: Orca's command-line tool was not found"))
+    await w.deactivate()
+    orcaWorld([], 'launch-noid')
+    const n = await worker(hostAt())
+    await send(n, NEW, { surface: 'chat' })
+    assert.deepEqual(renames(), [])
+    assert.ok(n.logs.includes("tab of web-96 not named: Orca's launch named no session"))
+    await n.deactivate()
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+  }
 })
