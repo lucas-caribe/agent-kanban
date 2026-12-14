@@ -127,8 +127,11 @@ export const CLI_TIMEOUT_MS = 45_000
 export const SEND_COOLDOWN = { ms: 5000, now: (): number => Date.now() }
 /** How long the Orca CLI may take to list agents, to hand a chat a prompt, to start a new chat and to
  * name a new agent's tab (tests shorten them). A launch waits for the chat session to come up, which
- * takes longer than a send; the send's answer waits for the rename, so that one is short. */
+ * takes longer than a send; a rename is a single change to a tab Orca already has. */
 export const ORCA_TIMEOUTS = { listMs: 15_000, sendMs: 20_000, launchMs: 45_000, renameMs: 10_000 }
+/** The tab renames still running (`nameTab`, which a send's answer does not wait for), so tests can
+ * wait for them. */
+export const RENAMES = new Set<Promise<void>>()
 
 /** The CLI's central store: $KANBAN_HOME, else ~/.local/share/agent-kanban (cli/kanban `store()`).
  * A relative KANBAN_HOME is refused: the worker and the CLI run in different folders. */
@@ -1016,8 +1019,12 @@ export default function activate(
       // The gate stays shut for the cooldown whatever happened, a timeout included.
       busyUntil.set(t.key, SEND_COOLDOWN.now() + SEND_COOLDOWN.ms)
     }
-    // Awaited, so the tab has its name when the page hears the send went; it never throws.
-    if (named) await nameTab(card, named)
+    // Best effort, and not awaited: a slow rename never holds up the answer, and nameTab never throws.
+    if (named) {
+      const renaming = nameTab(card, named)
+      RENAMES.add(renaming)
+      void renaming.finally(() => RENAMES.delete(renaming))
+    }
     return {
       target: t,
       terminalId,

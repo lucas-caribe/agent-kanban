@@ -258,8 +258,8 @@ declare module 'orca' {
      * prompt is delivered or pending, moves a pending, blocked or review card to progress in the same
      * write, then posts `kanban.changed`. `cardError` is set only when that write failed: the prompt
      * went out, but the card shows neither the session nor the move.
-     * A `new` agent's tab is then named `<id> <title>` through Orca's CLI before the answer; a rename
-     * that fails goes to the worker's log and changes nothing in the answer. */
+     * A `new` agent's tab is then named `<id> <title>` through Orca's CLI; the answer does not wait
+     * for the rename, and a rename that fails goes to the worker's log. */
     'kanban.send': {
       input: { id: string; board: string; target: SendChoice; prompt: string; surface?: Surface }
       output: {

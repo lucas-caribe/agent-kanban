@@ -345,13 +345,19 @@ function host(
     },
   })
 }
-/** A worker that has resolved the board (as a page's kanban.list does first). */
+/** Waits for the tab renames a send started after its answer: none of their processes outlives it. */
+async function renamed(): Promise<void> {
+  while (main.RENAMES.size) await Promise.all(main.RENAMES)
+}
+/** A worker that has resolved the board (as a page's kanban.list does first). Its deactivate waits
+ * for the renames first, so no stand-in runs on into the next test. */
 async function worker(h = host(), plugin = stubbed) {
   const w = await mountWorker(plugin, { host: h })
   const list: any = await w.request('kanban.list', { root: BOARD_ROOT })
   assert.equal(list.board.file, FILE)
   assert.equal(list.board.kind, 'kanban')
-  return w
+  const unmount = w.deactivate.bind(w)
+  return Object.assign(w, { deactivate: async () => (await renamed(), await unmount()) })
 }
 // The tests' store is not the default one, so the prompt names it.
 // The prompt names the launcher the worker writes in the store, never the plugin's own CLI path.
@@ -1673,14 +1679,17 @@ test("a new agent's tab takes the card's id and title: a chat, a terminal, and a
   try {
     orcaWorld()
     await send(w, NEW, { surface: 'chat' })
+    await renamed()
     assert.deepEqual(renames(), [['chat', 'rename', '--session', 's-1', '--name', TAB, '--json']])
     orcaWorld()
     await send(w, NEW, { surface: 'terminal' })
+    await renamed()
     assert.deepEqual(renames(), [
       ['terminal', 'rename', '--terminal', 't-new', '--title', TAB, '--json'],
     ])
     orcaWorld([], 'launch-terminal')
     await send(w, NEW, { surface: 'chat' })
+    await renamed()
     assert.deepEqual(renames(), [
       ['terminal', 'rename', '--terminal', 'term_1', '--title', TAB, '--json'],
     ])
@@ -1706,6 +1715,7 @@ test('a send to an existing chat or terminal agent renames nothing', async () =>
   try {
     await send(w, { kind: 'chat', sessionId: sid(1) })
     await send(w, { kind: 'agent', terminalId: 't-idle' })
+    assert.equal(main.RENAMES.size, 0)
     assert.equal(orcaSends().length, 1)
     assert.deepEqual(renames(), [])
   } finally {
@@ -1739,6 +1749,7 @@ test('a rename that fails or times out still answers sent, records the session, 
         delivery: 'delivered',
         warning: null,
       })
+      await renamed()
       assert.equal(renames().length, 1)
       assert.deepEqual(links(), [
         [
@@ -1762,6 +1773,7 @@ test('a rename that fails or times out still answers sent, records the session, 
       )
     }
   } finally {
+    await renamed()
     Object.assign(main.ORCA_TIMEOUTS, before)
     main.SEND_COOLDOWN.ms = cooldown
     orcaWorld()
@@ -1777,8 +1789,36 @@ test('a rename that fails or times out still answers sent, records the session, 
       /A card just went to New Claude agent/,
     )
   } finally {
+    await renamed()
     orcaWorld()
     await g.deactivate()
+  }
+})
+
+test("a rename that hangs never holds up the send's answer", async () => {
+  const before = { ...main.ORCA_TIMEOUTS }
+  // The stand-in answers a rename after 3 s; the worker stops waiting after 1 s.
+  main.ORCA_TIMEOUTS.renameMs = 1000
+  orcaWorld([], 'hang-rename')
+  cliWorld()
+  const w = await worker(hostAt())
+  try {
+    const out: any = await send(w, NEW, { surface: 'chat' })
+    // The page has its answer, the card its session, while the rename is still running.
+    assert.equal(out.started.delivery, 'delivered')
+    assert.equal(out.cardError, undefined)
+    assert.equal(links().length, 1)
+    assert.equal(main.RENAMES.size, 1)
+    assert.ok(!w.logs.some((l) => /not named/.test(l)))
+    await renamed()
+    assert.ok(
+      w.logs.includes('tab of web-96 not named: orca chat rename failed: no answer in 1 s'),
+      w.logs.join(' | '),
+    )
+  } finally {
+    Object.assign(main.ORCA_TIMEOUTS, before)
+    orcaWorld()
+    await w.deactivate()
   }
 })
 
@@ -1790,6 +1830,7 @@ test("without Orca's command line, or when the launch named no session, the tab 
     orcaWorld()
     const w = await worker(hostAt(), noOrca)
     const out: any = await send(w, NEW, { surface: 'terminal' })
+    await renamed()
     assert.equal(out.terminalId, 't-new')
     assert.deepEqual(orcaCalls(), [])
     assert.ok(w.logs.includes("tab of web-96 not named: Orca's command-line tool was not found"))
@@ -1797,6 +1838,7 @@ test("without Orca's command line, or when the launch named no session, the tab 
     orcaWorld([], 'launch-noid')
     const n = await worker(hostAt())
     await send(n, NEW, { surface: 'chat' })
+    await renamed()
     assert.deepEqual(renames(), [])
     assert.ok(n.logs.includes("tab of web-96 not named: Orca's launch named no session"))
     await n.deactivate()
