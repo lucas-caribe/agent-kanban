@@ -69,7 +69,7 @@ def show_footer(path, cid):
         cli = f"{cli} --board {name}"
     return (
         f'Update it with {cli} move {cid} <status>, {cli} note {cid} "<text>" and '
-        f'{cli} close {cid} "<verdict>"; {agent_cli()} prime says when.'
+        f'{cli} close {cid} "<verdict>"; prime says when.'
     )
 
 

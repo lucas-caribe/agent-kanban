@@ -125,8 +125,10 @@ def cmd_add(c):
 def cmd_move(c):
     if c.rest[1] not in STATUSES:
         sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
-    card(c.data, c.rest[0])["status"] = c.rest[1]
+    target = card(c.data, c.rest[0])
+    target["status"] = c.rest[1]
     save(c.path, c.data)
+    print(f"{target['id']}: {c.rest[1]}")
 
 
 def append_note(c, cmd, prefix):
@@ -143,8 +145,9 @@ def add_dated(target, text):
 
 
 def cmd_note(c):
-    append_note(c, "note", "")
+    target = append_note(c, "note", "")
     save(c.path, c.data)
+    print(f"{target['id']}: noted")
 
 
 def cmd_close(c):
@@ -156,6 +159,7 @@ def cmd_close(c):
         add_dated(target, "closed")
     target["status"] = "done"
     save(c.path, c.data)
+    print(f"{target['id']}: done")
 
 
 def note_caller(c, cmd):

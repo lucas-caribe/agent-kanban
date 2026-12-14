@@ -25,9 +25,10 @@ export function shownPath(cli: string, home: string = homedir()): string {
 }
 
 /** One line: `Board card <id>:`, the guide to run (`<cli> prime`), the command that shows the card,
- * and the workflow (notes as it goes, review when the work is ready for the user's check; the send
- * itself moves the card to progress). Only values the worker resolved go in (the card id it found
- * on the board, the board's registry name, the CLI it runs), never card text: a session that
+ * and the workflow (the card stays in progress through the back-and-forth; when the work is done
+ * and only the user's check is left, a note on what it did and how it tested it, then review; the
+ * send itself moves the card to progress). Only values the worker resolved go in (the card id it
+ * found on the board, the board's registry name, the CLI it runs), never card text: a session that
  * dropped to a shell while Orca still lists it as an agent runs nothing of the card's. */
 export function buildPrompt(id: string, board: string, cli: string, store?: string): string {
   if (!NAME.test(id)) throw new Error(`Invalid card id: ${id}`)
@@ -40,7 +41,7 @@ export function buildPrompt(id: string, board: string, cli: string, store?: stri
       `The board store ${store} must be an absolute path a prompt can carry as one word`,
     )
   const env = store === undefined ? '' : `KANBAN_HOME=${store} `
-  return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Note what you do as you go, and move the card to review when the work is ready for me to check.`
+  return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Keep the card in progress while we go back and forth. When the work is done and only my check is left, note what you did and how you tested it, then move the card to review.`
 }
 
 export type Ws = { id: string; name: string; path: string }

@@ -688,7 +688,7 @@ test(
     out = kanban(home, root, ['prime'])
     const launcher = join(home, 'bin', 'kanban')
     const lines = out.out.trimEnd().split('\n')
-    assert.ok(lines.length >= 30 && lines.length <= 110, `${lines.length} lines`)
+    assert.ok(lines.length >= 30 && lines.length <= 115, `${lines.length} lines`)
     for (const cmd of [
       'where',
       'init',
@@ -763,7 +763,7 @@ test(
       .split('\n')
     assert.equal(
       out.at(-1),
-      `Update it with ${L} move orca-1 <status>, ${L} note orca-1 "<text>" and ${L} close orca-1 "<verdict>"; ${join(home, 'bin', 'kanban')} prime says when.`,
+      `Update it with ${L} move orca-1 <status>, ${L} note orca-1 "<text>" and ${L} close orca-1 "<verdict>"; prime says when.`,
     )
     // A board file named by KANBAN_FILE outside the store has no name to give.
     const loose = join(top, 'loose.json')
@@ -1120,5 +1120,27 @@ test(
     assert.ok(!err.includes('BrokenPipeError'), err)
     assert.ok(!err.includes('Traceback'), err)
     assert.equal(code, 1)
+  },
+)
+
+test(
+  'move, note and close print one confirmation line; a refused move prints nothing',
+  { skip },
+  () => {
+    const { home, root } = tree()
+    assert.equal(kanban(home, root, ['init']).code, 0)
+    assert.equal(kanban(home, root, ['add', 'orca', 'One']).code, 0)
+    assert.equal(kanban(home, root, ['move', 'orca-1', 'review']).out, 'orca-1: review\n')
+    assert.equal(kanban(home, root, ['note', 'orca-1', 'Did', 'it']).out, 'orca-1: noted\n')
+    assert.equal(kanban(home, root, ['close', 'orca-1', 'All', 'checked']).out, 'orca-1: done\n')
+    assert.equal(kanban(home, root, ['close', 'orca-1']).out, 'orca-1: done\n')
+    for (const args of [
+      ['move', 'orca-1', 'nope'],
+      ['move', 'orca-9', 'review'],
+    ]) {
+      const r = kanban(home, root, args)
+      assert.notEqual(r.code, 0)
+      assert.equal(r.out, '')
+    }
   },
 )
