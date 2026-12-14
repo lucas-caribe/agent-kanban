@@ -609,18 +609,18 @@ test('the panel with no project for its workspace says why and points at the pic
   assert.ok(!list.includes('menu-head'))
 })
 
-test('the panel footer says whether agents know about the boards, with Remove or Add, and nothing to press when something else is there', () => {
+test('the panel footer says whether agents know about the boards, with a switch, and nothing to press when something else is there', () => {
   const on = footHtml('Board updated today 14:02', true, { on: true, problem: null }, false, '')
-  assert.match(on, /^<div class="foot-line">Board updated today 14:02<\/div>/)
+  assert.match(on, /^<div class="foot-time">Board updated today 14:02<\/div>/)
   assert.match(
     on,
-    />Agents know about your boards<\/span><button [^>]*data-action="agents-off"[^>]*>Remove<\/button>/,
+    />Agents know about your boards<\/span><button [^>]*role="switch" aria-checked="true" aria-labelledby="foot-agents-text" data-action="agents-off"[^>]*><\/button>/,
   )
   const off = footHtml('', true, { on: false, problem: null }, true, 'EACCES: permission denied')
   assert.ok(!/Board updated/.test(off))
   assert.match(
     off,
-    /Agents don't know about your boards<\/span><button [^>]*data-action="agents-on"[^>]*disabled>Add<\/button>/,
+    /Agents don't know about your boards<\/span><button [^>]*role="switch" aria-checked="false"[^>]*data-action="agents-on"[^>]*disabled><\/button>/,
   )
   assert.match(off, /<p class="foot-error" role="alert">EACCES: permission denied<\/p>$/)
   const other = footHtml(
@@ -646,22 +646,22 @@ test('the panel footer says when the board was updated only while cards are list
   ]) {
     const empty = footHtml('Board updated today 14:02', false, agents, false, '')
     assert.ok(!/Board updated/.test(empty))
-    assert.match(empty, /^<div class="foot-line foot-agents[^"]*">/)
+    assert.match(empty, /^<div class="foot-agents[^"]*">/)
     assert.match(
       empty,
       agents.on
-        ? /data-action="agents-off"[^>]*>Remove<\/button>/
-        : /data-action="agents-on"[^>]*>Add<\/button>/,
+        ? /aria-checked="true"[^>]*data-action="agents-off"/
+        : /aria-checked="false"[^>]*data-action="agents-on"/,
     )
     const listed = footHtml('Board updated today 14:02', true, agents, false, '')
     assert.match(
       listed,
-      /^<div class="foot-line">Board updated today 14:02<\/div><div class="foot-line foot-agents/,
+      /^<div class="foot-time">Board updated today 14:02<\/div><div class="foot-agents/,
     )
   }
 })
 
-test('the footer button takes focus back after a press repaints it, until focus goes elsewhere', () => {
+test('the footer switch takes focus back after a press repaints it, until focus goes elsewhere', () => {
   // Pressed: the old button had focus, the new one is disabled while the write runs.
   assert.deepEqual(footFocus('button', false, false), { focus: false, pending: true })
   assert.deepEqual(footFocus('body', true, false), { focus: false, pending: true })
