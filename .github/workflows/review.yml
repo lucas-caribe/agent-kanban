@@ -13,11 +13,12 @@ concurrency:
 
 jobs:
   review:
-    # Release PRs only bump the version and the changelog, and Dependabot PRs get no Actions secrets.
+    # Release PRs only bump the version and the changelog, and Dependabot and fork PRs get no Actions secrets.
     if: >-
       !github.event.pull_request.draft &&
       !startsWith(github.event.pull_request.title, 'chore(main): release') &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

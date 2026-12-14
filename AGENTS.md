@@ -67,9 +67,9 @@ pushes to `main` and version tags; its Orca version is pinned in `.github/workfl
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
 The review (`.github/workflows/review.yml`) runs Claude Code's GitHub Action with Opus on each pull request that is not
-a draft, a release PR or a Dependabot PR, again on every push. It posts each finding as an inline comment and closes
-with a top-level comment that names the head commit it reviewed. It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret, made
-with `claude setup-token`; when the token expires the review fails and the token is renewed.
+a draft, a release PR, a Dependabot PR or from a fork, again on every push. It posts each finding as an inline comment
+and closes with a top-level comment that names the head commit it reviewed. It needs the `CLAUDE_CODE_OAUTH_TOKEN`
+secret, made with `claude setup-token`; when the token expires the review fails and the token is renewed.
 
 ## Conventions
 
