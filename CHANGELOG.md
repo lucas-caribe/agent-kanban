@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.5.0...v0.6.0) (2026-12-14)
+
+
+### Features
+
+* Default Send to agent to a new agent ([#45](https://github.com/lucas-caribe/agent-kanban/issues/45)) ([4c1dd0b](https://github.com/lucas-caribe/agent-kanban/commit/4c1dd0b4762f815a60b1950c123ac80ef34b2765))
+* Guide agents on a card's repo, ref and model ([#47](https://github.com/lucas-caribe/agent-kanban/issues/47)) ([40af05d](https://github.com/lucas-caribe/agent-kanban/commit/40af05de5719f8f24a34b864275bd3f76ba58e32))
+* Name a new agent's tab after its card ([#50](https://github.com/lucas-caribe/agent-kanban/issues/50)) ([d26cdfe](https://github.com/lucas-caribe/agent-kanban/commit/d26cdfea7cdc2fde71406278ffbf4a96011fa8a8))
+* Open an agent session from its title on the card ([#52](https://github.com/lucas-caribe/agent-kanban/issues/52)) ([14e41cc](https://github.com/lucas-caribe/agent-kanban/commit/14e41cc6302ea2b063e8c79ad421ae4d4e2b3576))
+
+
+### Bug Fixes
+
+* Ask for result notes and confirm board writes ([#55](https://github.com/lucas-caribe/agent-kanban/issues/55)) ([bcb5bc6](https://github.com/lucas-caribe/agent-kanban/commit/bcb5bc6967cc3227ce2b145cc585ca79c8fde653))
+* Carry a sent card's board into every command ([#46](https://github.com/lucas-caribe/agent-kanban/issues/46)) ([9bbc01a](https://github.com/lucas-caribe/agent-kanban/commit/9bbc01ae78b8e1b46136acbe46c5f6b062af91f4))
+* Keep a reopened session's workspace current ([#42](https://github.com/lucas-caribe/agent-kanban/issues/42)) ([419b82d](https://github.com/lucas-caribe/agent-kanban/commit/419b82d34120e9f54f667630e61d1d3ddc8a48bd))
+* Keep a send's outcome when its card closes ([#49](https://github.com/lucas-caribe/agent-kanban/issues/49)) ([78da4bd](https://github.com/lucas-caribe/agent-kanban/commit/78da4bd9425b36ae33fef302345b58d9716cb45c))
+* Leave a chat's title plain on the card ([#53](https://github.com/lucas-caribe/agent-kanban/issues/53)) ([f82d6d1](https://github.com/lucas-caribe/agent-kanban/commit/f82d6d110b2174f237a59bd4968cc5a39bd7711d))
+* Move cards to review only when the work is done ([#56](https://github.com/lucas-caribe/agent-kanban/issues/56)) ([567bd57](https://github.com/lucas-caribe/agent-kanban/commit/567bd577e341207cf21233dfb65d2524b7c899a7))
+* Show live labels only on cards in progress or blocked ([#51](https://github.com/lucas-caribe/agent-kanban/issues/51)) ([819bd22](https://github.com/lucas-caribe/agent-kanban/commit/819bd222a03409797670301a6f349b106127049b))
+* Tidy the sidebar footer ([#54](https://github.com/lucas-caribe/agent-kanban/issues/54)) ([d4ed4d5](https://github.com/lucas-caribe/agent-kanban/commit/d4ed4d5488ab5aceb3cc2da434f37b908cc141bc))
+
 ## [0.5.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.4.0...v0.5.0) (2026-12-13)
 
 
