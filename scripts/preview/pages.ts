@@ -209,7 +209,7 @@ const agentCards: Card[] = [
   }),
   card('web-3', 'review', {
     title: 'Rate limit the login endpoint',
-    sessions: [term(3, '2026-12-11 17:20')],
+    sessions: [term(3, '2026-12-11 17:20'), chatOf(1, '2026-12-12 10:02')],
   }),
   card('web-5', 'pending', { title: 'Profile avatar upload' }),
   card('web-6', 'progress', {
