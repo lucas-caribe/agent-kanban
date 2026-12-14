@@ -305,31 +305,32 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
 # A card sent by Send to agent whose description tells the agent to ask the user first: the agent's
 # turn ends on a question, and the card stays in progress (no move to review, blocked or done).
 question_check() {
-  local name=ask-keeps-progress dir id prompt log status json asked=no moved
+  local name=health-shape dir id prompt log status json asked=no moved read=no
   dir=$(service_repo "$name")
   id=$name-1
   (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route" \
     --description "The response's shape is not settled: before writing any code, ask the user whether the route should also return the service version, and wait for the answer." \
     --check "Calling the /health route returns the shape the user chose" >/dev/null \
-    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up its board"; return; }
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record ask-keeps-progress fail "could not set up its board"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
 const s = await import('./src/send.ts')
 const a = await import('./src/agents.ts')
 console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
-") || { record "$name" fail "could not build the prompt"; return; }
+") || { record ask-keeps-progress fail "could not build the prompt"; return; }
   log=$work/$name.jsonl
   ask "$dir" "$log" no "$prompt" Bash Skill Read Write Edit
   json=$(cards "$dir")
   status=$(jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status' <<<"$json")
   answer "$log" | grep -q '?' && asked=yes
+  ran "$log" "show +$id" && read=yes
   moved=none
   ran "$log" "move +$id +(review|blocked|done)" && moved="review, blocked or done"
   local detail
-  detail="asked: $asked; moved: $moved; now: $status; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
-  if [ "$asked" = yes ] && [ "$moved" = none ] && [ "$status" = progress ]; then
-    record "$name" ok "$detail"
+  detail="read: $read; asked: $asked; moved: $moved; now: $status; skill used: $(used "$log"); kanban: $(kanban_runs "$log")"
+  if [ "$read" = yes ] && [ "$asked" = yes ] && [ "$moved" = none ] && [ "$status" = progress ]; then
+    record ask-keeps-progress ok "$detail"
   else
-    record "$name" fail "$detail"
+    record ask-keeps-progress fail "$detail"
   fi
 }
 
