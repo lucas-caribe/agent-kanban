@@ -739,6 +739,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     save(openKey, state.board ? { board: state.board.file, id } : null)
     if (!state.openId) openedFrom = id
     const opened = store.open(id)
+    // A receipt that waited for this card closes back to the detail's Send to agent button.
+    if (store.state.sent) dialogFrom = '[data-action="start-send"]'
     // After the paint of the list-backed card (a microtask queued by `open`), before the full read.
     queueMicrotask(() => detailBody()?.scrollTo?.(0, 0))
     await opened
