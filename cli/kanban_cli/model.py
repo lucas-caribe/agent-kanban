@@ -1,6 +1,7 @@
 """The board's data: statuses, models and fields, cards, the Orca sessions that worked them and
 each project's phases."""
 
+import re
 import sys
 from datetime import datetime
 
@@ -49,6 +50,31 @@ def checked_title(title, cmd, cid=None):
             f"{len(title)}). Put the details in the description: {how}."
         )
     return title
+
+
+REF_SHAPES = re.compile(
+    r"[A-Z][A-Z0-9]+-\d+|(?i:https?)://\S+|[A-Za-z0-9-]+/[A-Za-z0-9._-]+#\d+",
+)
+
+
+def checked_ref(ref, cmd, cid=None):
+    """The ref stripped, or an exit when it is not a ticket key, a URL or a GitHub owner/repo#n.
+    An empty ref is returned empty (it clears the ref). cmd: add or set."""
+    ref = ref.strip()
+    if not ref or REF_SHAPES.fullmatch(ref):
+        return ref
+    if cmd == "add":
+        sys.exit(
+            "kanban: A ref is a ticket key (ACME-123), a URL or a GitHub owner/repo#12; leave it "
+            "out when there is none. Put the card the work comes from in --parent, the cards it "
+            "waits on in --deps (their ids), and files in --description."
+        )
+    sys.exit(
+        "kanban: A ref is a ticket key (ACME-123), a URL or a GitHub owner/repo#12. Put the card "
+        f"the work comes from in its parent (kanban set {cid} parent <id>), the cards it waits on "
+        f"in its deps (kanban set {cid} deps <id>,<id>), and files in its description (set "
+        "replaces the description, so keep its text)."
+    )
 
 
 PHASE_STATES = {"done": "done", "current": "current", "todo": "not started"}

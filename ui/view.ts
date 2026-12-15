@@ -140,7 +140,7 @@ export const phaseTag = (n: number, phases: readonly Phase[]): string => {
   return `<span class="m-item m-phase" title="${esc(name ? `Phase ${n}, ${name}` : `Phase ${n}`)}"><span class="m-text">Phase ${n}</span></span>`
 }
 
-/** A ref is a Jira key or a file name; each gets its own mark. */
+/** The ticket icon marks a ticket key; anything else (a URL, a GitHub ref, an old file ref) gets the file icon. */
 const refIcon = (ref: string) => (/^[A-Z][A-Z0-9]+-\d+$/.test(ref) ? ICON.ticket : ICON.file)
 
 export function modelTag(model: string | null): string {
