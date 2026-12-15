@@ -16,6 +16,7 @@ import {
 import {
   cardHtml,
   detailHtml,
+  ICON,
   rowHtml,
   sendDialogHtml,
   sendMenuGroups,
@@ -283,6 +284,40 @@ test("a live terminal's title is a button that does what Show does; a chat's and
     live({ 'chat:c2': { state: 'closed' }, 'terminal:t1#r1': { state: 'closed' } }),
   )
   assert.ok(!closed.includes('agent-title-btn'))
+})
+
+test("a session with the agent's own id copies it from its icon; one without keeps a plain icon", () => {
+  const l = live({
+    'terminal:t1#r1': { state: 'closed' },
+    'chat:c2#r2': { state: 'idle', since: 1 },
+  })
+  const c = card('web-1', [chat(2, { resume: 'r2' }), term(1)])
+  const html = sessionsPropHtml(c, { live: l })
+  for (const [key, id] of [
+    ['chat:c2#r2', 'r2'],
+    ['terminal:t1#r1', 'r1'],
+  ])
+    assert.ok(
+      html.includes(
+        `<button class="agent-copy" type="button" id="agent-copy-${key}" data-action="copy-session" data-resume="${id}" title="Copy session ID" aria-label="Copy session ID">`,
+      ),
+      key,
+    )
+  // The copy glyph follows the session's own icon, which shows until the pointer is on the line.
+  assert.ok(html.includes(`aria-label="Copy session ID">${ICON.terminal}${ICON.copy}</button>`))
+  assert.ok(html.includes(`aria-label="Copy session ID">${ICON.chat}${ICON.copy}</button>`))
+  // Just copied: a tick in the copy glyph's place, on that session only.
+  const done = sessionsPropHtml(c, { live: l, copied: 'r1' })
+  assert.ok(
+    done.includes(
+      `<button class="agent-copy is-copied" type="button" id="agent-copy-terminal:t1#r1" data-action="copy-session" data-resume="r1" title="Copied" aria-label="Copy session ID">${ICON.terminal}${ICON.check}</button>`,
+    ),
+  )
+  assert.equal(done.match(/is-copied/g)?.length, 1)
+  // Without the agent's own id there is nothing to copy.
+  const bare = sessionsPropHtml(card('web-1', [chat(3)]), { live: l })
+  assert.ok(!bare.includes('agent-copy'))
+  assert.ok(bare.includes(`<span class="m-item">${ICON.chat}`))
 })
 
 test('the Agent row: needs you quotes the last reply; closed says when it took the card and offers Resume', () => {
@@ -645,7 +680,7 @@ test('a Resume that settles after another card was opened leaves that card witho
   assert.equal(store.state.resuming, null)
 })
 
-test('each Show and Resume has its own id, built from its session, the same on every redraw', () => {
+test('each copy, Show and Resume button has its own id, built from its session, the same on every redraw', () => {
   const c = card('web-1', [term(1), term(2), term(3)])
   // The detail and the send dialog over it are on the page together.
   const ids = (l: LiveSessions, sending: SendDialog['sending'] = null) =>
@@ -671,10 +706,13 @@ test('each Show and Resume has its own id, built from its session, the same on e
   }
   const first = ids(l, sending)
   assert.deepEqual(first, [
+    'agent-copy-terminal:t3#r3',
     'agent-title-terminal:t3#r3',
     'agent-show-terminal:t3#r3',
+    'agent-copy-terminal:t2#r2',
     'agent-title-terminal:t2#r2',
     'agent-show-terminal:t2#r2',
+    'agent-copy-terminal:t1#r1',
     'agent-resume-terminal:t1#r1',
     'guard-show-terminal:t3#r3',
   ])

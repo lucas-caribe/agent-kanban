@@ -93,7 +93,7 @@ test(
     assert.deepEqual(listed.cards[0].sessions, b.sessions())
     assert.match(
       b.run(OUTSIDE, 'show', 'web-1').out,
-      /^session: terminal \(claude\), picked up \d{4}-\d\d-\d\d \d\d:\d\d$/m,
+      /^session: terminal \(claude\), picked up \d{4}-\d\d-\d\d \d\d:\d\d, id claude-1$/m,
     )
   },
 )
@@ -113,7 +113,11 @@ test(
     assert.equal(b.run({ ...CHAT, ...TERMINAL }, 'move', 'web-3', 'progress').code, 0)
     assert.equal(b.sessions(2)[0].kind, 'terminal')
     assert.equal(b.sessions(2)[0].chat, undefined)
-    assert.match(b.run(OUTSIDE, 'show', 'web-2').out, /^session: chat, picked up /m)
+    // A session without the agent's own id shows none.
+    assert.match(
+      b.run(OUTSIDE, 'show', 'web-2').out,
+      /^session: chat, picked up \d{4}-\d\d-\d\d \d\d:\d\d$/m,
+    )
   },
 )
 

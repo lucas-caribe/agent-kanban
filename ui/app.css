@@ -3487,6 +3487,45 @@ html.dark .dialog-backdrop {
   text-underline-offset: 2px;
 }
 
+/* A session's icon copies the agent's session id: a button the icon's size, whose copy glyph takes
+   the icon's place while the pointer is on the line or the button has focus, and a tick once
+   copied. The line looks the same until then. */
+.agent-copy {
+  display: inline-flex;
+  flex: none;
+  margin: -2px;
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--fg-3);
+}
+
+.agent-val .agent-copy svg.i {
+  color: inherit;
+}
+
+.agent-copy:hover {
+  color: var(--fg);
+}
+
+.agent-copy.is-copied {
+  color: var(--st-done);
+}
+
+.agent-copy > svg.i + svg.i,
+.agent-cur:hover .agent-copy > svg.i:first-child,
+.agent-hist:hover .agent-copy > svg.i:first-child,
+.agent-copy:focus-visible > svg.i:first-child,
+.agent-copy.is-copied > svg.i:first-child {
+  display: none;
+}
+
+.agent-cur:hover .agent-copy > svg.i + svg.i,
+.agent-hist:hover .agent-copy > svg.i + svg.i,
+.agent-copy:focus-visible > svg.i + svg.i,
+.agent-copy.is-copied > svg.i + svg.i {
+  display: block;
+}
+
 .agent-after {
   flex: none;
   max-width: 70%;

@@ -95,6 +95,9 @@ export const ICON = {
   ),
   parent: svg('<path d="M4 2.75v5.5a2 2 0 0 0 2 2h6.5"/><path d="m10 7.75 2.5 2.5-2.5 2.5"/>'),
   check: svg('<path d="m3.5 8.25 3 3 6-6.5"/>'),
+  copy: svg(
+    '<rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M2.5 10.5v-7a1 1 0 0 1 1-1h7"/>',
+  ),
   send: svg('<path d="M13.25 2.75 2.75 7l4.5 1.75L9 13.25z"/><path d="m7.25 8.75 6-6"/>'),
   plus: svg('<path d="M8 3.5v9M3.5 8h9"/>'),
   checkCircle: svg('<circle cx="8" cy="8" r="5.75"/><path d="m5.6 8.1 1.7 1.7 3.2-3.5"/>'),
@@ -582,6 +585,8 @@ export type DetailState = {
   sessionsOpen?: boolean
   /** The agent session id of a Resume in flight. */
   resuming?: string | null
+  /** The agent session id just copied, whose icon shows a tick for a moment. */
+  copied?: string | null
 }
 
 /** The height a long description folds to, in px (ui/app.css, .d-desc-body.is-folded). */
@@ -738,10 +743,11 @@ export const SESSIONS_SHOWN = 3
 /** The Agent row of the card detail: the session the card is on (its state and how long it has
  * been in it, Show for a live terminal, the last reply of one that needs you; closed, when it took
  * the card and Resume for a closed terminal), then the earlier sessions, newest first. An earlier
- * line leaves out the agent and the workspace when they are those of the line above. */
+ * line leaves out the agent and the workspace when they are those of the line above. A session
+ * that records the agent's own id copies it from its icon. */
 export function sessionsPropHtml(
   c: Card,
-  s: Pick<DetailState, 'live' | 'sessionsOpen' | 'resuming'>,
+  s: Pick<DetailState, 'live' | 'sessionsOpen' | 'resuming' | 'copied'>,
 ): string {
   const rows = cardSessions(c, s.live)
   if (!rows.length) return ''
@@ -751,7 +757,15 @@ export function sessionsPropHtml(
     canResume(r)
       ? `<button class="link-btn agent-act" type="button" id="${esc(`agent-resume-${sessionKey(r.session)}`)}" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}>${s.resuming === r.session.resume ? spinner : ''}Resume</button>`
       : ''
-  const icon = (x: Session) => (x.kind === 'terminal' ? ICON.terminal : ICON.chat)
+  const kindIcon = (x: Session) => (x.kind === 'terminal' ? ICON.terminal : ICON.chat)
+  // The icon of a session with the agent's own id is a button of the same size that copies the id:
+  // the copy glyph takes the icon's place while the pointer is on the line or the button has focus,
+  // and a tick once copied.
+  const icon = (x: Session) => {
+    if (!x.resume) return kindIcon(x)
+    const done = s.copied === x.resume
+    return `<button class="agent-copy${done ? ' is-copied' : ''}" type="button" id="${esc(`agent-copy-${sessionKey(x)}`)}" data-action="copy-session" data-resume="${esc(x.resume)}" title="${done ? 'Copied' : 'Copy session ID'}" aria-label="Copy session ID">${kindIcon(x)}${done ? ICON.check : ICON.copy}</button>`
+  }
   const show = (r: SessionRow) =>
     r.session.kind === 'terminal' && r.session.terminal && isLive(r.live?.state)
       ? showBtn(r.session.terminal, `agent-show-${sessionKey(r.session)}`, ' agent-act')
