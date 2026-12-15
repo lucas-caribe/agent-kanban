@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.6.0...v0.6.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* Keep a card's ref to tickets and links ([#60](https://github.com/lucas-caribe/agent-kanban/issues/60)) ([31f7026](https://github.com/lucas-caribe/agent-kanban/commit/31f70265b0d15756d29405f696a073d90b763fb3))
+* Redraw the sidebar, tab and store icons ([#61](https://github.com/lucas-caribe/agent-kanban/issues/61)) ([e71bb7e](https://github.com/lucas-caribe/agent-kanban/commit/e71bb7ef91833b91658404b38611a57f81339258))
+* Stop lighting cards across a /clear ([#58](https://github.com/lucas-caribe/agent-kanban/issues/58)) ([1d48f57](https://github.com/lucas-caribe/agent-kanban/commit/1d48f571d51aeb2aa091e76e89eb10a8e7a1f2c6))
+
 ## [0.6.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.5.0...v0.6.0) (2026-12-14)
 
 
