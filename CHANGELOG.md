@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.6.1...v0.7.0) (2026-12-15)
+
+
+### Features
+
+* Copy a session's ID from its card ([#62](https://github.com/lucas-caribe/agent-kanban/issues/62)) ([14fbb88](https://github.com/lucas-caribe/agent-kanban/commit/14fbb88f785272a04282fef776e90a2a5ca5e6c6))
+
+
+### Bug Fixes
+
+* Turn the footer switch green when on ([#63](https://github.com/lucas-caribe/agent-kanban/issues/63)) ([902c071](https://github.com/lucas-caribe/agent-kanban/commit/902c07125cdd64f0ac447fb6f574cc5155761c14))
+
 ## [0.6.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.6.0...v0.6.1) (2026-12-15)
 
 
