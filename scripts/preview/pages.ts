@@ -170,7 +170,7 @@ const states: Record<string, SessionLive> = {
     title:
       'Look into https://example.com/issues/42?tab=activity&filter=errors#comment-918273 and fix the sign-in redirect loop',
   },
-  'terminal:t2': {
+  'terminal:t2#r2': {
     state: 'needs-you',
     since: ago(6),
     title:
@@ -178,24 +178,29 @@ const states: Record<string, SessionLive> = {
     reply:
       'The reset link can expire after 1 hour or after 24 hours. Which one should it be? The mailer template says 24 hours, the security notes say 1.',
   },
-  'terminal:t3': {
+  'terminal:t3#r3': {
     state: 'idle',
     since: ago(12),
     title: 'Rate limit `/login` and **lock** the account after 5 failed tries',
   },
-  'terminal:t6': { state: 'working', since: ago(1), title: '**Export** the audit log as `csv`' },
+  'terminal:t6#r6': { state: 'working', since: ago(1), title: '**Export** the audit log as `csv`' },
   'chat:c9': { state: 'idle', since: ago(120), title: 'Invite flow' },
-  'terminal:t7': { state: 'closed' },
-  'terminal:t10': {
+  'terminal:t7#r7': { state: 'closed' },
+  'terminal:t10#r10': {
     state: 'working',
     since: ago(4),
     title: 'Settings page: save the display name and show it again after a reload',
   },
-  'terminal:t11': { state: 'idle', since: ago(30), title: 'Review the **rate limiter** PR `#481`' },
+  'terminal:t11#r11': {
+    state: 'idle',
+    since: ago(30),
+    title: 'Review the **rate limiter** PR `#481`',
+  },
   'chat:c12': { state: 'closed' },
-  'terminal:t13': { state: 'closed' },
+  'terminal:t13#r13': { state: 'closed' },
   'terminal:t14': { state: 'closed' },
-  'terminal:t15': { state: 'closed' },
+  'terminal:t15#r15': { state: 'closed' },
+  'terminal:t6#r16': { state: 'closed' },
 }
 const live: LiveSessions = {
   sessions: states,
@@ -850,10 +855,10 @@ export function renderPages(cssUrl: string): Page[] {
         'agent-detail-title-focus',
         360,
         900,
-        'agent-title-terminal:t6',
+        'agent-title-terminal:t6#r6',
         sidebar({
           detail: agentD([term(6, '2026-12-12 11:01', { via: 'picked-up' })]),
-          focus: { id: 'agent-title-terminal:t6' },
+          focus: { id: 'agent-title-terminal:t6#r6' },
         }),
       ),
       page(
@@ -869,6 +874,18 @@ export function renderPages(cssUrl: string): Page[] {
         900,
         'data-action="resume-session"',
         sidebar({ detail: agentD([term(7, '2026-12-09 14:05')]) }),
+      ),
+      page(
+        'agent-detail-cleared',
+        360,
+        900,
+        'data-resume="r16"',
+        sidebar({
+          detail: agentD([
+            term(6, '2026-12-12 09:15', { resume: 'r16' }),
+            term(6, '2026-12-12 11:01', { via: 'picked-up' }),
+          ]),
+        }),
       ),
       page(
         'agent-detail-history',

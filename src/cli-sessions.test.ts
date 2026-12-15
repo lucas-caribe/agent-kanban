@@ -1,6 +1,6 @@
 // The bundled kanban CLI's record of the Orca sessions that worked a card: a move to progress inside
 // Orca records the calling terminal or chat, `kanban session` records one the panel sent the card to,
-// one entry per session, filled in by its later writes; show and its JSON carry them.
+// one entry per agent conversation, filled in by its later writes; show and its JSON carry them.
 import './testenv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -133,7 +133,7 @@ test(
 )
 
 test(
-  'one entry per terminal or chat: moving to progress again adds none, another session adds its own',
+  'one entry per conversation: moving to progress again adds none, another session adds its own',
   { skip },
   () => {
     const b = boardOf()
@@ -179,8 +179,9 @@ test(
       },
     ])
     // A key already known is never replaced.
-    b.run({ ...TERMINAL, CLAUDE_CODE_SESSION_ID: 'claude-9' }, 'set', 'web-1', 'ref', 'PR-1')
-    assert.equal(b.sessions()[0].resume, 'claude-1')
+    b.run({ ...TERMINAL, ORCA_PANE_KEY: 'tab-9:leaf-9' }, 'set', 'web-1', 'ref', 'PR-1')
+    assert.equal(b.sessions().length, 1)
+    assert.equal(b.sessions()[0].pane, 'tab-1:leaf-1')
   },
 )
 
@@ -409,7 +410,112 @@ test(
 )
 
 test(
-  'a terminal on the card wins over an agent session id on another entry: no two entries share a terminal',
+  'a terminal or chat cleared into a new conversation gets a new entry, even from a note; the old one stays',
+  { skip },
+  () => {
+    for (const [flag, env, extra] of [
+      ['--terminal', 'ORCA_TERMINAL_HANDLE', { ORCA_PANE_KEY: 'p-1' }],
+      ['--chat', 'ORCA_AGENT_SESSION_ID', {}],
+    ] as const) {
+      const b = boardOf()
+      const kind = flag === '--terminal' ? 'terminal' : 'chat'
+      assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', flag, 'x-1', '--resume', 'r-1').code, 0)
+      const first = { kind, via: 'sent', [kind]: 'x-1', resume: 'r-1' }
+      // The new conversation's note records it; the old entry is left as it was.
+      assert.equal(
+        b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'r-2' }, 'note', 'web-1', 'next').code,
+        0,
+      )
+      const second = { kind, via: 'picked-up', agent: 'claude', [kind]: 'x-1', resume: 'r-2' }
+      assert.deepEqual(undated(b.sessions()), [first, second], kind)
+      // A write that names no conversation is the newest entry of its terminal or chat; a chat's
+      // forgets its conversation, a terminal's keeps it.
+      assert.equal(b.run({ [env]: 'x-1', ...extra }, 'note', 'web-1', 'more').code, 0)
+      const { resume, ...unknown } = second
+      assert.equal(resume, 'r-2')
+      const newest = kind === 'terminal' ? { ...second, pane: 'p-1' } : unknown
+      assert.deepEqual(undated(b.sessions()), [first, newest], kind)
+      // The old conversation back in the same terminal or chat is its own entry again.
+      assert.equal(
+        b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'r-1' }, 'move', 'web-1', 'progress').code,
+        0,
+      )
+      assert.equal(b.sessions().length, 2, kind)
+      assert.equal(b.sessions()[0].agent, 'claude', kind)
+    }
+  },
+)
+
+test(
+  'kanban session with a new agent session id for a terminal on the card adds an entry; without one it fills in the newest and keeps its conversation',
+  { skip },
+  () => {
+    const b = boardOf()
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--resume', 'r1')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--resume', 'r2')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--agent', 'claude')
+    assert.deepEqual(undated(b.sessions()), [
+      { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
+      { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't1', resume: 'r2' },
+    ])
+  },
+)
+
+test(
+  'a send without a conversation id to a chat on the card forgets its conversation; the next write that names one fills it in on the same entry',
+  { skip },
+  () => {
+    // Cleared into B before the send, or still in A: one entry either way, filled in by the agent.
+    for (const next of ['B', 'A']) {
+      const b = boardOf()
+      const inChat = (resume: string) => ({
+        ORCA_AGENT_SESSION_ID: 'c-1',
+        CLAUDE_CODE_SESSION_ID: resume,
+      })
+      assert.equal(b.run(inChat('A'), 'move', 'web-1', 'progress').code, 0)
+      const at = b.sessions()[0].at
+      const picked = { kind: 'chat', at, via: 'picked-up', agent: 'claude', chat: 'c-1' }
+      assert.deepEqual(b.sessions(), [{ ...picked, resume: 'A' }])
+      const sent = ['--chat', 'c-1', '--workspace', 'w-1', '--agent', 'claude', '--progress']
+      assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent).code, 0)
+      assert.deepEqual(b.sessions(), [{ ...picked, workspace: 'w-1' }], next)
+      assert.equal(b.run(inChat(next), 'note', 'web-1', 'on it').code, 0)
+      assert.deepEqual(b.sessions(), [{ ...picked, workspace: 'w-1', resume: next }], next)
+    }
+  },
+)
+
+test(
+  'a terminal keeps its conversation through a send without one and a write from its shell; a new conversation there gets its own entry',
+  { skip },
+  () => {
+    const b = boardOf()
+    const inTerminal = (resume?: string) => ({
+      ORCA_TERMINAL_HANDLE: 't1',
+      ...(resume ? { CLAUDE_CODE_SESSION_ID: resume } : {}),
+    })
+    assert.equal(b.run(inTerminal('A'), 'move', 'web-1', 'progress').code, 0)
+    const at = b.sessions()[0].at
+    const picked = { kind: 'terminal', at, via: 'picked-up', agent: 'claude', terminal: 't1' }
+    // A send whose agents.list row named no conversation.
+    const sent = ['--terminal', 't1', '--workspace', 'w-1', '--agent', 'claude', '--progress']
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent).code, 0)
+    const a = { ...picked, workspace: 'w-1', resume: 'A' }
+    assert.deepEqual(b.sessions(), [a])
+    // The agent quit, and the shell left in that terminal moves the card: Resume stays possible.
+    assert.equal(b.run(inTerminal(), 'move', 'web-1', 'done').code, 0)
+    assert.deepEqual(b.sessions(), [a])
+    // After a /clear, the new conversation's write adds its entry; A's stays as it was.
+    assert.equal(b.run(inTerminal('B'), 'note', 'web-1', 'next').code, 0)
+    assert.deepEqual(undated(b.sessions()), [
+      undated([a])[0],
+      { kind: 'terminal', via: 'picked-up', agent: 'claude', terminal: 't1', resume: 'B' },
+    ])
+  },
+)
+
+test(
+  'a write names its conversation first: the entry with its agent session id takes the terminal, and a send to that terminal without one stays',
   { skip },
   () => {
     const b = boardOf()
@@ -422,8 +528,8 @@ test(
       0,
     )
     assert.deepEqual(undated(b.sessions()), [
-      { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
       { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't2', resume: 'r1' },
+      { kind: 'terminal', via: 'sent', terminal: 't2' },
     ])
   },
 )

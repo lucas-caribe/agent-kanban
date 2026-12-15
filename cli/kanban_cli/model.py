@@ -141,29 +141,44 @@ def caller_session(env):
     return {k: v for k, v in found.items() if v}
 
 
+def same_place(entry, session):
+    """Whether entry has session's terminal handle or chat."""
+    return any(session.get(k) and entry.get(k) == session[k] for k in ("terminal", "chat"))
+
+
 def entry_of(sessions, session):
-    """The card's entry for session: the one with the same terminal handle or the same chat, else,
-    when none has either, the one with the same agent session id (resume); None when no entry is it."""
-
-    def first(keys):
+    """The card's entry for session, one entry per agent conversation. A write that names its
+    conversation (resume) is the entry with the same resume, wherever that conversation runs now,
+    else the newest entry of the same terminal or chat that has no resume yet (a send recorded
+    before the conversation was known). A write without resume is the newest entry of the same
+    terminal or chat. None when no entry is it."""
+    if session.get("resume"):
+        found = next((e for e in sessions if e.get("resume") == session["resume"]), None)
+        if found is not None:
+            return found
         return next(
-            (e for e in sessions if any(session.get(k) and e.get(k) == session[k] for k in keys)),
-            None,
+            (e for e in reversed(sessions) if same_place(e, session) and not e.get("resume")), None
         )
-
-    found = first(("terminal", "chat"))
-    return found if found is not None else first(("resume",))
+    return next((e for e in reversed(sessions) if same_place(e, session)), None)
 
 
 def link_session(target, session, via, add):
-    """Fills in the keys the card's entry for session (entry_of) lacks; when the card has no entry
-    for it and add is true, appends one dated now. One entry per session, oldest first. An entry
-    found by its agent session id in another terminal takes that terminal, its pane (one the write
-    lacks is dropped), and its workspace and worktree when the write names either; a move that
-    names neither stays in the entry's workspace, as Resume reopens a session there."""
+    """Fills in the keys the card's entry for session (entry_of) lacks. When the card has no entry
+    for it, appends one dated now if add is true or the card already has an entry of the same
+    terminal or chat (one that came back to the card in another conversation). Entries stay oldest
+    first. An entry found by its agent session id in another terminal takes that terminal, its pane
+    (one the write lacks is dropped), and its workspace and worktree when the write names either; a
+    move that names neither stays in the entry's workspace, as Resume reopens a session there. A
+    chat's write that names no conversation drops the resume of the entry it finds: a send to a
+    chat never knows the chat's conversation (Orca gives none), so the entry follows the chat's
+    live state until the next write that names a conversation fills it in on the same entry. A
+    terminal's write without one leaves the resume as it is: its entry follows the terminal's row
+    whenever that row names no conversation."""
     sessions = target.get("sessions") or []
     entry = entry_of(sessions, session)
     if entry is not None:
+        if session["kind"] == "chat" and not session.get("resume"):
+            entry.pop("resume", None)
         moved = session.get("terminal") and entry.get("terminal") not in (None, session["terminal"])
         if moved:
             entry["terminal"] = session["terminal"]
@@ -179,7 +194,7 @@ def link_session(target, session, via, add):
         entry.clear()
         entry.update(merged)
         return
-    if not add:
+    if not (add or any(same_place(e, session) for e in sessions)):
         return
     entry = {"kind": session["kind"], "at": datetime.now().strftime("%Y-%m-%d %H:%M"), "via": via}
     entry.update({k: session[k] for k in SESSION_KEYS if session.get(k)})

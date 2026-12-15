@@ -5,9 +5,14 @@ import { basename } from 'node:path'
 import type { LiveSessions, LiveState, Session, SessionLive } from './protocol'
 import { inWorkspace, oneLine, wsLabel, type CliAgent, type Ws } from './send'
 
-/** The key a session's live state goes under: its terminal handle, or its chat's session id. */
+/** The key a session's live state goes under: `terminal:<terminal>` or `chat:<chat>`, then
+ * `#<resume>` when it names its conversation, each value URI-encoded so no value holds the `#`.
+ * Two conversations of one terminal or chat get two keys. (ui/sessions.ts sessionKey is the same.) */
 export const sessionKey = (s: Session): string =>
-  s.kind === 'chat' ? `chat:${s.chat ?? ''}` : `terminal:${s.terminal ?? ''}`
+  (s.kind === 'chat'
+    ? `chat:${encodeURIComponent(s.chat ?? '')}`
+    : `terminal:${encodeURIComponent(s.terminal ?? '')}`) +
+  (s.resume ? `#${encodeURIComponent(s.resume)}` : '')
 
 /** A row of host `agents.list`. */
 export type HostAgent = {
@@ -53,9 +58,22 @@ export function workspaceOf(s: Session, workspaces: readonly Ws[]): Ws | null {
 export const listIdOf = (s: Session, workspaces: readonly Ws[] | null): string | null =>
   (workspaces && workspaceOf(s, workspaces)?.id) ?? s.workspace ?? s.worktree ?? null
 
+/** The most rows host `agents.list` returns: a listing that long may leave rows out. */
+export const AGENTS_MAX = 50
+
+/** The chat row `orca agent list --json` gives for a chat session, if it lists one. */
+const chatRow = (s: Session, chats: readonly CliAgent[] | null): CliAgent | undefined =>
+  s.kind === 'chat' && s.chat ? chats?.find((a) => a.orcaSessionId === s.chat) : undefined
+
+/** The worktree id whose host `agents.list` rows tell which conversation a chat session's chat runs
+ * now: its listed chat's `worktreeId`, for a session that names its conversation (resume). */
+export const chatListIdOf = (s: Session, chats: readonly CliAgent[] | null): string | null =>
+  (s.resume && chatRow(s, chats)?.worktreeId) || null
+
 /** Orca's answers for one board: `workspaces` from `workspace.list` (`complete` when it was not
- * truncated), `chats` from `orca agent list --json`, and the `agents.list` rows of each workspace id
- * asked (listIdOf). Null for a listing that failed. */
+ * truncated), `chats` from `orca agent list --json`, and the `agents.list` rows of each id asked:
+ * each terminal session's workspace (listIdOf) and each chat session's worktree (chatListIdOf).
+ * Null for a listing that failed. */
 export type Listings = {
   workspaces: readonly Ws[] | null
   complete: boolean
@@ -63,10 +81,30 @@ export type Listings = {
   agents: ReadonlyMap<string, readonly HostAgent[] | null>
 }
 
+/** Whether a chat session's chat runs another conversation now. Only when the `agents.list` rows
+ * of its chat's worktree (chatListIdOf) report the conversation of every chat there: the listing
+ * succeeded and is not cut short (AGENTS_MAX), it has a row without a terminal for each chat
+ * `orca agent list` gives that worktree, and each of those rows names its conversation
+ * (`sessionId`). Then a session whose conversation (resume) none of them names is cleared. */
+function chatCleared(s: Session, got: Listings): boolean {
+  const id = chatListIdOf(s, got.chats)
+  const rows = id ? got.agents.get(id) : null
+  if (!id || !got.chats || !rows || rows.length >= AGENTS_MAX) return false
+  const reported = rows.filter((a) => a.terminalId === null)
+  const chats = got.chats.filter((a) => a.kind === 'chat' && a.worktreeId === id).length
+  return (
+    reported.length >= chats &&
+    reported.every((a) => !!a.sessionId) &&
+    !reported.some((a) => a.sessionId === s.resume)
+  )
+}
+
 /** The live state of each session, and the display name of each workspace they name. A session a
  * listing that succeeded does not hold is closed, as is one whose workspace `workspace.list` no
  * longer has in a complete list; one whose listing failed, or whose workspace a truncated list
- * leaves out, is unknown (state null). */
+ * leaves out, is unknown (state null). A session whose terminal or chat runs another conversation
+ * now is closed: a terminal whose `agents.list` row names a conversation other than the session's
+ * (resume), or a chat chatCleared finds. */
 export function liveOf(sessions: readonly Session[], got: Listings): LiveSessions {
   const out: LiveSessions = { sessions: {}, workspaces: {} }
   const reply = (r: CliAgent | undefined, state: LiveState | null) =>
@@ -83,8 +121,10 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
     let live: SessionLive
     if (got.workspaces && !ws && (s.workspace || s.worktree)) {
       live = { state: got.complete ? 'closed' : null }
+    } else if (s.kind === 'chat' && chatCleared(s, got)) {
+      live = { state: 'closed' }
     } else if (s.kind === 'chat') {
-      const row = got.chats?.find((a) => !!s.chat && a.orcaSessionId === s.chat)
+      const row = chatRow(s, got.chats)
       const state = !got.chats ? null : row ? liveState(row.state) : 'closed'
       live = {
         state,
@@ -96,14 +136,18 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
       const id = listIdOf(s, got.workspaces)
       const rows = id ? got.agents.get(id) : null
       const row = rows?.find((a) => !!s.terminal && a.terminalId === s.terminal)
-      const state = !rows ? null : row ? liveState(row.state) : 'closed'
       const pane = s.pane ? got.chats?.find((a) => a.paneKey === s.pane) : undefined
-      live = {
-        state,
-        ...(row ? titleOf(row.title) : {}),
-        ...(row && state !== 'closed' ? { since: row.stateStartedAt } : {}),
-        ...reply(pane, state),
-      }
+      const state = !rows ? null : row ? liveState(row.state) : 'closed'
+      // The terminal runs another conversation than the session's now.
+      const cleared = !!row?.sessionId && !!s.resume && row.sessionId !== s.resume
+      live = cleared
+        ? { state: 'closed' }
+        : {
+            state,
+            ...(row ? titleOf(row.title) : {}),
+            ...(row && state !== 'closed' ? { since: row.stateStartedAt } : {}),
+            ...reply(pane, state),
+          }
     }
     out.sessions[sessionKey(s)] = live
   }

@@ -10,7 +10,9 @@ export interface Note {
 
 /** An Orca agent session that worked a card, with only the keys that are known. A session sent the
  * card through Send to agent (`sent`), or ran `kanban move <id> progress` itself inside Orca
- * (`picked-up`); a later write from it fills in what its entry lacks. One entry per terminal or chat. */
+ * (`picked-up`); a later write from it fills in what its entry lacks. One entry per agent
+ * conversation: a terminal or chat cleared into a new conversation gets a new entry on a card it
+ * writes to, and the old entry stays. */
 export interface Session {
   kind: 'terminal' | 'chat'
   /** When it took the card: local time `YYYY-MM-DD HH:MM`, as notes are dated. */
@@ -37,7 +39,8 @@ export interface Session {
 
 /** What a session on a card is doing now, as Orca lists it: `working`; `needs-you` (Orca says
  * blocked or waiting: the agent asks the person something); `idle` (done, at its prompt); `closed`
- * (a listing that succeeded does not hold it, or its workspace is gone). */
+ * (a listing that succeeded does not hold it, its workspace is gone, or its terminal or chat runs
+ * another conversation now). */
 export type LiveState = 'working' | 'needs-you' | 'idle' | 'closed'
 
 /** One session's live state. `state` is null when the listing that would hold it failed: unknown,
@@ -52,8 +55,9 @@ export interface SessionLive {
   reply?: string
 }
 
-/** The live state of every session on a board's cards (`kanban.sessions`), by session key:
- * `terminal:<terminal>` for a terminal session, `chat:<chat>` for a chat. `workspaces` names, for
+/** The live state of every session on a board's cards (`kanban.sessions`), by session key
+ * (src/live.ts sessionKey): `terminal:<terminal>` for a terminal session, `chat:<chat>` for a chat,
+ * then `#<resume>` when the entry names its conversation, each value URI-encoded. `workspaces` names, for
  * display, each `workspace` and `worktree` id the sessions carry that Orca still knows. */
 export interface LiveSessions {
   sessions: Record<string, SessionLive>

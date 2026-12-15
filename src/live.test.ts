@@ -62,7 +62,7 @@ test('a session finds its workspace by id, or by a worktree id on the workspace 
   // Without the workspace list, agents.list gets the id the session carries.
   assert.equal(listIdOf(picked, null), 'repo-uuid::/w/api/')
   assert.equal(listIdOf(term(3, { workspace: undefined }), WS), null)
-  assert.equal(sessionKey(term(1)), 'terminal:t1')
+  assert.equal(sessionKey(term(1)), 'terminal:t1#r1')
   assert.equal(sessionKey(chat(1)), 'chat:c1')
 })
 
@@ -90,9 +90,9 @@ test('live state: a listed session takes its state and time; one a listing that 
     'chat:c1': { state: 'working', since: 11 },
     'chat:c2': { state: 'needs-you', since: 5, reply: 'Which one?' },
     'chat:c9': { state: 'closed' },
-    'terminal:t1': { state: 'idle', since: 21 },
-    'terminal:t3': { state: 'needs-you', since: 23, reply: 'Allow?' },
-    'terminal:t9': { state: 'closed' },
+    'terminal:t1#r1': { state: 'idle', since: 21 },
+    'terminal:t3#r3': { state: 'needs-you', since: 23, reply: 'Allow?' },
+    'terminal:t9#r9': { state: 'closed' },
   })
   assert.deepEqual(out.workspaces, { 'w-web': 'web-app' })
 })
@@ -110,14 +110,14 @@ test('live state: a session whose listing failed is unknown, never closed', () =
   })
   assert.deepEqual(out.sessions, {
     'chat:c1': { state: null },
-    'terminal:t1': { state: null },
-    'terminal:t2': { state: 'working', since: 3 },
+    'terminal:t1#r1': { state: null },
+    'terminal:t2#r2': { state: 'working', since: 3 },
   })
   // A workspace not asked (agents:read not granted) is unknown too.
   assert.deepEqual(
     liveOf([term(1)], { workspaces: WS, complete: true, chats: [], agents: new Map() }).sessions,
     {
-      'terminal:t1': { state: null },
+      'terminal:t1#r1': { state: null },
     },
   )
 })
@@ -133,9 +133,9 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
     agents: new Map([['identity:api', []]]),
   })
   assert.deepEqual(out.sessions, {
-    'terminal:t1': { state: 'closed' },
-    'terminal:t2': { state: 'closed' },
-    'terminal:t3': { state: 'closed' },
+    'terminal:t1#r1': { state: 'closed' },
+    'terminal:t2#r2': { state: 'closed' },
+    'terminal:t3#r3': { state: 'closed' },
   })
   // A worktree id names its folder when Orca no longer lists it; a listed one takes Orca's name.
   assert.deepEqual(out.workspaces, {
@@ -150,7 +150,7 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
       chats: [],
       agents: new Map([['w-gone', null]]),
     }).sessions,
-    { 'terminal:t1': { state: null } },
+    { 'terminal:t1#r1': { state: null } },
   )
   // A truncated list may only have left the workspace out: unknown, not closed.
   assert.deepEqual(
@@ -160,7 +160,7 @@ test('live state: a session whose workspace Orca no longer lists is closed; name
       chats: [],
       agents: new Map([['identity:api', []]]),
     }).sessions,
-    { 'terminal:t1': { state: null }, 'terminal:t3': { state: 'closed' } },
+    { 'terminal:t1#r1': { state: null }, 'terminal:t3#r3': { state: 'closed' } },
   )
 })
 
@@ -184,10 +184,10 @@ test("a listed session carries Orca's title as one line, capped; a blank or miss
   })
   assert.equal(out.sessions['chat:c1'].title, 'Fix the **login** `redirect` loop')
   assert.equal('title' in out.sessions['chat:c2'], false)
-  assert.equal(out.sessions['terminal:t1'].title, 'x'.repeat(200))
-  assert.equal('title' in out.sessions['terminal:t2'], false)
+  assert.equal(out.sessions['terminal:t1#r1'].title, 'x'.repeat(200))
+  assert.equal('title' in out.sessions['terminal:t2#r2'], false)
   // A closed session has no row, so no title.
-  assert.deepEqual(out.sessions['terminal:t3'], { state: 'closed' })
+  assert.deepEqual(out.sessions['terminal:t3#r3'], { state: 'closed' })
 })
 
 test('only a session that needs you carries the last reply, cut to a few lines', () => {
@@ -203,6 +203,96 @@ test('only a session that needs you carries the last reply, cut to a few lines',
   })
   assert.equal(out.sessions['chat:c1'].reply, undefined)
   assert.equal(out.sessions['chat:c2'].reply?.length, 500)
+})
+
+test('live state: a terminal running another conversation closes the entry of the old one; the entry of its own stays live', () => {
+  const old = term(1)
+  const now = term(1, { resume: 'r1-new' })
+  const plain = term(2)
+  const got = (sessionId?: string | null): Listings => ({
+    workspaces: WS,
+    complete: true,
+    chats: [],
+    agents: new Map([
+      [
+        'w-web',
+        [
+          { terminalId: 't1', state: 'working', stateStartedAt: 7, sessionId, title: 'Next task' },
+          { terminalId: 't2', state: 'done', stateStartedAt: 8 },
+        ],
+      ],
+    ]),
+  })
+  assert.notEqual(sessionKey(old), sessionKey(now))
+  assert.deepEqual(liveOf([old, now, plain], got('r1-new')).sessions, {
+    'terminal:t1#r1': { state: 'closed' },
+    'terminal:t1#r1-new': { state: 'working', since: 7, title: 'Next task' },
+    'terminal:t2#r2': { state: 'idle', since: 8 },
+  })
+  // A row that names no conversation keeps every entry of its terminal as Orca lists it.
+  for (const sessionId of [undefined, null])
+    assert.deepEqual(liveOf([old, now], got(sessionId)).sessions, {
+      'terminal:t1#r1': { state: 'working', since: 7, title: 'Next task' },
+      'terminal:t1#r1-new': { state: 'working', since: 7, title: 'Next task' },
+    })
+  // An entry that names no conversation takes the row's state whatever it runs.
+  assert.deepEqual(liveOf([term(1, { resume: undefined })], got('r9')).sessions, {
+    'terminal:t1': { state: 'working', since: 7, title: 'Next task' },
+  })
+})
+
+test('live state: a chat whose conversation no chat row of its worktree carries is closed, only when Orca reports every chat there', () => {
+  const old = chat(1, { resume: 'r-old' })
+  const now = chat(1, { resume: 'r-new' })
+  const chats = [
+    row({ orcaSessionId: 'c1', state: 'working', updatedAt: 9, title: 'Chat' }),
+    row({ orcaSessionId: 'c2', state: 'done', updatedAt: 3 }),
+    row({ orcaSessionId: 'c3', state: 'done', worktreeId: 'w-other' }),
+  ]
+  const rows = [
+    { terminalId: null, state: 'working', stateStartedAt: 9, sessionId: 'r-new' },
+    { terminalId: null, state: 'done', stateStartedAt: 3, sessionId: 'r-c2' },
+    { terminalId: 't1', state: 'done', stateStartedAt: 1, sessionId: 'r-old' },
+  ]
+  const got = (agents: Listings['agents'], listed = chats): Listings => ({
+    workspaces: WS,
+    complete: true,
+    chats: listed,
+    agents,
+  })
+  const asListed = { state: 'working', since: 9, title: 'Chat' }
+  // A terminal running the old conversation does not keep the chat's entry live.
+  assert.deepEqual(liveOf([old, now], got(new Map([['w-web', rows]]))).sessions, {
+    'chat:c1#r-old': { state: 'closed' },
+    'chat:c1#r-new': asListed,
+  })
+  // Each guard keeps today's state: the listing failed or was not asked, it holds 50 rows, it has
+  // fewer chat rows than Orca's chats in that worktree, or a chat row names no conversation.
+  const kept = { 'chat:c1#r-old': asListed }
+  const filler = Array.from({ length: 47 }, (_, i) => ({
+    terminalId: `f${i}`,
+    state: 'done',
+    stateStartedAt: 1,
+  }))
+  for (const agents of [
+    new Map([['w-web', null]]),
+    new Map(),
+    new Map([['w-web', [...rows, ...filler]]]),
+    new Map([['w-web', rows.slice(1)]]),
+    new Map([['w-web', [{ ...rows[0], sessionId: null }, ...rows.slice(1)]]]),
+    new Map([['w-web', [{ ...rows[0], sessionId: undefined }, ...rows.slice(1)]]]),
+  ])
+    assert.deepEqual(liveOf([old], got(agents)).sessions, kept)
+  // A chat entry that names no conversation, and one whose chat Orca no longer lists, read as before.
+  assert.deepEqual(
+    liveOf([chat(1), chat(9, { resume: 'r9' })], got(new Map([['w-web', rows]]))).sessions,
+    { 'chat:c1': asListed, 'chat:c9#r9': { state: 'closed' } },
+  )
+  // The chats of another worktree do not count toward this one.
+  assert.deepEqual(
+    liveOf([old], got(new Map([['w-web', rows.slice(0, 2)]]), [...chats, chats[2]])).sessions,
+    { 'chat:c1#r-old': { state: 'closed' } },
+  )
 })
 
 // The worker over a stand-in kanban CLI that lists and shows the cards in CARDS (a JSON file), and
@@ -298,7 +388,13 @@ const WORKSPACES = [
 ]
 type Agents = Record<
   string,
-  { terminalId: string; state: string; stateStartedAt: number }[] | 'fail'
+  | {
+      terminalId: string | null
+      state: string
+      stateStartedAt: number
+      sessionId?: string | null
+    }[]
+  | 'fail'
 >
 /** The grants the send tests use (src/send.test.ts GRANTED). */
 const GRANTED = [
@@ -364,9 +460,9 @@ test('kanban.sessions: one Orca CLI run and one agents.list per workspace the te
     const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'chat:c1': { state: 'working', since: 9 },
-      'terminal:t1': { state: 'needs-you', since: 4 },
-      'terminal:t2': { state: 'working', since: 6 },
-      'terminal:t3': { state: 'closed' },
+      'terminal:t1#r1': { state: 'needs-you', since: 4 },
+      'terminal:t2#r2': { state: 'working', since: 6 },
+      'terminal:t3#r3': { state: 'closed' },
     })
     assert.deepEqual(out.workspaces, { 'w-web': WEB, 'uuid::/w/api': 'api · main' })
     assert.equal(orcaRuns(), 1)
@@ -378,6 +474,49 @@ test('kanban.sessions: one Orca CLI run and one agents.list per workspace the te
       ['identity:api', 'w-web'],
     )
     assert.deepEqual(h.refusals, [])
+  } finally {
+    await w.deactivate()
+  }
+})
+
+test('kanban.sessions: one agents.list per worktree of the listed chats whose entries name a conversation, shared with the terminals', async () => {
+  world(
+    [
+      card('web-1', [chat(1, { resume: 'r-old' }), term(1), chat(1, { resume: 'r-new' })]),
+      card('web-2', [chat(2, { resume: 'r2' }), chat(3), chat(4, { resume: 'r4' })]),
+    ],
+    [
+      row({ orcaSessionId: 'c1', state: 'working', updatedAt: 9 }),
+      row({ orcaSessionId: 'c2', state: 'done', updatedAt: 2, worktreeId: 'uuid::/w/chats' }),
+      row({ orcaSessionId: 'c3', state: 'done', updatedAt: 3, worktreeId: 'uuid::/w/plain' }),
+    ],
+  )
+  const h = host({
+    'w-web': [
+      { terminalId: null, state: 'working', stateStartedAt: 9, sessionId: 'r-new' },
+      { terminalId: 't1', state: 'done', stateStartedAt: 4, sessionId: 'r1' },
+    ],
+    'uuid::/w/chats': 'fail',
+  })
+  const w = await worker(h)
+  try {
+    const out = await w.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(out.sessions, {
+      'chat:c1#r-old': { state: 'closed' },
+      'terminal:t1#r1': { state: 'idle', since: 4 },
+      'chat:c1#r-new': { state: 'working', since: 9 },
+      'chat:c2#r2': { state: 'idle', since: 2 },
+      'chat:c3': { state: 'idle', since: 3 },
+      'chat:c4#r4': { state: 'closed' },
+    })
+    // Not the worktree of a chat entry without a conversation (c3), nor of a chat Orca lists no more (c4).
+    assert.deepEqual(
+      h
+        .callsOf('agents.list')
+        .map((c) => (c as { workspaceId?: string } | undefined)?.workspaceId)
+        .sort(),
+      ['uuid::/w/chats', 'w-web'],
+    )
   } finally {
     await w.deactivate()
   }
@@ -395,8 +534,8 @@ test('kanban.sessions: a failed listing leaves its sessions unknown; the others 
     const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
       'chat:c1': { state: null },
-      'terminal:t1': { state: null },
-      'terminal:t2': { state: 'idle', since: 1 },
+      'terminal:t1#r1': { state: null },
+      'terminal:t2#r2': { state: 'idle', since: 1 },
     })
   } finally {
     await w.deactivate()
@@ -416,8 +555,8 @@ test('kanban.sessions: without agent:read nothing is read of Orca and every sess
   try {
     const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
-      'terminal:t1': { state: null },
-      'terminal:t2': { state: null },
+      'terminal:t1#r1': { state: null },
+      'terminal:t2#r2': { state: null },
       'chat:c3': { state: null },
     })
     assert.deepEqual(out.workspaces, { 'w-web': WEB })
@@ -455,8 +594,8 @@ test('kanban.sessions: a truncated workspace list closes no session for its work
   try {
     const out = await w.request('kanban.sessions', { board: FILE })
     assert.deepEqual(out.sessions, {
-      'terminal:t1': { state: 'closed' },
-      'terminal:t2': { state: null },
+      'terminal:t1#r1': { state: 'closed' },
+      'terminal:t2#r2': { state: null },
     })
   } finally {
     await w.deactivate()

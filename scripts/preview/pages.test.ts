@@ -237,9 +237,14 @@ test('the agent pages draw each live state, in both themes', () => {
   assert.ok(html('agent-detail-terminal').includes('show-session'))
   assert.ok(!html('agent-detail-chat').includes('agent-title-btn'))
   assert.ok(pages.every((p) => !p.html.includes('open-workspace')))
-  assert.ok(html('agent-detail-title-focus').includes('data-focus="agent-title-terminal:t6"'))
+  assert.ok(html('agent-detail-title-focus').includes('data-focus="agent-title-terminal:t6#r6"'))
   assert.ok(!html('agent-detail-closed').includes('agent-title-btn'))
   assert.ok(html('agent-detail-closed').includes('Closed, took the card'))
+  // A terminal cleared into another conversation: the live entry first, the old one closed below it.
+  assert.match(
+    html('agent-detail-cleared'),
+    /data-action="show-session" data-terminal="t6"[^]*class="agent-hist is-closed"[^]*data-resume="r16"/,
+  )
   assert.ok(html('agent-detail-history').includes('Codex terminal in'))
   assert.ok(!html('agent-detail-history').includes('more-sessions'))
   assert.ok(html('agent-detail-more').includes('2 more'))

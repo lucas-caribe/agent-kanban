@@ -48,9 +48,10 @@ append, never replace.
                                          placeholder; never the board, nor its only root
 
 Inside Orca, move <id> progress records the agent session that runs it on the card (a terminal's
-ORCA_TERMINAL_HANDLE, else a chat's ORCA_AGENT_SESSION_ID), once per session (the same terminal,
-chat or agent session id); move, note, close and set from a session already on the card fill in
-what its entry lacks. show lists them.
+ORCA_TERMINAL_HANDLE, else a chat's ORCA_AGENT_SESSION_ID), once per conversation (the same agent
+session id, or the same terminal or chat while its conversation is unknown); move, note, close and
+set from a session already on the card fill in what its entry lacks, and from its terminal or chat
+in another conversation add an entry for that conversation. show lists them.
 
 -h or --help anywhere in the arguments prints the command's usage and changes nothing. Words after
 -- are taken as they are: kanban add orca -- -h adds a card titled -h.

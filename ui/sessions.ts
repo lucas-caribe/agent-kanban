@@ -10,9 +10,14 @@ import type {
   SessionLive,
 } from '../src/protocol'
 
-/** The key a session's live state goes under (src/live.ts sessionKey, the worker's side). */
+/** The key a session's live state goes under (src/live.ts sessionKey, the worker's side, is the
+ * same): `terminal:<terminal>` or `chat:<chat>`, then `#<resume>` when it names its conversation,
+ * each value URI-encoded so no value holds the `#`. */
 export const sessionKey = (s: Session): string =>
-  s.kind === 'chat' ? `chat:${s.chat ?? ''}` : `terminal:${s.terminal ?? ''}`
+  (s.kind === 'chat'
+    ? `chat:${encodeURIComponent(s.chat ?? '')}`
+    : `terminal:${encodeURIComponent(s.terminal ?? '')}`) +
+  (s.resume ? `#${encodeURIComponent(s.resume)}` : '')
 
 /** Live: running in Orca now, working, waiting on the person or idle at its prompt. */
 export const isLive = (state: LiveState | null | undefined): boolean =>
@@ -124,6 +129,8 @@ export type StatusEvent = {
   state: string
   receivedAt: number
   title?: string
+  /** The conversation the agent runs now, the one a session records as `resume`. */
+  sessionId?: string
 }
 
 /** The longest session title kept (src/live.ts TITLE_MAX). */
@@ -137,8 +144,11 @@ export const oneLineTitle = (t: string | undefined): string =>
     .trim()
     .slice(0, TITLE_MAX)
 
-/** The live state after `agent.status.changed`: the terminal sessions it names (by terminal, or by pane
- * when the event or the session has no terminal) take its state, and its title when it carries one, at once. Null when it names none of them, or its state is not one Orca lists. */
+/** The live state after `agent.status.changed`. The terminal sessions it names (by terminal, or by
+ * pane when the event or the session has no terminal) take its state, and its title when it
+ * carries one, at once; one that records a conversation (resume) other than the event's
+ * (`sessionId`) is closed instead, as its terminal runs another conversation now. Null when it
+ * names none of them, or its state is not one Orca lists. */
 export function applyStatus(
   cards: readonly Card[],
   live: LiveSessions,
@@ -153,21 +163,24 @@ export function applyStatus(
           ? 'idle'
           : null
   if (!state) return null
-  const keys = cards.flatMap((c) =>
-    (c.sessions ?? [])
-      .filter(
-        (s) =>
-          s.kind === 'terminal' &&
-          (e.terminalId && s.terminal
-            ? s.terminal === e.terminalId
-            : !!s.pane && s.pane === e.paneKey),
-      )
-      .map(sessionKey),
+  const named = cards.flatMap((c) =>
+    (c.sessions ?? []).filter(
+      (s) =>
+        s.kind === 'terminal' &&
+        (e.terminalId && s.terminal
+          ? s.terminal === e.terminalId
+          : !!s.pane && s.pane === e.paneKey),
+    ),
   )
-  if (!keys.length) return null
+  if (!named.length) return null
   const sessions = { ...live.sessions }
-  for (const key of keys) {
+  for (const s of named) {
+    const key = sessionKey(s)
     const was = sessions[key]
+    if (e.sessionId && s.resume && s.resume !== e.sessionId) {
+      sessions[key] = was?.state === 'closed' ? was : { state: 'closed' }
+      continue
+    }
     // A new state has no reply yet: the next poll brings the agent's last one.
     const next: SessionLive =
       was?.state === state
