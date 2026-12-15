@@ -83,7 +83,7 @@ test('the card is on its newest live session, else its newest; the others follow
     cardSessions(c, none).map((r) => r.session.at),
     [at(3), at(2), at(1)],
   )
-  const two = live({ 'terminal:t2': { state: 'idle' }, 'chat:c3': { state: 'closed' } })
+  const two = live({ 'terminal:t2#r2': { state: 'idle' }, 'chat:c3': { state: 'closed' } })
   assert.deepEqual(
     cardSessions(c, two).map((r) => r.session.terminal ?? r.session.chat),
     ['t2', 'c3', 't1'],
@@ -96,8 +96,8 @@ test('the card is on its newest live session, else its newest; the others follow
 test('the pages poll while some session is not known to be closed', () => {
   const cards = [card('web-1', [term(1)]), card('web-2')]
   assert.equal(needsLive(cards, live({})), true)
-  assert.equal(needsLive(cards, live({ 'terminal:t1': { state: null } })), true)
-  assert.equal(needsLive(cards, live({ 'terminal:t1': { state: 'closed' } })), false)
+  assert.equal(needsLive(cards, live({ 'terminal:t1#r1': { state: null } })), true)
+  assert.equal(needsLive(cards, live({ 'terminal:t1#r1': { state: 'closed' } })), false)
   assert.equal(needsLive([card('web-2')], live({})), false)
 })
 
@@ -127,24 +127,24 @@ test("a poll keeps a chat's earlier time while its state holds, a terminal takes
   const prev = live({
     'chat:c1': { state: 'working', since: 10 },
     'chat:c2': { state: 'idle', since: 10 },
-    'terminal:t1': { state: 'idle', since: 5 },
-    'terminal:t3': { state: 'working', since: 5 },
+    'terminal:t1#r1': { state: 'idle', since: 5 },
+    'terminal:t3#r3': { state: 'working', since: 5 },
   })
   const next = mergeLive(
     prev,
     live({
       'chat:c1': { state: 'working', since: 40 },
       'chat:c2': { state: 'working', since: 40 },
-      'terminal:t1': { state: 'working', since: 50 },
+      'terminal:t1#r1': { state: 'working', since: 50 },
       // Working again since 30: it went idle and back between two polls.
-      'terminal:t3': { state: 'working', since: 30 },
+      'terminal:t3#r3': { state: 'working', since: 30 },
     }),
   )
   assert.deepEqual(next.sessions, {
     'chat:c1': { state: 'working', since: 10 },
     'chat:c2': { state: 'working', since: 40 },
-    'terminal:t1': { state: 'working', since: 50 },
-    'terminal:t3': { state: 'working', since: 30 },
+    'terminal:t1#r1': { state: 'working', since: 50 },
+    'terminal:t3#r3': { state: 'working', since: 30 },
   })
   const cards = [card('web-1', [term(1), term(2, { pane: 'tab:leaf' })]), card('web-2', [chat(1)])]
   const ev = (e: Partial<Parameters<typeof applyStatus>[2]>) => ({
@@ -154,13 +154,15 @@ test("a poll keeps a chat's earlier time while its state holds, a terminal takes
     ...e,
   })
   const byTerminal = applyStatus(cards, next, ev({ terminalId: 't1' }))!
-  assert.deepEqual(byTerminal.sessions['terminal:t1'], { state: 'needs-you', since: 99 })
+  assert.deepEqual(byTerminal.sessions['terminal:t1#r1'], { state: 'needs-you', since: 99 })
   const byPane = applyStatus(cards, next, ev({ paneKey: 'tab:leaf', state: 'done' }))!
-  assert.deepEqual(byPane.sessions['terminal:t2'], { state: 'idle', since: 99 })
+  assert.deepEqual(byPane.sessions['terminal:t2#r2'], { state: 'idle', since: 99 })
   // The same state keeps its time and reply; a terminal on no card, or an unknown state, changes nothing.
-  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 7, reply: 'Allow?' } })
+  const asking = live({ 'terminal:t1#r1': { state: 'needs-you', since: 7, reply: 'Allow?' } })
   assert.deepEqual(
-    applyStatus(cards, asking, ev({ terminalId: 't1', state: 'waiting' }))!.sessions['terminal:t1'],
+    applyStatus(cards, asking, ev({ terminalId: 't1', state: 'waiting' }))!.sessions[
+      'terminal:t1#r1'
+    ],
     {
       state: 'needs-you',
       since: 7,
@@ -173,23 +175,23 @@ test("a poll keeps a chat's earlier time while its state holds, a terminal takes
 
 test('a row and a tile carry the chip of a live session, and a needs-you one is marked', () => {
   const c = card('web-1', [term(1)])
-  const working = live({ 'terminal:t1': { state: 'working', since: 1 } })
+  const working = live({ 'terminal:t1#r1': { state: 'working', since: 1 } })
   assert.match(
     rowHtml([c], c, { live: working }),
     /class="m-agent" data-state="working"[^>]*>.*Working</,
   )
   assert.ok(!rowHtml([c], c, { live: working }).includes('is-attn'))
-  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 1 } })
+  const asking = live({ 'terminal:t1#r1': { state: 'needs-you', since: 1 } })
   assert.match(rowHtml([c], c, { live: asking }), /class="row is-attn"/)
   assert.match(cardHtml([c], c, { live: asking }), /class="card is-attn"/)
   assert.ok(cardHtml([c], c, { live: asking }).includes('Needs you'))
   assert.ok(
-    rowHtml([c], c, { live: live({ 'terminal:t1': { state: 'idle' } }) }).includes('>Idle<'),
+    rowHtml([c], c, { live: live({ 'terminal:t1#r1': { state: 'idle' } }) }).includes('>Idle<'),
   )
   // Closed, unknown, or no live state yet: no chip.
   for (const l of [
-    live({ 'terminal:t1': { state: 'closed' } }),
-    live({ 'terminal:t1': { state: null } }),
+    live({ 'terminal:t1#r1': { state: 'closed' } }),
+    live({ 'terminal:t1#r1': { state: null } }),
     undefined,
   ])
     assert.ok(!rowHtml([c], c, { live: l }).includes('m-agent'))
@@ -197,8 +199,8 @@ test('a row and a tile carry the chip of a live session, and a needs-you one is 
 
 test('the live label follows the status: only a card in progress or blocked carries it', () => {
   const sessions = [term(1), chat(2)]
-  const working = live({ 'terminal:t1': { state: 'working', since: 1 } })
-  const asking = live({ 'terminal:t1': { state: 'needs-you', since: 1 } })
+  const working = live({ 'terminal:t1#r1': { state: 'working', since: 1 } })
+  const asking = live({ 'terminal:t1#r1': { state: 'needs-you', since: 1 } })
   for (const status of ['pending', 'review', 'done', 'archived'] as const) {
     const c = card('web-1', sessions, { status })
     assert.equal(liveSession(c, asking), null, status)
@@ -235,7 +237,7 @@ const sendDialog = (c: Card, sending: SendDialog['sending'], l?: LiveSessions) =
 test('the Agent row: a live terminal with its state, time and Show; a chat has no Show', () => {
   const now = Date.now()
   const t = sessionsPropHtml(card('web-1', [term(1)]), {
-    live: live({ 'terminal:t1': { state: 'working', since: now - 4 * 60_000 } }),
+    live: live({ 'terminal:t1#r1': { state: 'working', since: now - 4 * 60_000 } }),
   })
   assert.ok(t.includes('<dt>Agent</dt>'))
   assert.ok(t.includes('>Claude terminal</button></span>'))
@@ -254,12 +256,12 @@ test('the Agent row: a live terminal with its state, time and Show; a chat has n
 test("a live terminal's title is a button that does what Show does; a chat's and a closed session's are plain", () => {
   const one = (sessions: Session[], l: LiveSessions, extra: Partial<DetailState> = {}) =>
     sessionsPropHtml(card('web-1', sessions), { live: l, ...extra })
-  const t = one([term(1)], live({ 'terminal:t1': { state: 'idle', since: 1 } }))
+  const t = one([term(1)], live({ 'terminal:t1#r1': { state: 'idle', since: 1 } }))
   assert.match(
     t,
-    /<button class="agent-title agent-title-btn" type="button" id="agent-title-terminal:t1" data-action="show-session" data-terminal="t1">Claude terminal<\/button>/,
+    /<button class="agent-title agent-title-btn" type="button" id="agent-title-terminal:t1#r1" data-action="show-session" data-terminal="t1">Claude terminal<\/button>/,
   )
-  assert.ok(t.includes('id="agent-show-terminal:t1"'))
+  assert.ok(t.includes('id="agent-show-terminal:t1#r1"'))
   const c = one([chat(2)], live({ 'chat:c2': { state: 'working', since: 1 } }))
   assert.ok(!c.includes('agent-title-btn') && !c.includes('open-workspace'))
   assert.ok(c.includes('<span class="agent-title">Claude chat</span>'))
@@ -268,35 +270,35 @@ test("a live terminal's title is a button that does what Show does; a chat's and
   const hist = one(
     [term(1), chat(2, { at: at(2) }), term(3, { at: at(3) })],
     live({
-      'terminal:t1': { state: 'closed' },
+      'terminal:t1#r1': { state: 'closed' },
       'chat:c2': { state: 'idle', since: 1 },
-      'terminal:t3': { state: 'working', since: 1 },
+      'terminal:t3#r3': { state: 'working', since: 1 },
     }),
   )
-  assert.match(hist, /<div class="agent-cur"[^]*agent-title-terminal:t3/)
+  assert.match(hist, /<div class="agent-cur"[^]*agent-title-terminal:t3#r3/)
   assert.ok(!hist.includes('agent-title-chat') && !hist.includes('open-workspace'))
   // Closed: plain text, Resume is the action.
   const closed = one(
     [chat(2), term(1)],
-    live({ 'chat:c2': { state: 'closed' }, 'terminal:t1': { state: 'closed' } }),
+    live({ 'chat:c2': { state: 'closed' }, 'terminal:t1#r1': { state: 'closed' } }),
   )
   assert.ok(!closed.includes('agent-title-btn'))
 })
 
 test('the Agent row: needs you quotes the last reply; closed says when it took the card and offers Resume', () => {
   const asking = sessionsPropHtml(card('web-1', [term(1)]), {
-    live: live({ 'terminal:t1': { state: 'needs-you', since: 1, reply: 'Allow <rm>?' } }),
+    live: live({ 'terminal:t1#r1': { state: 'needs-you', since: 1, reply: 'Allow <rm>?' } }),
   })
   assert.ok(asking.includes('<p class="agent-reply">Allow &lt;rm&gt;?</p>'))
   const closed = sessionsPropHtml(card('web-1', [term(1)]), {
-    live: live({ 'terminal:t1': { state: 'closed' } }),
+    live: live({ 'terminal:t1#r1': { state: 'closed' } }),
   })
   assert.match(closed, /Closed, took the card [^<]*10:00/)
   assert.ok(closed.includes('data-action="resume-session" data-resume="r1"'))
   assert.ok(!closed.includes('show-session'))
   // While a Resume runs, every Resume is disabled.
   const running = sessionsPropHtml(card('web-1', [term(1)]), {
-    live: live({ 'terminal:t1': { state: 'closed' } }),
+    live: live({ 'terminal:t1#r1': { state: 'closed' } }),
     resuming: 'r1',
   })
   assert.match(running, /data-resume="r1" disabled>/)
@@ -316,9 +318,9 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
     term(6),
   ]
   const l = live({
-    'terminal:t6': { state: 'working', since: Date.now() },
-    'terminal:t5': { state: 'closed' },
-    'terminal:t4': { state: 'closed' },
+    'terminal:t6#r6': { state: 'working', since: Date.now() },
+    'terminal:t5#r5': { state: 'closed' },
+    'terminal:t4#r4': { state: 'closed' },
   })
   const html = sessionsPropHtml(card('web-1', sessions), { live: l })
   const lines = [...html.matchAll(/<div class="agent-hist[^"]*"[^>]*>(.*?)<\/div>/g)].map((m) =>
@@ -343,7 +345,7 @@ test('the Agent row lists the earlier sessions newest first, short when they mat
 
 test('the Agent row is the last of the props', () => {
   const c = card('web-1', [term(1)], { deps: ['web-2'] })
-  const html = detailHtml([c], c, { ...base, live: live({ 'terminal:t1': { state: 'idle' } }) })
+  const html = detailHtml([c], c, { ...base, live: live({ 'terminal:t1#r1': { state: 'idle' } }) })
   assert.ok(html.indexOf('<dt>Agent</dt>') > html.indexOf('<dt>Deps'))
   assert.ok(html.indexOf('<dt>Agent</dt>') < html.indexOf('</dl>'))
 })
@@ -375,17 +377,17 @@ test("the send dialog warns while the card's session is live, and its targets co
   }
   // A card in review has no agent on it: no guard, though its Agent row still shows the state.
   const inReview = { ...c, status: 'review' as const }
-  const working = live({ 'terminal:t1': { state: 'working', since: Date.now() } })
+  const working = live({ 'terminal:t1#r1': { state: 'working', since: Date.now() } })
   assert.ok(!sendDialog(inReview, sending, working).includes('send-guard'))
   assert.ok(sessionsPropHtml(inReview, { live: working }).includes('Working'))
-  const on = sendDialog(c, sending, live({ 'terminal:t1': { state: 'idle' } }))
+  const on = sendDialog(c, sending, live({ 'terminal:t1#r1': { state: 'idle' } }))
   assert.match(
     on,
     /class="send-guard" role="status">.*>Claude<\/span><span class="agent-after"> is already on this card/,
   )
   assert.ok(on.indexOf('send-guard') < on.indexOf('Send to</div>'))
   assert.match(on, /send-guard.*data-action="show-session" data-terminal="t1"/)
-  const off = sendDialog(c, sending, live({ 'terminal:t1': { state: 'closed' } }))
+  const off = sendDialog(c, sending, live({ 'terminal:t1#r1': { state: 'closed' } }))
   assert.ok(!off.includes('send-guard'))
   // A chat on the card: the guard, without Show.
   const ch = card('web-1', [chat(1)])
@@ -473,13 +475,13 @@ const settle = () => new Promise((r) => setTimeout(r, 0))
 
 test('the store reads the live state when the board loads, only when a card has sessions', async () => {
   const w = worker([card('web-1', [term(1)])], () =>
-    live({ 'terminal:t1': { state: 'idle', since: 3 } }),
+    live({ 'terminal:t1#r1': { state: 'idle', since: 3 } }),
   )
   const store = createStore(w.api)
   await store.load()
   await settle()
   assert.deepEqual(w.of('kanban.sessions'), [['kanban.sessions', { board: B.file }]])
-  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'idle', since: 3 })
+  assert.deepEqual(store.state.live.sessions['terminal:t1#r1'], { state: 'idle', since: 3 })
   assert.equal(store.needsLive, true)
   const bare = worker([card('web-1')], () => live({}))
   const quiet = createStore(bare.api)
@@ -501,10 +503,10 @@ test('one live read at a time: a change while one is out asks once more after it
   void store.loadLive()
   void store.loadLive()
   assert.equal(replies.length, 1)
-  replies[0].resolve(live({ 'terminal:t1': { state: 'closed' } }))
+  replies[0].resolve(live({ 'terminal:t1#r1': { state: 'closed' } }))
   await settle()
   assert.equal(replies.length, 2)
-  replies[1].resolve(live({ 'terminal:t1': { state: 'closed' } }))
+  replies[1].resolve(live({ 'terminal:t1#r1': { state: 'closed' } }))
   await settle()
   assert.equal(replies.length, 2)
   assert.equal(store.needsLive, false)
@@ -514,20 +516,20 @@ test('a failed live read keeps what is shown', async () => {
   let fail = false
   const w = worker([card('web-1', [term(1)])], () => {
     if (fail) throw new Error('down')
-    return live({ 'terminal:t1': { state: 'working', since: 1 } })
+    return live({ 'terminal:t1#r1': { state: 'working', since: 1 } })
   })
   const store = createStore(w.api)
   await store.load()
   await settle()
   fail = true
   await store.loadLive()
-  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'working', since: 1 })
+  assert.deepEqual(store.state.live.sessions['terminal:t1#r1'], { state: 'working', since: 1 })
   assert.equal(store.state.error, '')
 })
 
 test('an agent event updates a terminal on the board at once', async () => {
   const w = worker([card('web-1', [term(1)])], () =>
-    live({ 'terminal:t1': { state: 'working', since: 1 } }),
+    live({ 'terminal:t1#r1': { state: 'working', since: 1 } }),
   )
   let renders = 0
   const store = createStore(w.api, () => renders++)
@@ -535,7 +537,7 @@ test('an agent event updates a terminal on the board at once', async () => {
   await settle()
   const before = renders
   store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'waiting', receivedAt: 50 })
-  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'needs-you', since: 50 })
+  assert.deepEqual(store.state.live.sessions['terminal:t1#r1'], { state: 'needs-you', since: 50 })
   assert.equal(renders, before + 1)
   store.agentStatus({ paneKey: 'x', terminalId: 't-other', state: 'done', receivedAt: 60 })
   assert.equal(renders, before + 1)
@@ -543,7 +545,7 @@ test('an agent event updates a terminal on the board at once', async () => {
 
 test('Show and Resume name the board, the open card and the session; a failed Resume shows why', async () => {
   const c = card('web-1', [term(1)])
-  const w = worker([c], () => live({ 'terminal:t1': { state: 'closed' } }))
+  const w = worker([c], () => live({ 'terminal:t1#r1': { state: 'closed' } }))
   const store = createStore(w.api)
   await store.load()
   await store.open('web-1')
@@ -610,13 +612,13 @@ test('an agent event while a live read is out asks once more after it, so the ol
   store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'waiting', receivedAt: 50 })
   // An event that changes nothing asks for nothing more.
   store.agentStatus({ paneKey: 'x', terminalId: 't1', state: 'blocked', receivedAt: 51 })
-  replies[0].resolve(live({ 'terminal:t1': { state: 'working', since: 1 } }))
+  replies[0].resolve(live({ 'terminal:t1#r1': { state: 'working', since: 1 } }))
   await settle()
   assert.equal(replies.length, 2)
-  replies[1].resolve(live({ 'terminal:t1': { state: 'needs-you', since: 50 } }))
+  replies[1].resolve(live({ 'terminal:t1#r1': { state: 'needs-you', since: 50 } }))
   await settle()
   assert.equal(replies.length, 2)
-  assert.deepEqual(store.state.live.sessions['terminal:t1'], { state: 'needs-you', since: 50 })
+  assert.deepEqual(store.state.live.sessions['terminal:t1#r1'], { state: 'needs-you', since: 50 })
 })
 
 test('a Resume that settles after another card was opened leaves that card without its error', async () => {
@@ -653,9 +655,9 @@ test('each Show and Resume has its own id, built from its session, the same on e
       ),
     ].map((m) => m[1])
   const l = live({
-    'terminal:t3': { state: 'working', since: 1 },
-    'terminal:t2': { state: 'idle', since: 1 },
-    'terminal:t1': { state: 'closed' },
+    'terminal:t3#r3': { state: 'working', since: 1 },
+    'terminal:t2#r2': { state: 'idle', since: 1 },
+    'terminal:t1#r1': { state: 'closed' },
   })
   const sending = {
     id: 'web-1',
@@ -669,19 +671,19 @@ test('each Show and Resume has its own id, built from its session, the same on e
   }
   const first = ids(l, sending)
   assert.deepEqual(first, [
-    'agent-title-terminal:t3',
-    'agent-show-terminal:t3',
-    'agent-title-terminal:t2',
-    'agent-show-terminal:t2',
-    'agent-resume-terminal:t1',
-    'guard-show-terminal:t3',
+    'agent-title-terminal:t3#r3',
+    'agent-show-terminal:t3#r3',
+    'agent-title-terminal:t2#r2',
+    'agent-show-terminal:t2#r2',
+    'agent-resume-terminal:t1#r1',
+    'guard-show-terminal:t3#r3',
   ])
   assert.equal(new Set(first).size, first.length)
   // A later redraw with other times keeps every id.
   const later = live({
-    'terminal:t3': { state: 'needs-you', since: 9 },
-    'terminal:t2': { state: 'idle', since: 9 },
-    'terminal:t1': { state: 'closed' },
+    'terminal:t3#r3': { state: 'needs-you', since: 9 },
+    'terminal:t2#r2': { state: 'idle', since: 9 },
+    'terminal:t1#r1': { state: 'closed' },
   })
   assert.deepEqual(ids(later, sending), first)
 })
@@ -690,7 +692,7 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
   const c = card('web-1', [term(1), chat(2)])
   const l = live({
     'chat:c2': { state: 'working', since: 1, title: 'Fix <b>"x"</b> & **y**' },
-    'terminal:t1': { state: 'idle', since: 1, title: 'Review `#481`' },
+    'terminal:t1#r1': { state: 'idle', since: 1, title: 'Review `#481`' },
   })
   const row = sessionsPropHtml(c, { live: l })
   assert.ok(
@@ -723,16 +725,16 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
 test('without a title a session keeps its name: closed, unknown, or untitled', () => {
   const c = card('web-1', [term(1)])
   for (const l of [
-    live({ 'terminal:t1': { state: 'closed' } }),
+    live({ 'terminal:t1#r1': { state: 'closed' } }),
     live({}),
-    live({ 'terminal:t1': { state: 'idle', since: 1 } }),
+    live({ 'terminal:t1#r1': { state: 'idle', since: 1 } }),
   ]) {
     const row = sessionsPropHtml(c, { live: l })
     assert.ok(row.includes('title="Claude terminal in web-app"'))
     // Only a live session's name is a button.
     assert.equal(
       row.includes('<span class="agent-title">Claude terminal</span>'),
-      l.sessions['terminal:t1']?.state !== 'idle',
+      l.sessions['terminal:t1#r1']?.state !== 'idle',
     )
   }
   // The guard names the agent.
@@ -748,7 +750,7 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
       surface: 'chat',
       canChat: true,
     },
-    live({ 'terminal:t1': { state: 'idle', since: 1 } }),
+    live({ 'terminal:t1#r1': { state: 'idle', since: 1 } }),
   )
   assert.ok(
     html.includes(
@@ -759,25 +761,25 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
 
 test("an agent event's title names its terminal at once, as one line; the title outlasts a state change", () => {
   const cards = [card('web-1', [term(1)])]
-  const l = live({ 'terminal:t1': { state: 'working', since: 1, title: 'Old' } })
+  const l = live({ 'terminal:t1#r1': { state: 'working', since: 1, title: 'Old' } })
   const ev = { paneKey: 'x', terminalId: 't1', receivedAt: 9 }
   const renamed = applyStatus(cards, l, { ...ev, state: 'working', title: 'New\nname ' })!
-  assert.deepEqual(renamed.sessions['terminal:t1'], {
+  assert.deepEqual(renamed.sessions['terminal:t1#r1'], {
     state: 'working',
     since: 1,
     title: 'New name',
   })
   const moved = applyStatus(cards, l, { ...ev, state: 'done' })!
-  assert.deepEqual(moved.sessions['terminal:t1'], { state: 'idle', since: 9, title: 'Old' })
+  assert.deepEqual(moved.sessions['terminal:t1#r1'], { state: 'idle', since: 9, title: 'Old' })
   const blank = applyStatus(cards, l, { ...ev, state: 'working', title: '  ' })!
-  assert.equal(blank.sessions['terminal:t1'], l.sessions['terminal:t1'])
+  assert.equal(blank.sessions['terminal:t1#r1'], l.sessions['terminal:t1#r1'])
 })
 
 test('an event naming a terminal changes only that terminal, even when another shares its pane; without one it matches by pane', () => {
   const cards = [card('web-1', [term(1, { pane: 'tab:leaf' }), term(2, { pane: 'tab:leaf' })])]
   const l = live({
-    'terminal:t1': { state: 'idle', since: 1, title: 'One' },
-    'terminal:t2': { state: 'idle', since: 1, title: 'Two' },
+    'terminal:t1#r1': { state: 'idle', since: 1, title: 'One' },
+    'terminal:t2#r2': { state: 'idle', since: 1, title: 'Two' },
   })
   const byTerminal = applyStatus(cards, l, {
     paneKey: 'tab:leaf',
@@ -786,13 +788,53 @@ test('an event naming a terminal changes only that terminal, even when another s
     title: 'Renamed',
     receivedAt: 9,
   })!
-  assert.deepEqual(byTerminal.sessions['terminal:t1'], l.sessions['terminal:t1'])
-  assert.deepEqual(byTerminal.sessions['terminal:t2'], {
+  assert.deepEqual(byTerminal.sessions['terminal:t1#r1'], l.sessions['terminal:t1#r1'])
+  assert.deepEqual(byTerminal.sessions['terminal:t2#r2'], {
     state: 'working',
     since: 9,
     title: 'Renamed',
   })
   const byPane = applyStatus(cards, l, { paneKey: 'tab:leaf', state: 'working', receivedAt: 9 })!
-  assert.equal(byPane.sessions['terminal:t1']?.state, 'working')
-  assert.equal(byPane.sessions['terminal:t2']?.state, 'working')
+  assert.equal(byPane.sessions['terminal:t1#r1']?.state, 'working')
+  assert.equal(byPane.sessions['terminal:t2#r2']?.state, 'working')
+})
+
+test("an event's conversation decides: the entry of another one is closed, the event's own takes its state, and one comes back with its conversation", () => {
+  const old = term(1)
+  const now = term(1, { resume: 'r1-new', at: at(2) })
+  const cards = [card('web-1', [old, now, term(3, { resume: undefined, at: at(3) })])]
+  const l = live({
+    'terminal:t1#r1': { state: 'idle', since: 1, title: 'Old task' },
+    'terminal:t1#r1-new': { state: 'idle', since: 1 },
+  })
+  const ev = { paneKey: 'p', terminalId: 't1', state: 'working', receivedAt: 9 }
+  const cleared = applyStatus(cards, l, { ...ev, sessionId: 'r1-new', title: 'Next' })!
+  assert.deepEqual(cleared.sessions['terminal:t1#r1'], { state: 'closed' })
+  assert.deepEqual(cleared.sessions['terminal:t1#r1-new'], {
+    state: 'working',
+    since: 9,
+    title: 'Next',
+  })
+  // The live entry comes first on the card; the cleared one follows, closed, with Resume.
+  const rows = cardSessions(cards[0], cleared).filter((r) => r.session.terminal === 't1')
+  assert.deepEqual(
+    rows.map((r) => r.session.resume),
+    ['r1-new', 'r1'],
+  )
+  assert.equal(liveSession(cards[0], cleared)?.session.resume, 'r1-new')
+  assert.equal(canResume(rows[1]), true)
+  // Closed stays the same object while the terminal runs the other conversation.
+  const again = applyStatus(cards, cleared, { ...ev, state: 'done', sessionId: 'r1-new' })!
+  assert.equal(again.sessions['terminal:t1#r1'], cleared.sessions['terminal:t1#r1'])
+  // The old conversation resumed there: its entry takes the event's state, the other one closes.
+  const back = applyStatus(cards, again, { ...ev, state: 'blocked', sessionId: 'r1' })!
+  assert.deepEqual(back.sessions['terminal:t1#r1'], { state: 'needs-you', since: 9 })
+  assert.deepEqual(back.sessions['terminal:t1#r1-new'], { state: 'closed' })
+  // Without a conversation, every entry of the terminal takes the event's state.
+  const plain = applyStatus(cards, l, ev)!
+  assert.equal(plain.sessions['terminal:t1#r1']?.state, 'working')
+  assert.equal(plain.sessions['terminal:t1#r1-new']?.state, 'working')
+  // An entry that names no conversation takes it whatever the event's is.
+  const bare = applyStatus(cards, l, { ...ev, terminalId: 't3', sessionId: 'r9' })!
+  assert.deepEqual(bare.sessions['terminal:t3'], { state: 'working', since: 9 })
 })

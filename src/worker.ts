@@ -39,7 +39,7 @@ import type {
 } from './protocol'
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
-import { listIdOf, liveOf, resumable, type HostAgent } from './live'
+import { chatListIdOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameFromPath } from './repo'
 import {
   defaultSkillsDir,
@@ -1115,7 +1115,8 @@ export default function activate(
 
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
   // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
-  // host `agents.list` once for each workspace a terminal session names.
+  // host `agents.list` once for each workspace a terminal session names and each worktree of a
+  // listed chat whose session names its conversation (the conversation each chat runs now).
   orca.panels.handle('kanban.sessions', async ({ board: b }): Promise<LiveSessions> => {
     const board = trusted(b)
     if (board.kind !== 'kanban') return { sessions: {}, workspaces: {} }
@@ -1138,8 +1139,7 @@ export default function activate(
       listed?.workspaces.map((w) => ({ id: w.id, name: w.name, path: w.path })) ?? null
     const ids = new Set(
       sessions
-        .filter((s) => s.kind === 'terminal')
-        .map((s) => listIdOf(s, workspaces))
+        .map((s) => (s.kind === 'terminal' ? listIdOf(s, workspaces) : chatListIdOf(s, chats)))
         .filter((id): id is string => !!id),
     )
     const agents = new Map<string, HostAgent[] | null>()

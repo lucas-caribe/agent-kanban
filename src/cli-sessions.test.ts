@@ -1,6 +1,6 @@
 // The bundled kanban CLI's record of the Orca sessions that worked a card: a move to progress inside
 // Orca records the calling terminal or chat, `kanban session` records one the panel sent the card to,
-// one entry per session, filled in by its later writes; show and its JSON carry them.
+// one entry per agent conversation, filled in by its later writes; show and its JSON carry them.
 import './testenv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -133,7 +133,7 @@ test(
 )
 
 test(
-  'one entry per terminal or chat: moving to progress again adds none, another session adds its own',
+  'one entry per conversation: moving to progress again adds none, another session adds its own',
   { skip },
   () => {
     const b = boardOf()
@@ -179,8 +179,9 @@ test(
       },
     ])
     // A key already known is never replaced.
-    b.run({ ...TERMINAL, CLAUDE_CODE_SESSION_ID: 'claude-9' }, 'set', 'web-1', 'ref', 'PR-1')
-    assert.equal(b.sessions()[0].resume, 'claude-1')
+    b.run({ ...TERMINAL, ORCA_PANE_KEY: 'tab-9:leaf-9' }, 'set', 'web-1', 'ref', 'PR-1')
+    assert.equal(b.sessions().length, 1)
+    assert.equal(b.sessions()[0].pane, 'tab-1:leaf-1')
   },
 )
 
@@ -409,7 +410,56 @@ test(
 )
 
 test(
-  'a terminal on the card wins over an agent session id on another entry: no two entries share a terminal',
+  'a terminal or chat cleared into a new conversation gets a new entry, even from a note; the old one stays',
+  { skip },
+  () => {
+    for (const [flag, env, extra] of [
+      ['--terminal', 'ORCA_TERMINAL_HANDLE', { ORCA_PANE_KEY: 'p-1' }],
+      ['--chat', 'ORCA_AGENT_SESSION_ID', {}],
+    ] as const) {
+      const b = boardOf()
+      const kind = flag === '--terminal' ? 'terminal' : 'chat'
+      assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', flag, 'x-1', '--resume', 'r-1').code, 0)
+      const first = { kind, via: 'sent', [kind]: 'x-1', resume: 'r-1' }
+      // The new conversation's note records it; the old entry is left as it was.
+      assert.equal(
+        b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'r-2' }, 'note', 'web-1', 'next').code,
+        0,
+      )
+      const second = { kind, via: 'picked-up', agent: 'claude', [kind]: 'x-1', resume: 'r-2' }
+      assert.deepEqual(undated(b.sessions()), [first, second], kind)
+      // A write that names no conversation is the newest entry of its terminal or chat.
+      assert.equal(b.run({ [env]: 'x-1', ...extra }, 'note', 'web-1', 'more').code, 0)
+      const filled = kind === 'terminal' ? { pane: 'p-1' } : {}
+      assert.deepEqual(undated(b.sessions()), [first, { ...second, ...filled }], kind)
+      // The old conversation back in the same terminal or chat is its own entry again.
+      assert.equal(
+        b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'r-1' }, 'move', 'web-1', 'progress').code,
+        0,
+      )
+      assert.equal(b.sessions().length, 2, kind)
+      assert.equal(b.sessions()[0].agent, 'claude', kind)
+    }
+  },
+)
+
+test(
+  'kanban session with a new agent session id for a terminal on the card adds an entry; without one it is the newest',
+  { skip },
+  () => {
+    const b = boardOf()
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--resume', 'r1')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--resume', 'r2')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--agent', 'claude')
+    assert.deepEqual(undated(b.sessions()), [
+      { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
+      { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't1', resume: 'r2' },
+    ])
+  },
+)
+
+test(
+  'a write names its conversation first: the entry with its agent session id takes the terminal, and a send to that terminal without one stays',
   { skip },
   () => {
     const b = boardOf()
@@ -422,8 +472,8 @@ test(
       0,
     )
     assert.deepEqual(undated(b.sessions()), [
-      { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
       { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't2', resume: 'r1' },
+      { kind: 'terminal', via: 'sent', terminal: 't2' },
     ])
   },
 )
