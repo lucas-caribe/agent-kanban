@@ -193,7 +193,7 @@ test(
       ['move', 'web-1', 'review'],
       ['note', 'web-1', 'hello'],
       ['close', 'web-1', 'done'],
-      ['set', 'web-1', 'ref', 'x'],
+      ['set', 'web-1', 'ref', 'WEB-1'],
     ]) {
       const b = boardOf()
       b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'chat-1')

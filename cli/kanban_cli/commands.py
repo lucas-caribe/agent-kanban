@@ -21,6 +21,7 @@ from kanban_cli.model import (
     caller_session,
     card,
     checked_description,
+    checked_ref,
     checked_title,
     link_session,
     phase_name,
@@ -101,6 +102,7 @@ def cmd_add(c):
         if o.get("phase")
         else phases_of(data, project)["current"]
     )
+    ref = checked_ref(o["ref"], "add") if o.get("ref") else None
     n = next_number(data, project)
     new = {
         "id": f"{project}-{n}",
@@ -109,7 +111,7 @@ def cmd_add(c):
         "description": checked_description(o["description"]) if o.get("description") else None,
         "status": "pending",
         "model": o.get("model"),
-        "ref": o.get("ref"),
+        "ref": ref,
         "repo": o.get("repo"),
         "parent": o.get("parent"),
         "deps": [d for d in o.get("deps", "").split(",") if d],
@@ -260,6 +262,8 @@ def cmd_set(c):
         value = checked_title(value, "set", cid)
     if field_name == "description":
         value = checked_description(value)
+    if field_name == "ref":
+        value = checked_ref(value, "set", cid)
     if field_name == "phase":
         set_phase(c.data, target, value)
     else:
