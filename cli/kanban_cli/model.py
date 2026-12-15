@@ -169,13 +169,15 @@ def link_session(target, session, via, add):
     first. An entry found by its agent session id in another terminal takes that terminal, its pane
     (one the write lacks is dropped), and its workspace and worktree when the write names either; a
     move that names neither stays in the entry's workspace, as Resume reopens a session there. A
-    write that names no conversation (a send to a chat or terminal whose conversation Orca does not
-    give) drops the resume of the entry it finds: that chat or terminal may run another conversation
-    now, and the next write that names it fills it in on the same entry."""
+    chat's write that names no conversation drops the resume of the entry it finds: a send to a
+    chat never knows the chat's conversation (Orca gives none), so the entry follows the chat's
+    live state until the next write that names a conversation fills it in on the same entry. A
+    terminal's write without one leaves the resume as it is: its entry follows the terminal's row
+    whenever that row names no conversation."""
     sessions = target.get("sessions") or []
     entry = entry_of(sessions, session)
     if entry is not None:
-        if not session.get("resume"):
+        if session["kind"] == "chat" and not session.get("resume"):
             entry.pop("resume", None)
         moved = session.get("terminal") and entry.get("terminal") not in (None, session["terminal"])
         if moved:
