@@ -52,6 +52,7 @@ const card = (extra: object = {}) => ({
 
 const VALID = [
   'CAMP-2313',
+  'MY_PROJ-12',
   'https://sentry.io/issues/42',
   'lucas/agent-kanban#57',
   'HTTPS://Example.com/a',

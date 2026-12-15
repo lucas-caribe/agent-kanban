@@ -141,7 +141,7 @@ export const phaseTag = (n: number, phases: readonly Phase[]): string => {
 }
 
 /** The ticket icon marks a ticket key; anything else (a URL, a GitHub ref, an old file ref) gets the file icon. */
-const refIcon = (ref: string) => (/^[A-Z][A-Z0-9]+-\d+$/.test(ref) ? ICON.ticket : ICON.file)
+const refIcon = (ref: string) => (/^[A-Z][A-Z0-9_]+-\d+$/.test(ref) ? ICON.ticket : ICON.file)
 
 export function modelTag(model: string | null): string {
   if (!model) return ''

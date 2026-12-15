@@ -53,7 +53,7 @@ def checked_title(title, cmd, cid=None):
 
 
 REF_SHAPES = re.compile(
-    r"[A-Z][A-Z0-9]+-\d+|(?i:https?)://\S+|[A-Za-z0-9-]+/[A-Za-z0-9._-]+#\d+",
+    r"[A-Z][A-Z0-9_]+-\d+|(?i:https?)://\S+|[A-Za-z0-9-]+/[A-Za-z0-9._-]+#\d+",
 )
 
 
