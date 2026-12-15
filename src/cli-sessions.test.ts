@@ -428,10 +428,13 @@ test(
       )
       const second = { kind, via: 'picked-up', agent: 'claude', [kind]: 'x-1', resume: 'r-2' }
       assert.deepEqual(undated(b.sessions()), [first, second], kind)
-      // A write that names no conversation is the newest entry of its terminal or chat.
+      // A write that names no conversation is the newest entry of its terminal or chat, which
+      // forgets its conversation.
       assert.equal(b.run({ [env]: 'x-1', ...extra }, 'note', 'web-1', 'more').code, 0)
+      const { resume, ...unknown } = second
+      assert.equal(resume, 'r-2')
       const filled = kind === 'terminal' ? { pane: 'p-1' } : {}
-      assert.deepEqual(undated(b.sessions()), [first, { ...second, ...filled }], kind)
+      assert.deepEqual(undated(b.sessions()), [first, { ...unknown, ...filled }], kind)
       // The old conversation back in the same terminal or chat is its own entry again.
       assert.equal(
         b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'r-1' }, 'move', 'web-1', 'progress').code,
@@ -444,7 +447,7 @@ test(
 )
 
 test(
-  'kanban session with a new agent session id for a terminal on the card adds an entry; without one it is the newest',
+  'kanban session with a new agent session id for a terminal on the card adds an entry; without one it is the newest, which forgets its conversation',
   { skip },
   () => {
     const b = boardOf()
@@ -453,8 +456,44 @@ test(
     b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 't1', '--agent', 'claude')
     assert.deepEqual(undated(b.sessions()), [
       { kind: 'terminal', via: 'sent', terminal: 't1', resume: 'r1' },
-      { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't1', resume: 'r2' },
+      { kind: 'terminal', via: 'sent', agent: 'claude', terminal: 't1' },
     ])
+  },
+)
+
+test(
+  'a send without a conversation id to a chat or terminal on the card forgets its conversation; the next write that names one fills it in on the same entry',
+  { skip },
+  () => {
+    for (const [flag, env] of [
+      ['--chat', 'ORCA_AGENT_SESSION_ID'],
+      ['--terminal', 'ORCA_TERMINAL_HANDLE'],
+    ] as const) {
+      const kind = flag === '--terminal' ? 'terminal' : 'chat'
+      // Cleared into B before the send, or still in A: one entry either way, filled in by the agent.
+      for (const next of ['B', 'A']) {
+        const b = boardOf()
+        assert.equal(
+          b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: 'A' }, 'move', 'web-1', 'progress').code,
+          0,
+        )
+        const at = b.sessions()[0].at
+        const picked = { kind, at, via: 'picked-up', agent: 'claude', [kind]: 'x-1' }
+        assert.deepEqual(b.sessions(), [{ ...picked, resume: 'A' }], kind)
+        const sent = [flag, 'x-1', '--workspace', 'w-1', '--agent', 'claude', '--progress']
+        assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent).code, 0)
+        assert.deepEqual(b.sessions(), [{ ...picked, workspace: 'w-1' }], `${kind} ${next}`)
+        assert.equal(
+          b.run({ [env]: 'x-1', CLAUDE_CODE_SESSION_ID: next }, 'note', 'web-1', 'on it').code,
+          0,
+        )
+        assert.deepEqual(
+          b.sessions(),
+          [{ ...picked, workspace: 'w-1', resume: next }],
+          `${kind} ${next}`,
+        )
+      }
+    }
   },
 )
 

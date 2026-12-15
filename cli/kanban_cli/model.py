@@ -168,10 +168,15 @@ def link_session(target, session, via, add):
     terminal or chat (one that came back to the card in another conversation). Entries stay oldest
     first. An entry found by its agent session id in another terminal takes that terminal, its pane
     (one the write lacks is dropped), and its workspace and worktree when the write names either; a
-    move that names neither stays in the entry's workspace, as Resume reopens a session there."""
+    move that names neither stays in the entry's workspace, as Resume reopens a session there. A
+    write that names no conversation (a send to a chat or terminal whose conversation Orca does not
+    give) drops the resume of the entry it finds: that chat or terminal may run another conversation
+    now, and the next write that names it fills it in on the same entry."""
     sessions = target.get("sessions") or []
     entry = entry_of(sessions, session)
     if entry is not None:
+        if not session.get("resume"):
+            entry.pop("resume", None)
         moved = session.get("terminal") and entry.get("terminal") not in (None, session["terminal"])
         if moved:
             entry["terminal"] = session["terminal"]
