@@ -141,10 +141,12 @@ def indented(text):
 
 
 def session_line(s):
-    """One Orca session on a card: its kind, how it took the card and when, and its agent."""
+    """One Orca session on a card: its kind, how it took the card and when, its agent, and the
+    agent's own session id (what `claude --resume` takes)."""
     how = "sent" if s.get("via") == "sent" else "picked up"
     agent = f" ({s['agent']})" if s.get("agent") else ""
-    return f"session: {s.get('kind')}{agent}, {how} {s.get('at')}"
+    sid = f", id {s['resume']}" if s.get("resume") else ""
+    return f"session: {s.get('kind')}{agent}, {how} {s.get('at')}{sid}"
 
 
 def print_card(data, path, c):

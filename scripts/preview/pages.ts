@@ -201,6 +201,7 @@ const states: Record<string, SessionLive> = {
   'terminal:t14': { state: 'closed' },
   'terminal:t15#r15': { state: 'closed' },
   'terminal:t6#r16': { state: 'closed' },
+  'chat:c17#r17': { state: 'closed' },
 }
 const live: LiveSessions = {
   sessions: states,
@@ -859,6 +860,27 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({
           detail: agentD([term(6, '2026-12-12 11:01', { via: 'picked-up' })]),
           focus: { id: 'agent-title-terminal:t6#r6' },
+        }),
+      ),
+      // A closed chat that recorded Claude's session id: its icon copies the id (the copy glyph on
+      // hover or focus, a tick once copied).
+      page(
+        'agent-detail-copy-focus',
+        360,
+        900,
+        'agent-copy-chat:c17#r17',
+        sidebar({
+          detail: agentD([chatOf(17, '2026-12-13 15:35', { resume: 'r17' })]),
+          focus: { id: 'agent-copy-chat:c17#r17' },
+        }),
+      ),
+      page(
+        'agent-detail-copied',
+        360,
+        900,
+        'class="agent-copy is-copied"',
+        sidebar({
+          detail: agentD([chatOf(17, '2026-12-13 15:35', { resume: 'r17' })], { copied: 'r17' }),
         }),
       ),
       page(

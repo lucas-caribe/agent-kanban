@@ -27,6 +27,7 @@ import {
   type Status,
   type Tab,
 } from './model'
+import { copyText } from './clipboard'
 import { createFolds } from './folds'
 import { createMenus } from './menu'
 import {
@@ -155,6 +156,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   let wantControl: string | null = null
   /** What opened the dialog that is up (a selector), for focus to go back to. */
   let dialogFrom: string | null = null
+  /** The agent session id just copied from the Agent row, whose icon shows a tick until the timer
+   * runs out. */
+  let copied: string | null = null
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
   // Drag and drop on the tab: the card pressed, where the pointer is, and the column under it.
   type Drag = {
@@ -523,6 +528,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
           live: state.live,
           sessionsOpen: history.open,
           resuming: state.resuming,
+          copied,
         })
       : detailSkeletonHtml(state.openId!, surface)
     if (paint(view, html)) {
@@ -606,6 +612,24 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
     const control = !typing && !wantControl && held && box.querySelector<HTMLElement>(held)
     if (control && !(control as HTMLButtonElement).disabled) control.focus({ preventScroll: true })
+  }
+
+  /** Copies the agent session id of a session's icon in the Agent row, then shows a tick there for a
+   * moment. */
+  async function copySession(button: HTMLElement) {
+    const id = button.dataset.resume ?? ''
+    if (!id) return
+    if (!(await copyText(id, button))) {
+      state.error = 'Could not copy the session ID: Orca does not let this page use the clipboard.'
+      return render()
+    }
+    copied = id
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copied = null
+      render()
+    }, 1500)
+    render()
   }
 
   /** Focus after a render: the control a dialog step asked for once it can take it (with a dialog
@@ -975,6 +999,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return void store.showSession(t.dataset.terminal ?? '')
       case 'resume-session':
         return void store.resumeSession(t.dataset.resume ?? '')
+      case 'copy-session':
+        return void copySession(t)
       case 'more-sessions':
         history.open = true
         return render()
