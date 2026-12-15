@@ -2331,6 +2331,11 @@ div.send-prompt {
   box-shadow: none;
 }
 
+/* The footer's switch turns a soft green when on, like the agents icon beside it. */
+.switch[aria-checked='true'] {
+  background: color-mix(in srgb, var(--st-done) 80%, var(--bg));
+}
+
 .toggle input:checked + .toggle-track::after,
 .switch[aria-checked='true']::after {
   background: var(--bg);
