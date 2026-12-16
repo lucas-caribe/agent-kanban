@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.7.0...v0.8.0) (2026-12-16)
+
+
+### Features
+
+* Keep the sidebar's header in view, with scroll cues ([#67](https://github.com/lucas-caribe/agent-kanban/issues/67)) ([0e3c55c](https://github.com/lucas-caribe/agent-kanban/commit/0e3c55c3d5f3be5bacc4c28dec712e123f22d07c))
+* Open a card's ref from the card ([#65](https://github.com/lucas-caribe/agent-kanban/issues/65)) ([87e9aae](https://github.com/lucas-caribe/agent-kanban/commit/87e9aaeaf538ba347d00230ae228da2a11cdd9df))
+
 ## [0.7.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.6.1...v0.7.0) (2026-12-15)
 
 
