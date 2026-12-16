@@ -125,6 +125,55 @@ test('a row is one button that opens its card, with a red deps chip while a dep 
   assert.equal(rowHtml(met, met[1], { project: false }).includes('m-project'), false)
 })
 
+/** The Ref line of a card's detail. */
+const refProp = (ref: string) => {
+  const c = card('web-1', 'pending', { ref })
+  return /<dt>Ref<\/dt><dd>(.*?)<\/dd>/.exec(detailHtml([c], c, detail))?.[1] ?? ''
+}
+
+test("the detail's ref links to what it names, under its short label, with the URL in its title", () => {
+  const jira = 'https://acme.atlassian.net/browse/CAMP-2313'
+  const html = refProp(jira)
+  assert.ok(html.startsWith(`<a class="m-item ref-link" href="${jira}" title="${jira}"><svg`))
+  assert.ok(html.endsWith('<span class="m-text">CAMP-2313</span></a>'))
+  assert.ok(refProp('acme/web#56').includes('href="https://github.com/acme/web/issues/56"'))
+  assert.ok(refProp('acme/web#56').includes('<span class="m-text">acme/web#56</span></a>'))
+  const sentry = refProp('https://sentry.io/acme/issues/48213/?q=a&b=c')
+  assert.ok(sentry.includes('href="https://sentry.io/acme/issues/48213/?q=a&amp;b=c"'))
+  assert.ok(sentry.includes('<span class="m-text">sentry.io/acme/issues/48213</span>'))
+})
+
+test("the detail's ref stays plain text when it names no URL", () => {
+  for (const ref of ['CAMP-2313', 'docs/plan.md', 'javascript:alert(1)']) {
+    const html = refProp(ref)
+    assert.ok(html.startsWith('<span class="m-item"><svg'), ref)
+    assert.ok(html.endsWith(`<span class="m-text">${esc(ref)}</span></span>`), ref)
+    assert.equal(html.includes('<a'), false, ref)
+  }
+})
+
+test('the meta line shows the short label as plain text, the whole ref in its title', () => {
+  const jira = 'https://acme.atlassian.net/browse/CAMP-2313'
+  const c = card('web-1', 'pending', { ref: jira })
+  for (const html of [rowHtml([c], c), cardHtml([c], c)]) {
+    assert.ok(
+      html.includes(
+        `<span class="m-item m-ref" title="Ref ${jira}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.25`,
+      ),
+      'the ticket icon',
+    )
+    assert.ok(html.includes('<span class="m-text">CAMP-2313</span>'))
+    assert.equal(html.includes('<a'), false)
+  }
+})
+
+test('a ref shaped like a URL reaches the page escaped, in its link and its label', () => {
+  const evil = 'https://x.io/"><img/src=x/onerror=alert(1)>?selectedIssue="><img>'
+  const c = card('web-1', 'pending', { ref: evil })
+  for (const html of [rowHtml([c], c), detailHtml([c], c, detail)])
+    assert.equal(html.includes('<img'), false)
+})
+
 test('done groups and columns show the newest 20 and offer the rest', () => {
   const list = Array.from({ length: 22 }, (_, i) =>
     card(`web-${i}`, 'done', {

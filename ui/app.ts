@@ -866,12 +866,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     render()
   }
 
-  // A link in a check or note opens in the default browser through Orca, which asks first for a
-  // host it has not seen; the frame itself never navigates.
-  const mdLink = (e: Event) =>
-    (e.target as Element).closest?.<HTMLAnchorElement>('.md a[href]') ?? null
+  // A link in a check or note, or the open card's ref, opens in the default browser through Orca,
+  // which asks first for a host it has not seen; the frame itself never navigates.
+  const outLink = (e: Event) =>
+    (e.target as Element).closest?.<HTMLAnchorElement>('.md a[href], a.ref-link[href]') ?? null
   document.addEventListener('auxclick', (e) => {
-    if (mdLink(e)) e.preventDefault()
+    if (outLink(e)) e.preventDefault()
   })
 
   // Clicks: one listener, by data attribute.
@@ -893,7 +893,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       if (backdropCloses(onBackdrop, dialogBusy())) closeCard()
       return
     }
-    const link = mdLink(e)
+    const link = outLink(e)
     if (link) {
       e.preventDefault()
       const url = externalUrl(link.getAttribute('href'))

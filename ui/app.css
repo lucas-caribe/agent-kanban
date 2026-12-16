@@ -1510,6 +1510,25 @@ kbd {
   color: var(--fg);
 }
 
+/* A ref that opens in the browser: its label in the colour and underline of a note's link, its
+   icon as muted as any other. */
+.prop .ref-link {
+  border-radius: 2px;
+  color: var(--you);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ref-link .m-text {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--you) 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.ref-link:hover .m-text {
+  text-decoration-color: currentColor;
+}
+
 .prop-top {
   align-items: start;
 }

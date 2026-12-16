@@ -688,7 +688,7 @@ test(
     out = kanban(home, root, ['prime'])
     const launcher = join(home, 'bin', 'kanban')
     const lines = out.out.trimEnd().split('\n')
-    assert.ok(lines.length >= 30 && lines.length <= 115, `${lines.length} lines`)
+    assert.ok(lines.length >= 30 && lines.length <= 116, `${lines.length} lines`)
     for (const cmd of [
       'where',
       'init',

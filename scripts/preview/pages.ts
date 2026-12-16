@@ -52,22 +52,37 @@ const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
 
 const verdictText =
   'Checked the Set-Cookie header in the browser: Secure, HttpOnly and SameSite=Lax.'
+// One card for each shape of ref: a ticket URL (web-4, the open card of most detail states), a
+// GitHub ref and a GitHub URL, another URL, a ticket key, and older refs that name a file.
+const REF = {
+  ticketUrl: 'https://acme.atlassian.net/browse/CAMP-2313',
+  github: 'acme/web-app#56',
+  githubUrl: 'https://github.com/acme/web-app/pull/481/files',
+  url: 'https://sentry.io/organizations/acme/issues/48213/?project=4&query=is%3Aunresolved',
+  key: 'CAMP-2290',
+  file: 'docs/auth.md',
+  oldFile: 'docs/login-form.md',
+}
 const cards = [
-  card('web-1', 'progress', { title: 'Sign-in page', ref: 'docs/auth.md', model: 'you' }),
-  card('web-2', 'review', { title: 'Password reset email', deps: ['web-1'] }),
-  card('web-3', 'blocked', { title: 'Rate limit the login endpoint', deps: ['web-1', 'web-2'] }),
+  card('web-1', 'progress', { title: 'Sign-in page', ref: REF.file, model: 'you' }),
+  card('web-2', 'review', { title: 'Password reset email', ref: REF.github, deps: ['web-1'] }),
+  card('web-3', 'blocked', {
+    title: 'Rate limit the login endpoint',
+    ref: REF.githubUrl,
+    deps: ['web-1', 'web-2'],
+  }),
   card('web-4', 'pending', {
     title: 'Settings page with a long title that wraps onto a second line and then some more',
-    ref: 'https://example.com/issues/42',
+    ref: REF.ticketUrl,
   }),
-  card('web-5', 'pending', { title: 'Profile avatar upload' }),
+  card('web-5', 'pending', { title: 'Profile avatar upload', ref: REF.url }),
   card('web-6', 'pending', { title: 'Audit log export', model: null, repo: null }),
-  card('web-7', 'done', { title: 'Session cookie flags', verdict: verdictText }),
-  card('web-8', 'done', { title: 'Remove the old login form' }),
+  card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict: verdictText }),
+  card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }),
 ]
 const detailCard = card('web-4', 'pending', {
   title: 'Settings page',
-  ref: 'https://example.com/issues/42',
+  ref: REF.ticketUrl,
   deps: ['web-1', 'web-9'],
   check:
     'Open **/settings**, change the name, reload: the new name shows.\n\n- Works signed out too\n- `npm test` passes',
@@ -81,9 +96,14 @@ const descShort =
   'Build alerts for `master` say *PR: Release master to production* because the PR lookup takes the first PR for the branch, merged or not.\n\n- Lookup: `getPrForBranch` queries by source branch with no state filter\n- Fix: add `state = OPEN`, or skip the lookup when `CHANGE_ID` is unset\n- Then `master` falls back to *Branch: master*'
 const descLong =
   'Build alerts for `master` say *PR: Release master to production* because the PR lookup takes the first PR for the branch, merged or not. Anyone reading the alert thinks a release is still waiting, so the channel keeps asking who forgot to ship it.\n\nThe lookup lives in the shared build library and is called from the alert step on every build, including builds that have no pull request at all (branch builds on `master`, nightly runs).\n\n- Lookup: `getPrForBranch` queries by source branch with no state filter\n- Fix: add `state = OPEN`, or skip the lookup when `CHANGE_ID` is unset\n- Then `master` falls back to *Branch: master*\n- Keep the alert text for real pull requests as it is\n\nThe query after the fix:\n\n```\nGET /pullrequests?q=source.branch.name="master"&state=OPEN\n```'
-const descCard: Card = { ...detailCard, title: descTitle, description: descShort }
-const descLongCard: Card = { ...detailCard, title: descTitle, description: descLong }
-const noDescCard: Card = { ...detailCard, title: descTitle }
+const descCard: Card = { ...detailCard, title: descTitle, ref: REF.github, description: descShort }
+const descLongCard: Card = {
+  ...detailCard,
+  title: descTitle,
+  ref: REF.githubUrl,
+  description: descLong,
+}
+const noDescCard: Card = { ...detailCard, title: descTitle, ref: REF.url }
 const all = [...cards.filter((c) => c.id !== 'web-4'), detailCard]
 const findCard: Card = {
   ...detailCard,
@@ -535,7 +555,7 @@ export function renderPages(cssUrl: string): Page[] {
   const d = (c: Card, s: Partial<v.DetailState> = {}) =>
     v.detailHtml(all, c, { ...detailBase, ...s })
   const doneCard = (verdict: string | null) =>
-    card('web-7', 'done', { title: 'Session cookie flags', verdict })
+    card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict })
 
   /** The send menu drawn open, as ui/menu.ts draws it: the list and the footer in a popover inside
    * the dialog, which the page's script places under its field once laid out. */
@@ -1192,7 +1212,7 @@ export function renderPages(cssUrl: string): Page[] {
       'class="detail',
       tab({
         open: 'web-8',
-        detail: d(card('web-8', 'done', { title: 'Remove the old login form' }), {
+        detail: d(card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }), {
           surface: 'tab',
         }),
       }),

@@ -98,6 +98,9 @@ test('search matches id, title, ref, repo and model, ignoring case', () => {
   for (const q of ['WEB-7', 'production', 'acme-2310', 'compose', 'SONNET', '  '])
     assert.ok(matches(c, q), q)
   assert.equal(matches(c, 'nothing'), false)
+  // A ref matches as stored and as its label shows it.
+  const pr = card('web-8', 'pending', { ref: 'https://github.com/acme/web/pull/56/files' })
+  for (const q of ['pull/56', 'acme/web#56']) assert.ok(matches(pr, q), q)
 })
 
 test('progress leaves archived cards out of both parts', () => {
