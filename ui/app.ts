@@ -42,7 +42,7 @@ import {
   type DialogKind,
 } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
-import { attachHScroll } from './hscroll'
+import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
@@ -120,6 +120,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     showAll: new Set<Status>(),
     listScroll: 0,
   }
+  // The sidebar's header sticks to the top: its height, as --head-h, is the root's scroll padding.
+  // The observer follows resizes at the next rendering step; closeCard reads it at once, as the
+  // list comes back and a row is scrolled to in the same task.
+  const head = surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null
+  const syncHead = () =>
+    head && document.documentElement.style.setProperty('--head-h', `${head.offsetHeight}px`)
+  if (head) new ResizeObserver(syncHead).observe(head)
   const folds = createFolds(orca.storage, surface)
   const folded = () => folds.of(state.board?.file)
   function toggleFold(status: Status) {
@@ -777,6 +784,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     store.closeDetail()
     save(openKey, null)
     render()
+    syncHead()
     if (surface === 'sidebar') window.scrollTo(0, ui.listScroll)
     // Back to the row or card that was open, for the keyboard.
     if (id)
@@ -1298,6 +1306,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (to) void dropCard(d.id, to)
     else if (boardDirty) render()
     boardDirty = false
+  }
+
+  if (surface === 'sidebar') {
+    const frame = $('list-view')
+    const toTop = $('scroll-top')
+    const toBottom = $('scroll-bottom')
+    if (frame && toTop && toBottom) attachVScroll(frame, toTop, toBottom)
   }
 
   if (surface === 'tab') {

@@ -1019,6 +1019,54 @@ kbd {
   flex-grow: 1;
 }
 
+/* The board's header stays at the top of the panel while the list scrolls under it: the head, the
+   summary, the search field and the tabs. The block cancels the app's padding and pads itself with
+   it, so it looks the same unstuck and its background covers the panel's full width. A hairline
+   appears under it once the page has scrolled (a scroll-driven animation, so no script). The
+   header's height is --head-h (set in ui/app.ts): the root's scroll padding keeps a focused row or
+   a scroll target below it. On a short panel the header scrolls away with the list. */
+.surface-sidebar .list-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  margin: -12px -12px 0;
+  padding: 12px 12px 0;
+  background: var(--bg);
+  animation: head-lift linear both;
+  animation-timeline: scroll();
+  animation-range: 0 8px;
+}
+
+@keyframes head-lift {
+  from {
+    box-shadow: 0 1px 0 transparent;
+  }
+
+  to {
+    box-shadow: 0 1px 0 var(--border);
+  }
+}
+
+/* A row scrolled to clears the header and the cues' footprint: an 8px gap, the 36px button and 8px. */
+html:has(.surface-sidebar) {
+  --cue: 52px;
+
+  scroll-padding-top: calc(var(--head-h, 0px) + var(--cue));
+  scroll-padding-bottom: var(--cue);
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .list-head {
+    position: static;
+    animation: none;
+  }
+
+  html:has(.surface-sidebar) {
+    scroll-padding-top: var(--cue);
+  }
+}
+
 /* Margins do not collapse in a flex column: the toolbar's 4px bottom margin and these 4px make the
    error's usual 8px. */
 .surface-sidebar #error-slot > .error {
@@ -2400,7 +2448,7 @@ div.send-prompt {
 }
 
 /* The sideways scroll cue: on each side that hides columns, a fade into the background and a
-   button that scrolls to that end (ui/hscroll.ts sets more-start and more-end). */
+   button that scrolls to that end (ui/scrollcue.ts sets more-start and more-end). */
 .edge-fade {
   position: absolute;
   top: 0;
@@ -2481,6 +2529,69 @@ div.send-prompt {
 .more-end > .edge-btn.is-end {
   visibility: visible;
   opacity: 1;
+}
+
+/* The sidebar's vertical cue (ui/scrollcue.ts sets more-start and more-end on the list's section):
+   to the top, a fade and a button just under the sticky header, riding with it; to the bottom, a
+   fade and a button fixed at the panel's bottom. Both are centered: Orca draws its own button over
+   the panel's bottom-right corner. On a short panel the header scrolls away and the top cue sits at
+   the top of the window. */
+.surface-sidebar .edge-fade {
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 48px;
+}
+
+.surface-sidebar .edge-fade.is-top {
+  top: 100%;
+  bottom: auto;
+  background: linear-gradient(to top, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-fade.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-btn {
+  left: 50%;
+  translate: -50% 0;
+}
+
+.surface-sidebar .edge-btn.is-top {
+  top: calc(100% + 8px);
+}
+
+.surface-sidebar .edge-btn.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: 8px;
+}
+
+.surface-sidebar .more-start .is-top,
+.surface-sidebar .more-end .is-bottom {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .edge-fade.is-top,
+  .surface-sidebar .edge-btn.is-top {
+    position: fixed;
+  }
+
+  .surface-sidebar .edge-fade.is-top {
+    top: 0;
+  }
+
+  .surface-sidebar .edge-btn.is-top {
+    top: 8px;
+  }
 }
 
 /* A drag drops through the buttons; the board's edge scrolling carries it sideways. */

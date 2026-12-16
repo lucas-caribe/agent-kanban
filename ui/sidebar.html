@@ -9,56 +9,78 @@
   <body class="surface-sidebar">
     <main class="app">
       <section id="list-view">
-        <header class="head">
-          <div id="picker" class="head-picker"></div>
-          <div class="head-actions">
-            <button
-              id="open-tab"
-              class="icon-btn"
-              type="button"
-              title="Open the board in a tab"
-              aria-label="Open the board in a tab"
-            >
-              <span data-icon="openTab"></span>
-            </button>
-            <button
-              id="search-toggle"
-              class="icon-btn"
-              type="button"
-              title="Search (/)"
-              aria-label="Search"
-              aria-pressed="false"
-            >
-              <span data-icon="search"></span>
-            </button>
-            <button
-              id="refresh"
-              class="icon-btn"
-              type="button"
-              title="Refresh"
-              aria-label="Refresh"
-            >
-              <span data-icon="refresh"></span>
-            </button>
-          </div>
-        </header>
-        <div id="summary"></div>
-        <label id="search-row" class="search" hidden>
-          <span data-icon="search"></span>
-          <input
-            id="search"
-            type="search"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="Search cards"
-            aria-label="Search cards"
-          />
-          <kbd>/</kbd>
-        </label>
-        <div id="tabs" class="toolbar"></div>
+        <div class="list-head">
+          <header class="head">
+            <div id="picker" class="head-picker"></div>
+            <div class="head-actions">
+              <button
+                id="open-tab"
+                class="icon-btn"
+                type="button"
+                title="Open the board in a tab"
+                aria-label="Open the board in a tab"
+              >
+                <span data-icon="openTab"></span>
+              </button>
+              <button
+                id="search-toggle"
+                class="icon-btn"
+                type="button"
+                title="Search (/)"
+                aria-label="Search"
+                aria-pressed="false"
+              >
+                <span data-icon="search"></span>
+              </button>
+              <button
+                id="refresh"
+                class="icon-btn"
+                type="button"
+                title="Refresh"
+                aria-label="Refresh"
+              >
+                <span data-icon="refresh"></span>
+              </button>
+            </div>
+          </header>
+          <div id="summary"></div>
+          <label id="search-row" class="search" hidden>
+            <span data-icon="search"></span>
+            <input
+              id="search"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Search cards"
+              aria-label="Search cards"
+            />
+            <kbd>/</kbd>
+          </label>
+          <div id="tabs" class="toolbar"></div>
+          <div class="edge-fade is-top" aria-hidden="true"></div>
+          <button
+            id="scroll-top"
+            class="edge-btn is-top"
+            type="button"
+            title="Scroll to the top"
+            aria-label="Scroll to the top"
+          >
+            <span data-icon="chevronUp"></span>
+          </button>
+        </div>
         <div id="error-slot"></div>
         <div id="list" class="list" aria-live="polite"></div>
         <footer id="foot" class="foot"></footer>
+        <div class="edge-fade is-bottom" aria-hidden="true"></div>
+        <button
+          id="scroll-bottom"
+          class="edge-btn is-bottom"
+          type="button"
+          title="Scroll to the bottom"
+          aria-label="Scroll to the bottom"
+        >
+          <span data-icon="chevron"></span>
+        </button>
       </section>
       <section id="detail-view" hidden></section>
     </main>

@@ -7,7 +7,7 @@
  * a sideways scroll short of an empty reserved gutter (`scrollbar-gutter: stable`), so an element
  * that scrolls both ways cannot take its scrollbar out of its padding. */
 export const SIDEWAYS_SCROLLERS: readonly { selector: string; why: string }[] = [
-  { selector: '.board', why: 'the kanban tab’s columns scroll sideways (ui/hscroll.ts)' },
+  { selector: '.board', why: 'the kanban tab’s columns scroll sideways (ui/scrollcue.ts)' },
   { selector: '.tabs', why: 'the project tab strip scrolls sideways, with its scrollbar hidden' },
   { selector: '.md pre', why: 'a code block keeps its lines and scrolls' },
   { selector: '.md-table', why: 'a wide table scrolls inside its frame' },

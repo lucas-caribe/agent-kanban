@@ -3,7 +3,7 @@
 // Exits 1 when a page has a layout problem, 0 otherwise.
 // Usage: node --experimental-strip-types --no-warnings --import ./register.mjs shoot.mjs <out-dir> <chromium> [name-filter]
 // The shots go to <out-dir>; the pages they are shot from go to <out-dir>/pages.
-/* global document, requestAnimationFrame -- used in code that runs inside the page */
+/* global document, requestAnimationFrame, window -- used in code that runs inside the page */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -35,9 +35,11 @@ async function shoot(p) {
     await page.goto(pathToFileURL(resolve(dir, `${p.name}.html`)).href, { waitUntil: 'load' })
     // Fonts loaded, finite animations and transitions finished, looping ones (the skeleton's
     // pulse) 1500ms in so that they sit at the same phase in every run.
-    await page.evaluate(async () => {
+    await page.evaluate(async (scroll) => {
       await document.fonts.ready
       for (const a of document.getAnimations()) {
+        // A scroll-driven animation follows the page's scroll: it is left alone.
+        if (a.timeline !== document.timeline) continue
         if (a.effect?.getComputedTiming().endTime === Infinity) {
           a.pause()
           a.currentTime = 1500
@@ -49,9 +51,11 @@ async function shoot(p) {
       root.style.overflow = 'hidden'
       void root.offsetHeight
       root.style.overflow = ''
+      // A page shot scrolled: the scroll goes last, so the shot shows the state under it.
+      if (scroll) window.scrollTo(0, scroll)
       // Two frames, so the finished state is painted before the shot.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    })
+    }, p.scroll ?? 0)
     const file = join(out, `${p.name}.png`)
     await page.screenshot({ path: file, caret: 'initial' })
     const measured = await page.evaluate(
