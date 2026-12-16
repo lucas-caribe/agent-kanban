@@ -1019,6 +1019,50 @@ kbd {
   flex-grow: 1;
 }
 
+/* The board's header stays at the top of the panel while the list scrolls under it: the head, the
+   summary, the search field and the tabs. The block cancels the app's padding and pads itself with
+   it, so it looks the same unstuck and its background covers the panel's full width. A hairline
+   appears under it once the page has scrolled (a scroll-driven animation, so no script). The
+   header's height is --head-h (set in ui/app.ts): the root's scroll padding keeps a focused row or
+   a scroll target below it. On a short panel the header scrolls away with the list. */
+.surface-sidebar .list-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  margin: -12px -12px 0;
+  padding: 12px 12px 0;
+  background: var(--bg);
+  animation: head-lift linear both;
+  animation-timeline: scroll();
+  animation-range: 0 8px;
+}
+
+@keyframes head-lift {
+  from {
+    box-shadow: 0 1px 0 transparent;
+  }
+
+  to {
+    box-shadow: 0 1px 0 var(--border);
+  }
+}
+
+html:has(.surface-sidebar) {
+  scroll-padding-top: var(--head-h, 0px);
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .list-head {
+    position: static;
+    animation: none;
+  }
+
+  html:has(.surface-sidebar) {
+    scroll-padding-top: 0;
+  }
+}
+
 /* Margins do not collapse in a flex column: the toolbar's 4px bottom margin and these 4px make the
    error's usual 8px. */
 .surface-sidebar #error-slot > .error {

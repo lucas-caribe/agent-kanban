@@ -23,6 +23,8 @@ export type Page = {
   /** A string the page's markup must contain: the element the state exists to show. */
   key: string
   html: string
+  /** Pixels the page is scrolled down when shot (the sidebar's list under its header). */
+  scroll?: number
 }
 
 const ui = (file: string) => readFileSync(new URL(`../../ui/${file}`, import.meta.url), 'utf8')
@@ -80,6 +82,12 @@ const cards = [
   card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict: verdictText }),
   card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }),
 ]
+// A board long enough to scroll in the sidebar, for the header stuck over the list.
+const longCards = Array.from({ length: 30 }, (_, i) =>
+  card(`web-${i + 20}`, (['progress', 'pending', 'review', 'done'] as const)[i % 4], {
+    title: `Card ${i + 20} with a title long enough to run to a second line`,
+  }),
+)
 const detailCard = card('web-4', 'pending', {
   title: 'Settings page',
   ref: REF.ticketUrl,
@@ -982,6 +990,45 @@ export function renderPages(cssUrl: string): Page[] {
       'id="search"',
       sidebar({ query: 'sign', focus: { id: 'search', value: 'sign' } }),
     ),
+    // A long list scrolled under the sidebar's header: with search closed, with search open and
+    // text typed, on a short panel (the header scrolls away), and in the light theme.
+    ...[
+      {
+        ...page(
+          'sidebar-scrolled',
+          360,
+          600,
+          'class="list-head"',
+          sidebar({ tab: 'all', cards: longCards }),
+        ),
+        scroll: 400,
+      },
+      {
+        ...page(
+          'sidebar-scrolled-search',
+          360,
+          600,
+          'id="search"',
+          sidebar({
+            tab: 'all',
+            cards: longCards,
+            query: 'card',
+            focus: { id: 'search', value: 'card' },
+          }),
+        ),
+        scroll: 400,
+      },
+      {
+        ...page(
+          'sidebar-scrolled-short',
+          360,
+          480,
+          'class="list-head"',
+          sidebar({ tab: 'all', cards: longCards }),
+        ),
+        scroll: 300,
+      },
+    ].flatMap(themed),
     page(
       'sidebar-error',
       360,

@@ -120,6 +120,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     showAll: new Set<Status>(),
     listScroll: 0,
   }
+  // The sidebar's header sticks to the top: its height, as --head-h, is the root's scroll padding.
+  const head = surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null
+  if (head) {
+    const root = document.documentElement.style
+    new ResizeObserver(() => root.setProperty('--head-h', `${head.offsetHeight}px`)).observe(head)
+  }
   const folds = createFolds(orca.storage, surface)
   const folded = () => folds.of(state.board?.file)
   function toggleFold(status: Status) {
