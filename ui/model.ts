@@ -1,6 +1,7 @@
 // What both surfaces compute from the cards: filters, tabs, groups, the done cap, dependencies and
 // progress. Pure functions, so the tests run them in Node.
 import type { Card, Phase, ProjectPhases, Status } from '../src/protocol'
+import { refView } from './ref'
 
 export type { Card, Note, Phase, ProjectPhases, Status } from '../src/protocol'
 
@@ -68,10 +69,13 @@ export const byId = (all: readonly Card[], id: string): Card | undefined =>
 export const unmetDeps = (all: readonly Card[], c: Card): string[] =>
   c.deps.filter((d) => byId(all, d)?.status !== 'done')
 
+/** Whether a card's id, title, ref (as stored or as its label shows it), repo, model or project
+ * holds the query. */
 export function matches(c: Card, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  return [c.id, c.title, c.ref, c.repo, c.model, c.project].some((v) =>
+  const refLabel = c.ref ? refView(c.ref).label : null
+  return [c.id, c.title, c.ref, refLabel, c.repo, c.model, c.project].some((v) =>
     v?.toLowerCase().includes(q),
   )
 }

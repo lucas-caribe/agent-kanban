@@ -24,6 +24,7 @@ import {
   type Tab,
 } from './model'
 import { markdownCache } from './markdown'
+import { refView, type RefKind, type RefView } from './ref'
 import {
   agentName,
   canResume,
@@ -143,8 +144,27 @@ export const phaseTag = (n: number, phases: readonly Phase[]): string => {
   return `<span class="m-item m-phase" title="${esc(name ? `Phase ${n}, ${name}` : `Phase ${n}`)}"><span class="m-text">Phase ${n}</span></span>`
 }
 
-/** The ticket icon marks a ticket key; anything else (a URL, a GitHub ref, an old file ref) gets the file icon. */
-const refIcon = (ref: string) => (/^[A-Z][A-Z0-9_]+-\d+$/.test(ref) ? ICON.ticket : ICON.file)
+/** The ticket icon marks a ticket or issue, the link icon a GitHub ref or another URL, the file
+ * icon any other ref (an old file path or text). */
+const REF_ICON: Record<RefKind, string> = {
+  ticket: ICON.ticket,
+  github: ICON.link,
+  url: ICON.link,
+  plain: ICON.file,
+}
+
+/** A ref's icon and short label (ui/ref.ts). */
+const refBody = (r: RefView): string =>
+  `${REF_ICON[r.kind]}<span class="m-text">${esc(r.label)}</span>`
+
+/** The detail's ref: a link to what it names, with the whole URL in its title, or plain text when
+ * it names no URL. ui/app.ts opens the link in the browser. */
+function refHtml(ref: string): string {
+  const r = refView(ref)
+  return r.href
+    ? `<a class="m-item ref-link" href="${esc(r.href)}" title="${esc(r.href)}">${refBody(r)}</a>`
+    : `<span class="m-item">${refBody(r)}</span>`
+}
 
 export function modelTag(model: string | null): string {
   if (!model) return ''
@@ -185,7 +205,7 @@ export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): st
     opts.project !== false ? projectTag(c.project) : '',
     opts.phases && c.phase != null ? phaseTag(c.phase, opts.phases) : '',
     c.ref
-      ? `<span class="m-item m-ref" title="Ref">${refIcon(c.ref)}<span class="m-text">${esc(c.ref)}</span></span>`
+      ? `<span class="m-item m-ref" title="${esc(`Ref ${c.ref}`)}">${refBody(refView(c.ref))}</span>`
       : '',
     modelTag(c.model),
     agentChip(liveSession(c, opts.live)),
@@ -1027,12 +1047,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     c.area ? prop('Area', `<span class="m-text">${esc(c.area)}</span>`) : '',
     c.size ? prop('Size', `<span class="m-text">${esc(c.size)}</span>`) : '',
     c.specs?.length ? prop('Specs', `<span class="m-text">${esc(c.specs.join(', '))}</span>`) : '',
-    c.ref
-      ? prop(
-          'Ref',
-          `<span class="m-item">${refIcon(c.ref)}<span class="m-text">${esc(c.ref)}</span></span>`,
-        )
-      : '',
+    c.ref ? prop('Ref', refHtml(c.ref)) : '',
     c.repo
       ? prop(
           'Repo',

@@ -113,10 +113,11 @@ Writing a card (the panel renders Markdown in the description, the check and not
 - Repo (--repo): the folder name of the git repo the work happens in, usually the one you are
   in; several, comma separated. Set it whenever the work is in a repo: the panel uses it to show
   a workspace its project's cards.
-- Ref (--ref): where the work comes from outside the board, if it does: a ticket key
-  (ACME-123), a URL (an issue, a doc) or a GitHub owner/repo#12. Leave it out otherwise. The card
-  it comes from goes in --parent, the cards it waits on in --deps (their ids), and the files it
-  reads or changes (a plan, a spec) in the description. add and set refuse any other ref.
+- Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's
+  link when you have it (https://acme.atlassian.net/browse/ACME-123), else its key (ACME-123),
+  another URL (a doc, an error report) or a GitHub owner/repo#12. Leave it out otherwise. The
+  card it comes from goes in --parent, the cards it waits on in --deps (their ids), and the files
+  it reads or changes (a plan, a spec) in the description. add and set refuse any other ref.
 - Model (--model): who should do the work, the cheapest that will finish it in one go:
   you when only the user can do it (a decision, a login, a purchase); haiku for mechanical
   edits whose every change is spelled out; sonnet for a build with a spec and a clear check;
