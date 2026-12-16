@@ -42,7 +42,7 @@ import {
   type DialogKind,
 } from './modal'
 import { createPick, isFollow, type Follow } from './follow'
-import { attachHScroll } from './hscroll'
+import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
@@ -1306,6 +1306,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (to) void dropCard(d.id, to)
     else if (boardDirty) render()
     boardDirty = false
+  }
+
+  if (surface === 'sidebar') {
+    const frame = $('list-view')
+    const toTop = $('scroll-top')
+    const toBottom = $('scroll-bottom')
+    if (frame && toTop && toBottom) attachVScroll(frame, toTop, toBottom)
   }
 
   if (surface === 'tab') {

@@ -1048,8 +1048,12 @@ kbd {
   }
 }
 
+/* A row scrolled to clears the header and the cues' footprint: an 8px gap, the 36px button and 8px. */
 html:has(.surface-sidebar) {
-  scroll-padding-top: var(--head-h, 0px);
+  --cue: 52px;
+
+  scroll-padding-top: calc(var(--head-h, 0px) + var(--cue));
+  scroll-padding-bottom: var(--cue);
 }
 
 @media (max-height: 520px) {
@@ -1059,7 +1063,7 @@ html:has(.surface-sidebar) {
   }
 
   html:has(.surface-sidebar) {
-    scroll-padding-top: 0;
+    scroll-padding-top: var(--cue);
   }
 }
 
@@ -2444,7 +2448,7 @@ div.send-prompt {
 }
 
 /* The sideways scroll cue: on each side that hides columns, a fade into the background and a
-   button that scrolls to that end (ui/hscroll.ts sets more-start and more-end). */
+   button that scrolls to that end (ui/scrollcue.ts sets more-start and more-end). */
 .edge-fade {
   position: absolute;
   top: 0;
@@ -2525,6 +2529,69 @@ div.send-prompt {
 .more-end > .edge-btn.is-end {
   visibility: visible;
   opacity: 1;
+}
+
+/* The sidebar's vertical cue (ui/scrollcue.ts sets more-start and more-end on the list's section):
+   to the top, a fade and a button just under the sticky header, riding with it; to the bottom, a
+   fade and a button fixed at the panel's bottom. Both are centered: Orca draws its own button over
+   the panel's bottom-right corner. On a short panel the header scrolls away and the top cue sits at
+   the top of the window. */
+.surface-sidebar .edge-fade {
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 48px;
+}
+
+.surface-sidebar .edge-fade.is-top {
+  top: 100%;
+  bottom: auto;
+  background: linear-gradient(to top, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-fade.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-btn {
+  left: 50%;
+  translate: -50% 0;
+}
+
+.surface-sidebar .edge-btn.is-top {
+  top: calc(100% + 8px);
+}
+
+.surface-sidebar .edge-btn.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: 8px;
+}
+
+.surface-sidebar .more-start .is-top,
+.surface-sidebar .more-end .is-bottom {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .edge-fade.is-top,
+  .surface-sidebar .edge-btn.is-top {
+    position: fixed;
+  }
+
+  .surface-sidebar .edge-fade.is-top {
+    top: 0;
+  }
+
+  .surface-sidebar .edge-btn.is-top {
+    top: 8px;
+  }
 }
 
 /* A drag drops through the buttons; the board's edge scrolling carries it sideways. */

@@ -431,8 +431,12 @@ export function builders(cssUrl: string) {
     focus,
     live: liveOn,
     foot = {},
+    more,
     ...load
   }: Load & {
+    /** The scroll cue's ends, as ui/scrollcue.ts sets them for the page's scroll: `start` is the
+     * button to the top, `end` the one to the bottom. */
+    more?: { start?: boolean; end?: boolean }
     tab?: Tab
     query?: string
     search?: boolean
@@ -490,6 +494,14 @@ export function builders(cssUrl: string) {
     if (detail) {
       h = swap(h, '<section id="list-view">', '<section id="list-view" hidden>')
       h = swap(h, '<section id="detail-view" hidden>', `<section id="detail-view">${detail}`)
+    }
+    if (more && !detail) {
+      const classes = [more.start && 'more-start', more.end && 'more-end'].filter(Boolean)
+      h = swap(
+        h,
+        '<section id="list-view">',
+        `<section id="list-view" class="${classes.join(' ')}">`,
+      )
     }
     if (dialog) h = withDialog(h, dialog)
     return finish(h, focus)
@@ -998,8 +1010,8 @@ export function renderPages(cssUrl: string): Page[] {
           'sidebar-scrolled',
           360,
           600,
-          'class="list-head"',
-          sidebar({ tab: 'all', cards: longCards }),
+          'class="edge-btn is-top"',
+          sidebar({ tab: 'all', cards: longCards, more: { start: true, end: true } }),
         ),
         scroll: 400,
       },
@@ -1014,6 +1026,7 @@ export function renderPages(cssUrl: string): Page[] {
             cards: longCards,
             query: 'card',
             focus: { id: 'search', value: 'card' },
+            more: { start: true, end: true },
           }),
         ),
         scroll: 400,
@@ -1023,10 +1036,28 @@ export function renderPages(cssUrl: string): Page[] {
           'sidebar-scrolled-short',
           360,
           480,
-          'class="list-head"',
-          sidebar({ tab: 'all', cards: longCards }),
+          'class="more-start more-end"',
+          sidebar({ tab: 'all', cards: longCards, more: { start: true, end: true } }),
         ),
         scroll: 300,
+      },
+      // The top of the long list: only the button down. The very bottom: only the button up.
+      page(
+        'sidebar-long',
+        360,
+        600,
+        'class="more-end"',
+        sidebar({ tab: 'all', cards: longCards, more: { end: true } }),
+      ),
+      {
+        ...page(
+          'sidebar-scrolled-bottom',
+          360,
+          600,
+          'class="more-start"',
+          sidebar({ tab: 'all', cards: longCards, more: { start: true } }),
+        ),
+        scroll: 100000,
       },
     ].flatMap(themed),
     page(
