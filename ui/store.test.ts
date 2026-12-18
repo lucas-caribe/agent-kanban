@@ -1167,18 +1167,18 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
       calls.push([name, input])
       if (fail) throw new Error('EACCES')
       return name === 'kanban.agents'
-        ? { on: true, problem: null }
-        : { on: (input as { on: boolean }).on, problem: null }
+        ? { on: true, problem: null, asked: true }
+        : { on: (input as { on: boolean }).on, problem: null, asked: true }
     },
   }
   const store = createStore(api)
   await store.loadAgents()
-  assert.deepEqual(store.state.agents, { on: true, problem: null })
+  assert.deepEqual(store.state.agents, { on: true, problem: null, asked: true })
   const first = store.setAgents(false)
   assert.equal(store.state.agentsBusy, true)
   await store.setAgents(true) // refused while the first is out
   await first
-  assert.deepEqual(store.state.agents, { on: false, problem: null })
+  assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })
   assert.deepEqual(calls, [
     ['kanban.agents', undefined],
     ['kanban.setAgents', { on: false }],
@@ -1187,23 +1187,23 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
   await store.setAgents(true)
   assert.equal(store.state.agentsError, 'EACCES')
   assert.equal(store.state.agentsBusy, false)
-  assert.deepEqual(store.state.agents, { on: false, problem: null })
+  assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })
 })
 
 test('agents: a slow read started before an Add or Remove does not undo its answer', async () => {
-  const read = deferred<{ on: boolean; problem: null }>()
+  const read = deferred<{ on: boolean; problem: null; asked: true }>()
   const api: Api = {
     request: (name: string, input?: unknown) =>
       name === 'kanban.agents'
         ? read.promise
-        : Promise.resolve({ on: (input as { on: boolean }).on, problem: null }),
+        : Promise.resolve({ on: (input as { on: boolean }).on, problem: null, asked: true }),
   }
   const store = createStore(api)
   const slow = store.loadAgents()
   await store.setAgents(false)
-  read.resolve({ on: true, problem: null })
+  read.resolve({ on: true, problem: null, asked: true })
   await slow
-  assert.deepEqual(store.state.agents, { on: false, problem: null })
+  assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })
 })
 
 /** A store whose `kanban.show` replies are held: `shows[n]` is the n-th read, answered by hand. */

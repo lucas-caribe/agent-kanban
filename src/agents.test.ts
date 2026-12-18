@@ -1,5 +1,5 @@
 // How agents find the boards (src/agents.ts, run by the worker when it starts): the launcher in the
-// store, the Claude skill in ~/.claude/skills, and the panel's Remove and Add. HOME and KANBAN_HOME
+// store, the Claude skill in ~/.claude/skills, and the panel's Turn on, Not now and switch. HOME and KANBAN_HOME
 // point at temporary folders for the whole file, and each test makes its own, so nothing here
 // reaches the user's ~/.claude or ~/.local/share/agent-kanban.
 import './testenv'
@@ -67,7 +67,9 @@ function stubCli(dir: string, name: string = 'kanban'): string {
   return file
 }
 
-type AgentsState = { on: boolean; problem: string | null }
+type AgentsState = { on: boolean; problem: string | null; asked: boolean }
+/** Storage holding the person's choice to have the skill written. */
+const chose = (choice: string) => ({ [main.AGENTS_KEY]: choice })
 /** The worker over `cli`, `store` and `skills`, with the plugin's storage holding `storage`. */
 async function mount(
   cli: string,
@@ -165,8 +167,8 @@ test('the skill is written with its single-sentence description of explicit trac
   const { store, skills, cli } = sandbox('kanban-skill-')
   mkdirSync(join(skills, 'other'), { recursive: true })
   writeFileSync(join(skills, 'other', 'SKILL.md'), 'not ours\n')
-  const { worker, state } = await mount(cli, store, skills)
-  assert.deepEqual(state, { on: true, problem: null })
+  const { worker, state } = await mount(cli, store, skills, chose('on'))
+  assert.deepEqual(state, { on: true, problem: null, asked: true })
   const text = readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8')
   assert.equal(text, skillText(launcherPath(store)))
   assert.match(text, /^---\nname: agent-kanban\ndescription: (.+)\n---\n/)
@@ -198,12 +200,12 @@ test('the skill is written with its single-sentence description of explicit trac
 
 test("the worker's own defaults are HOME's ~/.claude/skills and KANBAN_HOME", async () => {
   const { home, store, cli } = sandbox('kanban-skill-d-')
-  const host = mockHost()
+  const host = mockHost({ storage: chose('on') })
   const worker = await mountWorker(
     { ...main, default: (o: Parameters<typeof main.default>[0]) => main.default(o, cli) },
     { host },
   )
-  assert.deepEqual(await worker.request('kanban.agents'), { on: true, problem: null })
+  assert.deepEqual(await worker.request('kanban.agents'), { on: true, problem: null, asked: true })
   assert.ok(existsSync(launcherPath(store)))
   assert.equal(
     readFileSync(join(home, '.claude', 'skills', 'agent-kanban', 'SKILL.md'), 'utf8'),
@@ -218,20 +220,20 @@ test('an unedited skill is replaced when older or naming another launcher; a new
   mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
   const current = skillText(launcherPath(store))
   writeFileSync(file, marked(bodyOf(current).replace('Run ', 'Please run '), SKILL_VERSION - 1))
-  await (await mount(cli, store, skills)).worker.deactivate()
+  await (await mount(cli, store, skills, chose('on'))).worker.deactivate()
   assert.equal(readFileSync(file, 'utf8'), current)
 
   // Same version, another store: the launcher it names moved, so it is written again.
   const other = join(top, 'other-store')
-  await (await mount(cli, other, skills)).worker.deactivate()
+  await (await mount(cli, other, skills, chose('on'))).worker.deactivate()
   assert.equal(readFileSync(file, 'utf8'), skillText(launcherPath(other)))
 
   // A newer copy (another Agent Kanban, updated first) is not downgraded.
   const newer = marked(`${bodyOf(current)}newer body\n`, SKILL_VERSION + 1)
   writeFileSync(file, newer)
-  const kept = await mount(cli, store, skills)
+  const kept = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), newer)
-  assert.deepEqual(kept.state, { on: true, problem: null })
+  assert.deepEqual(kept.state, { on: true, problem: null, asked: true })
   await kept.worker.deactivate()
 
   // An older copy someone edited, and one whose marker has no hash, are theirs now.
@@ -240,9 +242,9 @@ test('an unedited skill is replaced when older or naming another launcher; a new
     current.replace(/ [0-9a-f]{16} -->/, ' -->'),
   ]) {
     writeFileSync(file, edited)
-    const e = await mount(cli, other, skills)
+    const e = await mount(cli, other, skills, chose('on'))
     assert.equal(readFileSync(file, 'utf8'), edited)
-    assert.deepEqual(e.state, { on: true, problem: null })
+    assert.deepEqual(e.state, { on: true, problem: null, asked: true })
     await e.worker.deactivate()
     assert.equal(installSkill(skills, skillText(launcherPath(other))), 'edited')
   }
@@ -256,6 +258,7 @@ test('the skill is written only under an existing ~/.claude that resolves inside
   assert.deepEqual(a.state, {
     on: false,
     problem: '~/.claude is missing, so Claude Code has not run here',
+    asked: false,
   })
   await assert.rejects(
     () => a.worker.request('kanban.setAgents', { on: true }),
@@ -275,6 +278,7 @@ test('the skill is written only under an existing ~/.claude that resolves inside
     assert.deepEqual(b.state, {
       on: false,
       problem: '~/.claude/skills is outside your home folder',
+      asked: false,
     })
     await assert.rejects(
       () => b.worker.request('kanban.setAgents', { on: true }),
@@ -288,8 +292,8 @@ test('the skill is written only under an existing ~/.claude that resolves inside
   const dot = sandbox('kanban-skill-i-', false)
   mkdirSync(join(dot.home, 'dotfiles', 'claude'), { recursive: true })
   symlinkSync(join(dot.home, 'dotfiles', 'claude'), join(dot.home, '.claude'))
-  const c = await mount(dot.cli, dot.store, dot.skills)
-  assert.deepEqual(c.state, { on: true, problem: null })
+  const c = await mount(dot.cli, dot.store, dot.skills, chose('on'))
+  assert.deepEqual(c.state, { on: true, problem: null, asked: true })
   assert.ok(existsSync(join(dot.home, 'dotfiles', 'claude', 'skills', 'agent-kanban', 'SKILL.md')))
   await c.worker.deactivate()
 })
@@ -306,17 +310,18 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
   const a = await mount(cli, store, skills)
   assert.deepEqual(readdirSync(target), [])
   assert.ok(lstatSync(join(skills, 'agent-kanban')).isSymbolicLink())
-  assert.deepEqual(a.state, { on: false, problem })
+  assert.deepEqual(a.state, { on: false, problem, asked: false })
   await assert.rejects(
     () => a.worker.request('kanban.setAgents', { on: true }),
     /leaves the skill alone: something else/,
   )
-  await assert.rejects(
-    () => a.worker.request('kanban.setAgents', { on: false }),
-    /leaves the skill alone: something else/,
-  )
-  // A refused Remove keeps no choice.
-  assert.ok(!(main.AGENTS_KEY in a.host.data().storage))
+  // Turning off with something else in the way keeps only the choice.
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
+    on: false,
+    problem,
+    asked: true,
+  })
+  assert.equal(a.host.data().storage[main.AGENTS_KEY], 'off')
   assert.deepEqual(readdirSync(target), [])
   assert.ok(lstatSync(join(skills, 'agent-kanban')).isSymbolicLink())
   await a.worker.deactivate()
@@ -330,7 +335,7 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
   const b = await mount(cli, store, skills)
   assert.equal(readFileSync(elsewhere, 'utf8'), 'mine\n')
   assert.ok(lstatSync(join(skills, 'agent-kanban', 'SKILL.md')).isSymbolicLink())
-  assert.deepEqual(b.state, { on: false, problem })
+  assert.deepEqual(b.state, { on: false, problem, asked: false })
   await b.worker.deactivate()
 
   // A skill of the same name that someone else wrote.
@@ -345,16 +350,60 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
     readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8'),
     '---\nname: agent-kanban\n---\nsomeone else\n',
   )
-  assert.deepEqual(c.state, { on: false, problem })
-  await assert.rejects(
-    () => c.worker.request('kanban.setAgents', { on: false }),
-    /leaves the skill alone/,
-  )
+  assert.deepEqual(c.state, { on: false, problem, asked: false })
+  await c.worker.request('kanban.setAgents', { on: false })
   assert.ok(existsSync(join(skills, 'agent-kanban', 'SKILL.md')))
   await c.worker.deactivate()
 })
 
-test('Remove deletes only the skill and is kept across restarts until Add writes it again', async () => {
+test('with no stored choice a start writes nothing under the skills folder, and the panel is told it has not asked', async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-u-')
+  const a = await mount(cli, store, skills)
+  assert.deepEqual(a.state, { on: false, problem: null, asked: false })
+  assert.ok(!existsSync(skills))
+  // The launcher is written regardless.
+  assert.ok(existsSync(launcherPath(store)))
+  assert.deepEqual(a.host.data().storage, {})
+  await a.worker.deactivate()
+})
+
+test('turning on writes the skill and stores the choice, and only then does a start refresh an unedited older copy', async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-on-')
+  const file = join(skills, 'agent-kanban', 'SKILL.md')
+  const a = await mount(cli, store, skills)
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
+    on: true,
+    problem: null,
+    asked: true,
+  })
+  assert.equal(readFileSync(file, 'utf8'), skillText(launcherPath(store)))
+  assert.equal(a.host.data().storage[main.AGENTS_KEY], 'on')
+  await a.worker.deactivate()
+
+  const current = skillText(launcherPath(store))
+  const older = marked(bodyOf(current).replace('Run ', 'Please run '), SKILL_VERSION - 1)
+  writeFileSync(file, older)
+  const b = await mount(cli, store, skills, a.host.data().storage)
+  assert.equal(readFileSync(file, 'utf8'), current)
+  await b.worker.deactivate()
+
+  // An edited copy is kept even while the choice is on.
+  const edited = `${bodyOf(marked(bodyOf(current), SKILL_VERSION - 1))}Mine.\n<!-- agent-kanban-skill ${SKILL_VERSION - 1} ${'0'.repeat(16)} -->\n`
+  writeFileSync(file, edited)
+  const c = await mount(cli, store, skills, chose('on'))
+  assert.equal(readFileSync(file, 'utf8'), edited)
+  await c.worker.deactivate()
+
+  // A failed write leaves the person unasked.
+  const d = sandbox('kanban-skill-on-f-')
+  writeFileSync(d.skills, 'a file where the folder should be\n')
+  const f = await mount(d.cli, d.store, d.skills)
+  await assert.rejects(() => f.worker.request('kanban.setAgents', { on: true }))
+  assert.ok(!(main.AGENTS_KEY in f.host.data().storage))
+  await f.worker.deactivate()
+})
+
+test('Not now stores off without writing, is kept across restarts, and the switch still turns it on', async () => {
   const { store, skills, cli } = sandbox('kanban-skill-r-')
   mkdirSync(join(skills, 'other'), { recursive: true })
   writeFileSync(join(skills, 'other', 'SKILL.md'), 'other\n')
@@ -362,45 +411,92 @@ test('Remove deletes only the skill and is kept across restarts until Add writes
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
     on: false,
     problem: null,
+    asked: true,
   })
-  assert.ok(!existsSync(join(skills, 'agent-kanban')))
   assert.deepEqual(readdirSync(skills), ['other'])
-  assert.equal(a.host.data().storage[main.AGENTS_KEY], 'removed')
-  // The launcher stays: Send to agent and kanban show still name it.
-  assert.ok(existsSync(launcherPath(store)))
+  assert.equal(a.host.data().storage[main.AGENTS_KEY], 'off')
   await assert.rejects(
     () => a.worker.request('kanban.setAgents', { on: 'yes' } as any),
     /on must be true or false/,
   )
   await a.worker.deactivate()
 
-  // A restart with the choice stored does not put it back.
   const b = await mount(cli, store, skills, a.host.data().storage)
-  assert.deepEqual(b.state, { on: false, problem: null })
-  assert.ok(!existsSync(join(skills, 'agent-kanban')))
+  assert.deepEqual(b.state, { on: false, problem: null, asked: true })
+  assert.deepEqual(readdirSync(skills), ['other'])
   assert.deepEqual(await b.worker.request('kanban.setAgents', { on: true }), {
     on: true,
     problem: null,
+    asked: true,
   })
   assert.equal(
     readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8'),
     skillText(launcherPath(store)),
   )
-  assert.ok(!(main.AGENTS_KEY in b.host.data().storage))
+  assert.equal(b.host.data().storage[main.AGENTS_KEY], 'on')
   await b.worker.deactivate()
 
-  // Something else left in the skill's folder stays, with the folder.
+  // Turning off deletes only the skill; something else left in its folder stays, with the folder.
   writeFileSync(join(skills, 'agent-kanban', 'notes.txt'), 'kept\n')
-  const c = await mount(cli, store, skills)
+  const c = await mount(cli, store, skills, b.host.data().storage)
   await c.worker.request('kanban.setAgents', { on: false })
   assert.deepEqual(readdirSync(join(skills, 'agent-kanban')), ['notes.txt'])
+  assert.deepEqual(readdirSync(skills).sort(), ['agent-kanban', 'other'])
   await c.worker.deactivate()
+})
+
+test('an Agent Kanban copy with no stored choice shows as on and is not refreshed; a stored removed counts as asked, and a copy still on disk shows as on', async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-x-')
+  const file = join(skills, 'agent-kanban', 'SKILL.md')
+  mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
+  const older = marked(
+    bodyOf(skillText(launcherPath(store))).replace('Run ', 'Please run '),
+    SKILL_VERSION - 1,
+  )
+  writeFileSync(file, older)
+  const a = await mount(cli, store, skills)
+  assert.deepEqual(a.state, { on: true, problem: null, asked: false })
+  assert.equal(readFileSync(file, 'utf8'), older)
+  await a.worker.deactivate()
+
+  rmSync(join(skills, 'agent-kanban'), { recursive: true })
+  const b = await mount(cli, store, skills, chose('removed'))
+  assert.deepEqual(b.state, { on: false, problem: null, asked: true })
+  assert.ok(!existsSync(join(skills, 'agent-kanban')))
+  await b.worker.deactivate()
+
+  // A copy still in place shows as on whatever the stored choice, and a start leaves it as it is.
+  mkdirSync(join(skills, 'agent-kanban'))
+  writeFileSync(file, older)
+  for (const choice of ['removed', 'off']) {
+    const c = await mount(cli, store, skills, chose(choice))
+    assert.deepEqual(c.state, { on: true, problem: null, asked: true })
+    assert.equal(readFileSync(file, 'utf8'), older)
+    await c.worker.deactivate()
+  }
+})
+
+test('with a problem, Not now still stores off and turning on is refused', async () => {
+  const none = sandbox('kanban-skill-p-', false)
+  const a = await mount(none.cli, none.store, none.skills)
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
+    on: false,
+    problem: '~/.claude is missing, so Claude Code has not run here',
+    asked: true,
+  })
+  assert.equal(a.host.data().storage[main.AGENTS_KEY], 'off')
+  await assert.rejects(
+    () => a.worker.request('kanban.setAgents', { on: true }),
+    /leaves the skill alone/,
+  )
+  assert.ok(!existsSync(join(none.home, '.claude')))
+  await a.worker.deactivate()
 })
 
 test('a worker given a store and no skills folder writes no skill', async () => {
   const { store, cli } = sandbox('kanban-skill-n-')
   const { worker, state } = await mount(cli, store, null)
-  assert.deepEqual(state, { on: false, problem: 'no skills folder' })
+  assert.deepEqual(state, { on: false, problem: 'no skills folder', asked: false })
   await assert.rejects(() => worker.request('kanban.setAgents', { on: true }), /no skills folder/)
   await worker.deactivate()
 })

@@ -54,6 +54,7 @@ import {
   detailSkeletonHtml,
   emptyHtml,
   errorHtml,
+  setupHtml,
   footFocus,
   footHtml,
   groupHtml,
@@ -732,6 +733,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     renderDialog()
     menus.sync()
     placeFocus()
+    const setup = $('setup-slot')
+    if (setup) {
+      const html = setupHtml(state.agents, state.agentsBusy, state.agentsError)
+      if (setup.dataset.html !== html) {
+        setup.innerHTML = html
+        setup.dataset.html = html
+      }
+    }
     const foot = $('foot')
     if (foot) {
       const updated = state.updated
@@ -960,6 +969,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'agents-off':
       case 'agents-on':
         return void store.setAgents(t.dataset.action === 'agents-on')
+      case 'agents-later':
+        return void store.setAgents(false)
       case 'retry':
       case 'refresh':
         return void store.load()

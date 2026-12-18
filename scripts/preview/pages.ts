@@ -301,7 +301,9 @@ const guardSending: Sending = {
 }
 
 const boardInfo = { name: 'web-app', file: '/demo/web-app/.agent-kanban/board.json' }
-const agents = { on: true, problem: null }
+const agents = { on: true, problem: null, asked: true }
+/** The first run: nothing chosen yet. */
+const unasked = { on: false, problem: null, asked: false }
 const opts = { showAll: false, project: false }
 
 /** Fills the element `#id` of a page shell: the markup goes right after its opening tag. */
@@ -480,6 +482,11 @@ export function builders(cssUrl: string) {
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
     }
     h = fill(h, 'list', list)
+    h = fill(
+      h,
+      'setup-slot',
+      v.setupHtml(foot.agents ?? agents, foot.busy ?? false, foot.error ?? ''),
+    )
     h = fill(
       h,
       'foot',
@@ -1103,7 +1110,7 @@ export function renderPages(cssUrl: string): Page[] {
         360,
         640,
         'aria-checked="false"',
-        sidebar({ foot: { agents: { on: false, problem: null } } }),
+        sidebar({ foot: { agents: { on: false, problem: null, asked: true } } }),
       ),
       page('sidebar-foot-busy', 360, 640, 'disabled></button>', sidebar({ foot: { busy: true } })),
       page(
@@ -1113,7 +1120,11 @@ export function renderPages(cssUrl: string): Page[] {
         'is not Agent Kanban',
         sidebar({
           foot: {
-            agents: { on: false, problem: "~/.claude/skills/agent-kanban is not Agent Kanban's" },
+            agents: {
+              on: false,
+              problem: "~/.claude/skills/agent-kanban is not Agent Kanban's",
+              asked: true,
+            },
           },
         }),
       ),
@@ -1124,9 +1135,44 @@ export function renderPages(cssUrl: string): Page[] {
         'class="foot-error"',
         sidebar({
           foot: {
-            agents: { on: false, problem: null },
+            agents: { on: false, problem: null, asked: true },
             error: 'Could not add the skill: EACCES: permission denied',
           },
+        }),
+      ),
+    ].flatMap(themed),
+    // Sidebar setup card: the first-run offer of the Claude skill, over the foot's off line.
+    ...[
+      page('sidebar-setup', 360, 640, 'class="setup"', sidebar({ foot: { agents: unasked } })),
+      page(
+        'sidebar-setup-problem',
+        360,
+        640,
+        'class="setup-problem"',
+        sidebar({
+          foot: {
+            agents: {
+              on: false,
+              problem: '~/.claude is missing, so Claude Code has not run here',
+              asked: false,
+            },
+          },
+        }),
+      ),
+      page(
+        'sidebar-setup-busy',
+        360,
+        640,
+        'class="btn primary" type="button" data-action="agents-on" disabled',
+        sidebar({ foot: { agents: unasked, busy: true } }),
+      ),
+      page(
+        'sidebar-setup-error',
+        360,
+        640,
+        'class="setup-error"',
+        sidebar({
+          foot: { agents: unasked, error: 'Could not add the skill: EACCES: permission denied' },
         }),
       ),
     ].flatMap(themed),

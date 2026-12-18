@@ -1121,6 +1121,56 @@ html:has(.surface-sidebar) {
   flex: none;
 }
 
+/* The panel's first-run card: the foot's own border and radius pattern, above the list. */
+.setup {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+.setup-title {
+  margin: 0;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.setup-text,
+.setup-problem,
+.setup-error {
+  margin: 0;
+}
+
+.setup-text code {
+  color: var(--fg);
+  font: 11px var(--mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-error {
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
+  overflow-wrap: anywhere;
+}
+
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-problem {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+
 .foot-error {
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 75%, var(--fg));

@@ -492,6 +492,27 @@ const SKILL_TIP = [
   '• checks the board before chasing a problem a card may cover',
 ].join('\n')
 
+/** Whether the panel offers to turn agents on: the worker answered, agents do not know about the
+ * boards and the person has not chosen yet. */
+export function setupShown(agents: AgentsState | null): boolean {
+  return !!agents && !agents.on && !agents.asked
+}
+
+/** The panel's first-run card that offers the Claude skill, near the top. A problem takes the place of
+ * Turn on; a failed press shows its message here, and the footer leaves it out then. Empty when it is
+ * not shown. */
+export function setupHtml(agents: AgentsState | null, busy: boolean, error: string): string {
+  if (!agents || !setupShown(agents)) return ''
+  const off = busy ? ' disabled' : ''
+  const turnOn = agents.problem
+    ? `<p class="setup-problem">${esc(agents.problem)}</p>`
+    : `<button class="btn primary" type="button" data-action="agents-on"${off}>Turn on</button>`
+  const failed = error ? `<p class="setup-error" role="alert">${esc(error)}</p>` : ''
+  return `<section class="setup" aria-labelledby="setup-title"><h2 class="setup-title" id="setup-title">Let agents use your boards</h2><p class="setup-text">In any Claude Code session, asking Claude to “track this” or to “work web-12” reaches the board. Turning this on writes one file, <code>${SKILL_PATH}/SKILL.md</code>, which the switch at the bottom of the panel removes.</p>${failed}<div class="setup-actions">${turnOn}<button class="btn ghost" type="button" data-action="agents-later"${off}>Not now</button></div></section>`
+}
+
+const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
+
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's Claude skill),
  * with a switch that adds or removes the skill, in every state. Nothing for the agents line until
@@ -504,7 +525,8 @@ export function footHtml(
   error: string,
 ): string {
   const parts = updated && listed ? [`<div class="foot-time">${esc(updated)}</div>`] : []
-  const failed = error ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
+  const failed =
+    error && !setupShown(agents) ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
   if (agents?.problem) {
     parts.push(
       `<div class="foot-agents is-off" title="Agent Kanban writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
@@ -517,12 +539,12 @@ export function footHtml(
           'Removes the skill: Claude stops adding or working cards on its own. Cards sent with Send to agent still work, since the message carries the instructions.',
         ]
       : [
-          "Agents don't know about your boards",
+          "Agents don't know about your boards: they won't add or work cards",
           'agents-on',
           'Adds the skill, so Claude can keep your boards in any Claude Code session: when you ask it to track work, name a card or mention your board.',
         ]
     parts.push(
-      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(SKILL_TIP)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
+      `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
   }
   return parts.join('') + failed

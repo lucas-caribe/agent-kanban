@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
+  AgentsState,
   BoardRef,
   Card,
   LiveSessions,
@@ -260,7 +261,8 @@ const lstatOrNull = (p: string) => {
   }
 }
 
-/** Storage key of the person's choice that agents do not know about the boards (`removed`). */
+/** Storage key of the person's choice about the Claude skill: `on` or `off` (a stored `removed`, from
+ * older installs, counts as `off`); absent while they have not been asked. */
 export const AGENTS_KEY = 'agents.skill'
 /** Storage key of what a new agent starts as, `chat` or `terminal` (absent or unknown: `chat`). */
 export const SURFACE_KEY = 'send.surface'
@@ -284,7 +286,7 @@ export default function activate(
 
   // Agents find the boards through two files this worker keeps: the launcher, rewritten on every
   // start so it runs this copy of the CLI, and the Claude skill that sends them to `kanban prime`,
-  // unless the person removed it from the panel.
+  // which is written and refreshed only while the person's stored choice is `on`.
   /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. */
   const agentCli = (): string => {
     const launcher = launcherPath(home())
@@ -305,7 +307,7 @@ export default function activate(
     }
     if (!skills) return
     try {
-      if ((await orca.storage.get(AGENTS_KEY)) === 'removed') return
+      if ((await orca.storage.get(AGENTS_KEY)) !== 'on') return
       installAgents()
     } catch (raw) {
       const e = raw as Failure
@@ -325,10 +327,12 @@ export default function activate(
       : null
   }
   /** Whether agents know about the boards: the skill is Agent Kanban's and in place. */
-  async function agents(): Promise<{ on: boolean; problem: string | null }> {
+  async function agents(): Promise<AgentsState> {
     await agentsReady
     const problem = blocked()
-    return { on: !problem && skillState(skills!).kind === 'ours', problem }
+    const choice = await orca.storage.get(AGENTS_KEY)
+    const asked = choice === 'on' || choice === 'off' || choice === 'removed'
+    return { on: !problem && skillState(skills!).kind === 'ours', problem, asked }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */
   const known = new Map<string, Resolved>()
@@ -1192,20 +1196,23 @@ export default function activate(
   })
 
   orca.panels.handle('kanban.agents', () => agents())
-  // Remove deletes only Agent Kanban's skill folder and keeps the choice, so a restart does not put it
-  // back; Add forgets the choice and writes the skill again.
+  // Turning on writes the skill, then stores `on`, so a failed write leaves the person unasked. Turning
+  // off stores `off` and deletes only Agent Kanban's skill folder (when something else stands at the
+  // path there is nothing of ours to delete); a start never writes under the skills folder after that.
   orca.panels.handle('kanban.setAgents', async ({ on }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
     const problem = blocked()
-    if (problem) throw new Error(`Agent Kanban leaves the skill alone: ${problem}`)
     if (on) {
-      await orca.storage.delete(AGENTS_KEY)
+      if (problem) throw new Error(`Agent Kanban leaves the skill alone: ${problem}`)
       installAgents()
+      await orca.storage.set(AGENTS_KEY, 'on')
     } else {
-      await orca.storage.set(AGENTS_KEY, 'removed')
-      removeSkill(skills!)
-      orca.log('agent skill: removed')
+      await orca.storage.set(AGENTS_KEY, 'off')
+      if (!problem) {
+        removeSkill(skills!)
+        orca.log('agent skill: removed')
+      }
     }
     return agents()
   })
