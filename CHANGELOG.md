@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.8.0...v0.9.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* Remove roadmap boards ([#74](https://github.com/lucas-caribe/agent-kanban/issues/74))
+
+### Features
+
+* Replace Create board with steps to ask an agent ([#72](https://github.com/lucas-caribe/agent-kanban/issues/72)) ([275d5ff](https://github.com/lucas-caribe/agent-kanban/commit/275d5ff1f850322f4325b1746d285917528c613b))
+
+
+### Bug Fixes
+
+* Remove roadmap boards ([#74](https://github.com/lucas-caribe/agent-kanban/issues/74)) ([f1621f6](https://github.com/lucas-caribe/agent-kanban/commit/f1621f6b9396ff4eaa9d5db20510ab7ce89a381e))
+* Write the Claude skill only after opt-in ([#71](https://github.com/lucas-caribe/agent-kanban/issues/71)) ([99128b6](https://github.com/lucas-caribe/agent-kanban/commit/99128b6273dea9491866ba0fc7035f169406af0b))
+
 ## [0.8.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.7.0...v0.8.0) (2026-12-16)
 
 
