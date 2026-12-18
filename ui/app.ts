@@ -60,6 +60,7 @@ import {
   groupHtml,
   ICON,
   noBoardHtml,
+  noBoardSteps,
   noFollowHtml,
   projectMenuGroups,
   sendDialogHtml,
@@ -325,9 +326,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
               : '<div class="summary"><div class="bar"></div><div class="summary-line"><span class="sk sk-text"></span></div></div>'),
     )
     paint($('phases'), surface === 'tab' ? steps : '')
-    // With no board, Open creates one in a local workspace.
+    // With no board there is nothing to open: agents create boards.
     const openTab = $<HTMLButtonElement>('open-tab')
-    if (openTab) openTab.disabled = noBoard && !state.workspace?.local
+    if (openTab) openTab.disabled = noBoard
     const searchToggle = $<HTMLButtonElement>('search-toggle')
     if (searchToggle) searchToggle.disabled = noBoard || waiting
     const search = $<HTMLInputElement>('search')
@@ -365,7 +366,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
     if (!state.board) {
       paint($('tabs'), '')
-      paint(list, noBoardHtml(state.workspace))
+      paint(list, noBoardHtml(state.workspace, state.agents, state.agentsBusy, state.agentsError))
       return
     }
     if (unpicked()) {
@@ -405,7 +406,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     if (!state.board) {
-      paint(board, `<div class="board-message">${noBoardHtml(state.workspace)}</div>`)
+      paint(
+        board,
+        `<div class="board-message">${noBoardHtml(state.workspace, state.agents, state.agentsBusy, state.agentsError)}</div>`,
+      )
       return
     }
     // A drag holds the card it started on: the board waits for the drop to redraw.
@@ -657,6 +661,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       $('dialog-box')?.focus({ preventScroll: true })
   }
   let footFocusPending = false
+  /** The buttons of the setup card and of the no-board screen's Turn on step. */
+  const setupButton = (action?: string) => {
+    const at = action === undefined ? '[data-action]' : `[data-action="${action}"]`
+    return `.setup ${at}, .no-board .step ${at}`
+  }
   /** The setup card's button (its `data-action`) that waits for focus after a repaint. */
   let setupFocusPending: string | null = null
 
@@ -727,6 +736,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     ;(back as HTMLElement | null)?.focus({ preventScroll: true })
   }
   function render() {
+    // The setup buttons (the card's, or the no-board steps') that have focus, read before a repaint
+    // drops it.
+    const focused = document.activeElement
+    const pressed = focused?.closest<HTMLElement>(setupButton())?.dataset.action
+    const active = pressed ? 'button' : !focused || focused === document.body ? 'body' : 'other'
     followFocus()
     renderHeader(state.cards ?? [])
     if (surface === 'sidebar') renderList()
@@ -736,32 +750,28 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     menus.sync()
     placeFocus()
     const setup = $('setup-slot')
-    if (setup) {
-      const html = setupHtml(state.agents, state.agentsBusy, state.agentsError)
-      const pressed =
-        document.activeElement?.closest<HTMLElement>('.setup [data-action]')?.dataset.action
-      const a = document.activeElement
-      const active = pressed ? 'button' : !a || a === document.body ? 'body' : 'other'
-      const want = pressed ?? setupFocusPending
-      if (setup.dataset.html !== html) {
-        setup.innerHTML = html
-        setup.dataset.html = html
-      }
-      // A press on the card's buttons repaints them; focus goes to their replacement, or to the
-      // footer's switch once the card is gone.
-      const btn = want
-        ? setup.querySelector<HTMLButtonElement>(`.setup [data-action="${want}"]`)
-        : null
-      if (want) {
-        const keep = footFocus(
-          btn ? active : 'other',
-          setupFocusPending !== null,
-          !!btn && !btn.disabled,
-        )
-        setupFocusPending = keep.pending ? want : null
-        if (keep.focus) btn?.focus({ preventScroll: true })
-        else if (!btn && !setup.querySelector('.setup') && active !== 'other')
-          footFocusPending = true
+    // While the no-board steps show, they offer the skill in the card's place.
+    const steps = noBoardSteps(!!state.cards, !!state.board, state.workspace)
+    const html = steps ? '' : setupHtml(state.agents, state.agentsBusy, state.agentsError)
+    if (setup && setup.dataset.html !== html) {
+      setup.innerHTML = html
+      setup.dataset.html = html
+    }
+    // A press on one of these buttons repaints it; focus goes to its replacement, or once it is gone
+    // to the footer's switch, or in the tab (no footer) to the no-board screen.
+    const want = pressed ?? setupFocusPending
+    if (want) {
+      const btn = document.querySelector<HTMLButtonElement>(setupButton(want))
+      const keep = footFocus(
+        btn ? active : 'other',
+        setupFocusPending !== null,
+        !!btn && !btn.disabled,
+      )
+      setupFocusPending = keep.pending ? want : null
+      if (keep.focus) btn?.focus({ preventScroll: true })
+      else if (!btn && !document.querySelector(setupButton()) && active !== 'other') {
+        if ($('foot')) footFocusPending = true
+        else document.querySelector<HTMLElement>('.no-board')?.focus({ preventScroll: true })
       }
     }
     const foot = $('foot')
@@ -769,7 +779,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       const updated = state.updated
         ? `Board updated ${friendlyDate(state.updated).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}`
         : ''
-      const html = footHtml(updated, listed, state.agents, state.agentsBusy, state.agentsError)
+      // A failed press shows in the Turn on step while that step is there, not twice.
+      const error = steps && state.agents && !state.agents.on ? '' : state.agentsError
+      const html = footHtml(updated, listed, state.agents, state.agentsBusy, error)
       const a = document.activeElement
       const active = a?.closest('.foot-switch')
         ? 'button'
@@ -987,8 +999,6 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'dismiss':
         state.error = ''
         return render()
-      case 'init':
-        return void store.init()
       case 'agents-off':
       case 'agents-on':
         return void store.setAgents(t.dataset.action === 'agents-on')
@@ -1424,6 +1434,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   } catch {}
 
   orca.plugin.on('kanban.changed', (e) => void store.changed(e.mtime, e.board))
+  orca.plugin.on('kanban.agents.changed', (e) => store.agentsChanged(e))
   // Another workspace in focus may show another board; a bound tab keeps its own.
   let workspaceId: string | undefined
   try {
@@ -1466,8 +1477,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const reopen = await stored(openKey, isOpen, null)
   if (reopen) state.openId = reopen.id
   render()
-  // Only the panel has the footer that says whether agents know about the boards.
-  if ($('foot')) void store.loadAgents()
+  // The panel's footer and setup card, and the no-board screen's steps, depend on it.
+  void store.loadAgents()
   await store.load()
   if (reopen && state.cards && (!state.detail || state.board?.file !== reopen.board)) {
     store.closeDetail()

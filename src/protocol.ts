@@ -239,9 +239,8 @@ declare module 'orca' {
       input: { id: string; verdict: string; board: string; rev?: string }
       output: WriteResult
     }
-    /** `kanban init` in the focused workspace's folder, when no registered folder holds it. */
-    'kanban.init': { output: { board: BoardRef } }
-    /** Opens the board in a tab on the placeholder in the focused workspace's own folder, creating the board first when none exists (the panel's open-tab button). */
+    /** Opens the board in a tab on the placeholder in the focused workspace's own folder (the panel's
+     * open-tab button). Refused, creating nothing, when no board sits at or above that folder. */
     'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
@@ -306,7 +305,9 @@ declare module 'orca' {
     }
   }
   interface PluginPanelEvents {
-    /** Posted after the worker's own writes and when it creates a board. */
+    /** Posted after the worker's own writes. */
     'kanban.changed': { mtime: number; board: string | null }
+    /** Posted after `kanban.setAgents`, so every page shows the same skill state. */
+    'kanban.agents.changed': AgentsState
   }
 }

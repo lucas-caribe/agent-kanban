@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -329,7 +330,7 @@ nodeTest('real CLI on a temp board: move, note, close', { skip: !existsSync(REAL
   await worker.deactivate()
 })
 
-test('each workspace shows the board of the nearest registered folder at or above it; none offers kanban init in its folder', async () => {
+test('each workspace shows the board of the nearest registered folder at or above it; none shows the no-board state', async () => {
   const root = mkdtempSync(join(tmpdir(), 'board-ws-'))
   const studio = join(root, 'studio')
   const repo = join(studio, 'site-backend')
@@ -425,12 +426,12 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
   assert.equal(none.board, null)
   assert.deepEqual(none.cards, [])
   assert.deepEqual(none.workspace, { name: 'bare', root: bare, local: true, repo: basename(bare) })
-  const made: any = await worker.request('kanban.init')
-  assert.equal(made.board.file, join(STORE, 'bare-ws.json'))
-  const init = calls().find((c: any) => c.a[0] === 'init')
-  assert.equal(init.cwd, realpathSync(bare))
-  assert.equal(init.file, null)
-  await assert.rejects(() => worker.request('kanban.init'), /already has a board/)
+  // The plugin creates no board: there is no init handler.
+  await assert.rejects(() => worker.request('kanban.init' as any))
+  assert.equal(
+    calls().some((c: any) => c.a[0] === 'init'),
+    false,
+  )
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
@@ -496,151 +497,59 @@ test('kanban.openTab in a folder below a registered one writes its own placehold
   await worker.deactivate()
 })
 
-test('kanban.openTab creates the board at the workspace root when none exists, then opens the placeholder', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'board-open-new-')))
-  const log = join(root, 'calls.json')
-  // A stand-in CLI whose init registers its working folder, as the real one does.
-  writeFileSync(
-    CLI,
-    `#!/usr/bin/env node
-const fs = require('fs'); const a = process.argv.slice(2)
-const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
-calls.push({ a, cwd: process.cwd() }); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
-if (a[0] === 'init') {
-  const reg = process.env.KANBAN_HOME + '/registry.json'
-  const all = fs.existsSync(reg) ? JSON.parse(fs.readFileSync(reg)) : {}
-  fs.writeFileSync(reg, JSON.stringify({ ...all, [process.cwd()]: 'fresh-ws' }))
-  fs.writeFileSync(process.env.KANBAN_HOME + '/fresh-ws.json', JSON.stringify({ updated: 'i', cards: [] }))
-}
-if (a[0] === 'list') console.log(JSON.stringify({ updated: 'i', cards: [] }))
-`,
-  )
+test('kanban.openTab in a folder with no board rejects with the no-board message and writes nothing', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'board-open-none-')))
+  const log = join(root, '..', `${basename(root)}-calls.json`)
+  writeFileSync(CLI, `#!/bin/sh\necho "$1" >> ${JSON.stringify(log)}\n`)
   chmodSync(CLI, 0o755)
   const workspaces: Ws[] = [
-    { id: 'w-fresh', kind: 'folder', name: 'fresh', path: root, branch: null, hostId: 'local' },
+    { id: 'w-bare', kind: 'folder', name: 'bare', path: root, branch: null, hostId: 'local' },
   ]
-  const host = hostOf(workspaces, () => 'w-fresh', { 'editor.open': () => ({ opened: true }) })
+  const host = hostOf(workspaces, () => 'w-bare', { 'editor.open': () => ({ opened: true }) })
   const worker = await mountWorker(stubbed, { host })
-  const opened: any = await worker.request('kanban.openTab')
-  assert.deepEqual(opened, { opened: true, workspaceId: 'w-fresh' })
-  const inits = JSON.parse(readFileSync(log, 'utf8')).filter((c: any) => c.a[0] === 'init')
-  assert.deepEqual(inits, [{ a: ['init'], cwd: root }])
-  assert.equal(worker.posts.filter((p) => p.event === 'kanban.changed').length, 1)
+  const registry = join(STORE, 'registry.json')
+  const before = existsSync(registry) ? readFileSync(registry, 'utf8') : null
+  const boards = readdirSync(STORE).sort()
+  await assert.rejects(
+    () => worker.request('kanban.openTab'),
+    /^Error: bare has no board yet: ask an agent to track work there$/,
+  )
+  assert.equal(existsSync(log), false)
+  assert.equal(existsSync(registry) ? readFileSync(registry, 'utf8') : null, before)
+  assert.deepEqual(readdirSync(STORE).sort(), boards)
+  assert.equal(existsSync(join(root, '.agent-kanban')), false)
+  assert.deepEqual(host.callsOf('editor.open'), [])
   assert.deepEqual(
-    JSON.parse(readFileSync(join(root, '.agent-kanban', 'Agent Kanban'), 'utf8')).root,
-    root,
-  )
-  assert.deepEqual(host.callsOf('editor.open'), [
-    { workspaceId: 'w-fresh', path: '.agent-kanban/Agent Kanban' },
-  ])
-  const list: any = await worker.request('kanban.list')
-  assert.equal(list.board.file, join(STORE, 'fresh-ws.json'))
-  // The board now exists: opening again creates nothing.
-  await worker.request('kanban.openTab')
-  assert.equal(
-    JSON.parse(readFileSync(log, 'utf8')).filter((c: any) => c.a[0] === 'init').length,
-    1,
+    worker.posts.filter((p) => p.event === 'kanban.changed'),
+    [],
   )
   await worker.deactivate()
 })
 
-test('overlapping kanban.openTab requests run one after another: one init, both open the same placeholder, no error', async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'board-open-twice-')))
-  const log = join(root, 'calls.json')
-  writeFileSync(
-    CLI,
-    `#!/usr/bin/env node
-const fs = require('fs'); const a = process.argv.slice(2)
-const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
-calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
-if (a[0] === 'init') {
-  const reg = process.env.KANBAN_HOME + '/registry.json'
-  const all = fs.existsSync(reg) ? JSON.parse(fs.readFileSync(reg)) : {}
-  fs.writeFileSync(reg, JSON.stringify({ ...all, [process.cwd()]: 'twice-ws' }))
-  fs.writeFileSync(process.env.KANBAN_HOME + '/twice-ws.json', JSON.stringify({ updated: 'i', cards: [] }))
-}
-if (a[0] === 'list') console.log(JSON.stringify({ updated: 'i', cards: [] }))
-`,
-  )
-  chmodSync(CLI, 0o755)
-  const workspaces: Ws[] = [
-    { id: 'w-twice', kind: 'folder', name: 'twice', path: root, branch: null, hostId: 'local' },
-  ]
-  const host = hostOf(workspaces, () => 'w-twice', { 'editor.open': () => ({ opened: true }) })
-  const worker = await mountWorker(stubbed, { host })
-  const both = await Promise.all([
-    worker.request('kanban.openTab'),
-    worker.request('kanban.openTab'),
-  ])
-  assert.deepEqual(both, [
-    { opened: true, workspaceId: 'w-twice' },
-    { opened: true, workspaceId: 'w-twice' },
-  ])
-  const inits = JSON.parse(readFileSync(log, 'utf8')).filter((a: string[]) => a[0] === 'init')
-  assert.equal(inits.length, 1)
-  assert.deepEqual(host.callsOf('editor.open'), [
-    { workspaceId: 'w-twice', path: '.agent-kanban/Agent Kanban' },
-    { workspaceId: 'w-twice', path: '.agent-kanban/Agent Kanban' },
-  ])
-  await worker.deactivate()
-})
-
-/** A stand-in CLI whose init registers its working folder as `name`; it logs each call to `log`. */
-function initStub(log: string, name: string) {
-  writeFileSync(
-    CLI,
-    `#!/usr/bin/env node
-const fs = require('fs'); const a = process.argv.slice(2)
-const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
-calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
-if (a[0] === 'init') {
-  const reg = process.env.KANBAN_HOME + '/registry.json'
-  const all = fs.existsSync(reg) ? JSON.parse(fs.readFileSync(reg)) : {}
-  fs.writeFileSync(reg, JSON.stringify({ ...all, [process.cwd()]: ${JSON.stringify(name)} }))
-  fs.writeFileSync(process.env.KANBAN_HOME + '/' + ${JSON.stringify(name)} + '.json', JSON.stringify({ updated: 'i', cards: [] }))
-}
-if (a[0] === 'list') console.log(JSON.stringify({ updated: 'i', cards: [] }))
-`,
-  )
-  chmodSync(CLI, 0o755)
-}
-
-/** Two local folders: A has no board, B has a registered one. Focus is A until A's init has run, then B. */
-function focusMovesDuringInit() {
+/** Two local folders with boards; focus is A until the first editor.open, then B. */
+function focusMovesDuringOpen() {
   const a = realpathSync(mkdtempSync(join(tmpdir(), 'board-focus-a-')))
   const b = realpathSync(mkdtempSync(join(tmpdir(), 'board-focus-b-')))
+  register(a, JSON.stringify({ updated: 'a', cards: [] }), 'a-ws')
   const bBoard = register(b, JSON.stringify({ updated: 'b', cards: [] }), 'b-ws')
-  const log = join(a, 'calls.json')
-  initStub(log, 'a-ws')
-  const ran = () =>
-    existsSync(log) && JSON.parse(readFileSync(log, 'utf8')).some((c: string[]) => c[0] === 'init')
+  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
+  chmodSync(CLI, 0o755)
+  let opened = false
   const workspaces: Ws[] = [
     { id: 'w-a', kind: 'folder', name: 'a', path: a, branch: null, hostId: 'local' },
     { id: 'w-b', kind: 'folder', name: 'b', path: b, branch: null, hostId: 'local' },
   ]
-  const host = hostOf(workspaces, () => (ran() ? 'w-b' : 'w-a'), {
-    'editor.open': () => ({ opened: true }),
+  const host = hostOf(workspaces, () => (opened ? 'w-b' : 'w-a'), {
+    'editor.open': () => {
+      opened = true
+      return { opened: true }
+    },
   })
-  return { host, a, b, bBoard, aBoard: join(STORE, 'a-ws.json') }
+  return { host, b, bBoard }
 }
 
-test('kanban.openTab keeps the workspace it resolved when focus moves during init', async () => {
-  const { host, a, aBoard } = focusMovesDuringInit()
-  const worker = await mountWorker(stubbed, { host })
-  const opened: any = await worker.request('kanban.openTab')
-  assert.deepEqual(opened, { opened: true, workspaceId: 'w-a' })
-  assert.deepEqual(host.callsOf('editor.open'), [
-    { workspaceId: 'w-a', path: '.agent-kanban/Agent Kanban' },
-  ])
-  assert.equal(JSON.parse(readFileSync(join(a, '.agent-kanban', 'Agent Kanban'), 'utf8')).root, a)
-  const changed = worker.posts.filter((p) => p.event === 'kanban.changed')
-  assert.equal(changed.length, 1)
-  assert.equal((changed[0].payload as any).board, aBoard)
-  await worker.deactivate()
-})
-
 test('a kanban.openTab request after focus moved opens its own workspace, not the earlier result', async () => {
-  const { host, b, bBoard } = focusMovesDuringInit()
+  const { host, b, bBoard } = focusMovesDuringOpen()
   const worker = await mountWorker(stubbed, { host })
   const both = await Promise.all([
     worker.request('kanban.openTab'),
@@ -655,7 +564,7 @@ test('a kanban.openTab request after focus moved opens its own workspace, not th
   await worker.deactivate()
 })
 
-test('a workspace on another host has no board here, and no init', async () => {
+test('a workspace on another host has no board here, and cannot open one', async () => {
   // The remote path also exists on this machine, with a board: it must not be read.
   const dir = mkdtempSync(join(tmpdir(), 'board-remote-'))
   const file = register(dir)
@@ -679,7 +588,6 @@ test('a workspace on another host has no board here, and no init', async () => {
   assert.equal(list.board, null)
   assert.deepEqual(list.cards, [])
   assert.deepEqual(list.workspace, { name: 'gpu-box', root: dir, local: false, repo: null })
-  await assert.rejects(() => worker.request('kanban.init'), /local only/)
   await assert.rejects(() => worker.request('kanban.openTab'), /local only/)
   assert.deepEqual(host.callsOf('editor.open'), [])
   await assert.rejects(

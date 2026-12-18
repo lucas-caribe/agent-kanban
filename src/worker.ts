@@ -1,5 +1,5 @@
 // The plugin's worker: finds the board of the focused workspace (or of the folder a tab is bound
-// to), runs the `kanban` CLI for the pages (list, show, init, and the move, note and close writes),
+// to), runs the `kanban` CLI for the pages (list, show, and the move, note and close writes),
 // sends a card to an agent in Orca (Send to agent) and records that session on the card, reads the
 // live state of the sessions on a board's cards, shows and resumes them, and posts `kanban.changed`
 // after its own writes.
@@ -655,34 +655,19 @@ export default function activate(
     return { mtime: mtimeOf(b), board: b?.file ?? null }
   })
 
-  // Create the board: `kanban init` in the given workspace's folder, which the caller resolved from
-  // focus once. The board is read back from that same folder, never from focus.
-  async function createBoard(workspace: Where['workspace']): Promise<Resolved> {
-    if (!workspace) throw new Error('No workspace is focused')
-    if (!workspace.local)
-      throw new Error('Boards are local only: this workspace is on another host')
-    await boardRaw(null, ['init'], workspace.root)
-    const board = remember(boardOf(home(), workspace.root))
-    if (!board) throw new Error('kanban init ran but no board was found')
-    orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
-    return board
-  }
-  // Create board here: only when no board sits at or above the focused workspace's folder. The folder
-  // comes from Orca, never from the page.
-  orca.panels.handle('kanban.init', async () => {
-    const w = await where()
-    if (w.board) throw new Error(`This workspace already has a board: ${w.board.file}`)
-    return { board: ref(await createBoard(w.workspace)) }
-  })
-
   // Agent Kanban: Open. Opens the board in a tab on the placeholder in the focused workspace's own
-  // folder, creating the board first when none sits at or above the workspace. The placeholder (and
-  // its folder's .gitignore) is written when it is missing or names another board root, so the tab
-  // always opens inside the focused workspace, whether its folder is the board's root or below it.
+  // folder. With no board at or above the workspace nothing is created: boards are made by agents
+  // (`kanban init`). The placeholder (and its folder's .gitignore) is written when it is missing or
+  // names another board root, so the tab always opens inside the focused workspace, whether its folder
+  // is the board's root or below it.
   async function openTab() {
     const focus = await focusedEntry()
     if (!focus) throw new Error('No workspace is focused')
-    const b = boardOfWorkspace(focus.workspace).board ?? (await createBoard(focus.workspace))
+    if (!focus.workspace.local)
+      throw new Error('Boards are local only: this workspace is on another host')
+    const b = boardOfWorkspace(focus.workspace).board
+    if (!b)
+      throw new Error(`${focus.workspace.name} has no board yet: ask an agent to track work there`)
     writePlaceholder(real(focus.workspace.root), b.root)
     await orca.host.call('editor.open', {
       workspaceId: focus.id,
@@ -691,7 +676,7 @@ export default function activate(
     return { opened: true as const, workspaceId: focus.id }
   }
   // Requests run one after another, each resolving the focused workspace when its turn comes, so a
-  // double click creates the board once and a request after focus moved opens its own workspace's board.
+  // request after focus moved opens its own workspace's board.
   let opening: Promise<unknown> = Promise.resolve()
   orca.panels.handle('kanban.openTab', () => {
     const run = opening.then(openTab, openTab)
@@ -1214,6 +1199,8 @@ export default function activate(
         orca.log('agent skill: removed')
       }
     }
-    return agents()
+    const state = await agents()
+    orca.panels.post('kanban.agents.changed', state)
+    return state
   })
 }
