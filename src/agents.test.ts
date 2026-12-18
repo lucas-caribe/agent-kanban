@@ -403,6 +403,26 @@ test('turning on writes the skill and stores the choice, and only then does a st
   await f.worker.deactivate()
 })
 
+test('every kanban.setAgents answer is also posted as kanban.agents.changed, and a refused one posts nothing', async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-post-')
+  const a = await mount(cli, store, skills)
+  const posted = () => a.worker.posts.filter((p) => p.event === 'kanban.agents.changed')
+  assert.deepEqual(posted(), [])
+  const on = await a.worker.request('kanban.setAgents', { on: true })
+  assert.deepEqual(
+    posted().map((p) => p.payload),
+    [on],
+  )
+  await a.worker.request('kanban.setAgents', { on: false })
+  assert.deepEqual(
+    posted().map((p) => p.payload),
+    [on, { on: false, problem: null, asked: true }],
+  )
+  await assert.rejects(() => a.worker.request('kanban.setAgents', { on: 'yes' } as any))
+  assert.equal(posted().length, 2)
+  await a.worker.deactivate()
+})
+
 test('Not now stores off without writing, is kept across restarts, and the switch still turns it on', async () => {
   const { store, skills, cli } = sandbox('kanban-skill-r-')
   mkdirSync(join(skills, 'other'), { recursive: true })

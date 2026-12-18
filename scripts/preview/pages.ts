@@ -456,6 +456,7 @@ export function builders(cssUrl: string) {
     if (noBoard) {
       h = swap(h, 'id="search-toggle"', 'id="search-toggle" disabled')
       h = swap(h, 'id="search"', 'id="search" disabled')
+      h = swap(h, 'id="open-tab"', 'id="open-tab" disabled')
     }
     if (search || query) {
       h = swap(h, 'class="search" hidden', 'class="search"')
@@ -466,7 +467,12 @@ export function builders(cssUrl: string) {
     if (all === null) {
       list = load.error ? v.errorHtml(load.error, 'retry') : v.skeletonHtml('rows')
     } else if (!board) {
-      list = v.noBoardHtml({ name: 'web-app', root: '/demo/web-app', local: true })
+      list = v.noBoardHtml(
+        { name: 'web-app', root: '/demo/web-app', local: true },
+        foot.agents ?? agents,
+        foot.busy ?? false,
+        foot.error ?? '',
+      )
     } else {
       const shown = scoped(all, load).filter((c) => matches(c, query))
       const shownCounts = Object.fromEntries(
@@ -485,7 +491,7 @@ export function builders(cssUrl: string) {
     h = fill(
       h,
       'setup-slot',
-      v.setupHtml(foot.agents ?? agents, foot.busy ?? false, foot.error ?? ''),
+      noBoard ? '' : v.setupHtml(foot.agents ?? agents, foot.busy ?? false, foot.error ?? ''),
     )
     h = fill(
       h,
@@ -495,7 +501,8 @@ export function builders(cssUrl: string) {
         listed,
         foot.agents ?? agents,
         foot.busy ?? false,
-        foot.error ?? '',
+        // The Turn on step shows a failed press, so the footer leaves it out.
+        noBoard && !(foot.agents ?? agents).on ? '' : (foot.error ?? ''),
       ),
     )
     if (detail) {
@@ -521,8 +528,11 @@ export function builders(cssUrl: string) {
     dialog = '',
     focus,
     live: liveOn,
+    foot = {},
     ...load
   }: Load & {
+    /** The no-board screen's Turn on step: the skill's state, a write running, its error. */
+    foot?: { agents?: AgentsState; busy?: boolean; error?: string }
     folded?: Status[]
     open?: string
     detail?: string
@@ -533,12 +543,21 @@ export function builders(cssUrl: string) {
   }) => {
     const all = load.cards === undefined ? cards : load.cards
     let h = header(shell('kanban'), load)
-    h = fill(h, 'updated', all ? 'Updated today 11:18' : '')
+    const noBoard = all !== null && load.board === false
+    h = fill(h, 'updated', all && !noBoard ? 'Updated today 11:18' : '')
+    if (noBoard) h = swap(h, 'id="search"', 'id="search" disabled')
     let board: string
     if (all === null) {
       board = load.error
         ? `<div class="board-message">${v.errorHtml(load.error, 'retry')}</div>`
         : v.skeletonHtml('columns')
+    } else if (load.board === false) {
+      board = `<div class="board-message">${v.noBoardHtml(
+        { name: 'web-app', root: '/demo/web-app', local: true },
+        foot.agents ?? agents,
+        foot.busy ?? false,
+        foot.error ?? '',
+      )}</div>`
     } else {
       const columns = (['pending', 'progress', 'review', 'blocked', 'done'] as const)
         .map((s) =>
@@ -1101,7 +1120,77 @@ export function renderPages(cssUrl: string): Page[] {
       'class="empty"',
       sidebar({ query: 'zzz', focus: { id: 'search', value: 'zzz' } }),
     ),
-    page('sidebar-no-board', 360, 600, 'class="empty', sidebar({ board: false })),
+    // The no-board screen: the ask step alone with the skill on, and the two steps with it off.
+    ...[
+      page('sidebar-no-board', 360, 600, 'class="empty no-board"', sidebar({ board: false })),
+      page(
+        'sidebar-no-board-off',
+        360,
+        640,
+        'data-action="agents-on"',
+        sidebar({ board: false, foot: { agents: { on: false, problem: null, asked: false } } }),
+      ),
+      page(
+        'sidebar-no-board-busy',
+        360,
+        640,
+        'data-action="agents-on" disabled',
+        sidebar({
+          board: false,
+          foot: { agents: { on: false, problem: null, asked: false }, busy: true },
+        }),
+      ),
+      page(
+        'sidebar-no-board-problem',
+        360,
+        640,
+        'class="step-problem"',
+        sidebar({
+          board: false,
+          foot: {
+            agents: {
+              on: false,
+              problem: "~/.claude/skills/agent-kanban is not Agent Kanban's",
+              asked: true,
+            },
+          },
+        }),
+      ),
+      page(
+        'sidebar-no-board-error',
+        360,
+        640,
+        'class="step-error"',
+        sidebar({
+          board: false,
+          foot: {
+            agents: { on: false, problem: null, asked: true },
+            error: 'Could not add the skill: EACCES: permission denied',
+          },
+        }),
+      ),
+      page('tab-no-board', 1280, 500, 'class="empty no-board"', tab({ board: false })),
+      page(
+        'tab-no-board-off',
+        1280,
+        560,
+        'data-action="agents-on"',
+        tab({ board: false, foot: { agents: { on: false, problem: null, asked: false } } }),
+      ),
+      page(
+        'tab-no-board-error',
+        1280,
+        560,
+        'class="step-error"',
+        tab({
+          board: false,
+          foot: {
+            agents: { on: false, problem: null, asked: true },
+            error: 'Could not add the skill: EACCES: permission denied',
+          },
+        }),
+      ),
+    ].flatMap(themed),
     // Sidebar footer: after the last card when the cards fill the panel, and each agents state.
     page('sidebar-foot-long', 360, 520, 'class="foot-time"', sidebar({ tab: 'all' })),
     ...[

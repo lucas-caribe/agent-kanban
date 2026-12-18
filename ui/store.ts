@@ -559,6 +559,13 @@ export function createStore(
       }
       emit()
     },
+    /** The worker's word that the skill changed (from either page): it is the newest answer. */
+    agentsChanged(a: AgentsState): void {
+      agentsSeq++
+      state.agents = a
+      state.agentsError = ''
+      emit()
+    },
     /** Add (`on`) or Remove the skill that tells agents about the boards; one at a time. */
     async setAgents(on: boolean): Promise<void> {
       if (state.agentsBusy) return
@@ -574,19 +581,6 @@ export function createStore(
         state.agentsBusy = false
         emit()
       }
-    },
-    /** Create board here: `kanban init` in the focused workspace's folder, then show it. */
-    init(): Promise<void> {
-      return guard(async () => {
-        state.loading = true
-        emit()
-        try {
-          await api.request('kanban.init')
-        } finally {
-          state.loading = false
-        }
-        await load({ quiet: true })
-      })
     },
     /** The status row: moves the open card at once, except onto Done, which opens the Close card
      * dialog (resolves false: nothing written yet). */
