@@ -749,6 +749,15 @@ test('the setup card shows a problem in place of Turn on, waits while a write ru
   )
 })
 
+test("the setup card's buttons take focus back through footFocus: while busy, once enabled again after a failure, and not once focus moves", () => {
+  // Pressed: the card repaints with the buttons disabled.
+  assert.deepEqual(footFocus('button', false, false), { focus: false, pending: true })
+  // The failure repaints them enabled, and focus is still on the body.
+  assert.deepEqual(footFocus('body', true, true), { focus: true, pending: false })
+  // The person clicked elsewhere meanwhile.
+  assert.deepEqual(footFocus('other', true, true), { focus: false, pending: false })
+})
+
 test('the panel footer says when the board was updated only while cards are listed, and keeps the agents line in every state', () => {
   for (const agents of [
     { on: true, problem: null, asked: true },
