@@ -130,12 +130,12 @@ test('note dates read as today, yesterday or a short date', () => {
 })
 
 test("the tab shows the board's own columns; Shift+arrow walks to the one beside", () => {
-  const roadmap: Status[] = ['pending', 'progress', 'review', 'done', 'archived']
-  assert.deepEqual(boardColumns(roadmap, false), ['pending', 'progress', 'review', 'done'])
-  assert.deepEqual(boardColumns(roadmap, true), roadmap)
+  const fewer: Status[] = ['pending', 'progress', 'review', 'done', 'archived']
+  assert.deepEqual(boardColumns(fewer, false), ['pending', 'progress', 'review', 'done'])
+  assert.deepEqual(boardColumns(fewer, true), fewer)
   const studio = boardColumns(STATUSES, false)
   assert.equal(neighbour(studio, 'review', 1), 'blocked')
-  assert.equal(neighbour(boardColumns(roadmap, false), 'review', 1), 'done')
+  assert.equal(neighbour(boardColumns(fewer, false), 'review', 1), 'done')
   assert.equal(neighbour(studio, 'pending', -1), null)
   assert.equal(neighbour(studio, 'done', 1), null)
   assert.equal(neighbour(studio, 'archived', -1), null)

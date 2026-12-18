@@ -31,7 +31,7 @@ const card = (id: string, extra: Partial<Card> = {}): Card => ({
   verdict: null,
   ...extra,
 })
-const B = { file: '/store/projects.json', name: 'projects', root: '/work', kind: 'kanban' as const }
+const B = { file: '/store/projects.json', name: 'projects', root: '/work' }
 const NEW: SendTarget = {
   kind: 'new',
   key: 'new:w1',

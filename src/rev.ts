@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { Card, CardField } from './protocol'
 
 /** The fields a revision hashes, in the order of its segments. */
-const FIELDS: readonly CardField[] = ['title', 'description', 'check', 'what']
+const FIELDS: readonly CardField[] = ['title', 'description', 'check']
 
 const segment = (value: unknown): string =>
   createHash('sha256')

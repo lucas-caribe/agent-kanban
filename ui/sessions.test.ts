@@ -475,7 +475,7 @@ test('only a warning receipt keeps its dialog from closing itself', () => {
 })
 
 // The store against a stand-in worker.
-const B = { file: '/store/live.json', name: 'live', root: '/work', kind: 'kanban' as const }
+const B = { file: '/store/live.json', name: 'live', root: '/work' }
 const deferred = <T>() => {
   let resolve!: (v: T) => void
   const promise = new Promise<T>((r) => (resolve = r))

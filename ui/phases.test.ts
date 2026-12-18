@@ -1,5 +1,5 @@
-// A kanban board's phases on the pages: which phases are in view (ui/model.ts phasesInView), the
-// store carrying them (ui/store.ts), and the same step row a roadmap draws (ui/view.ts).
+// A board's phases on the pages: which phases are in view (ui/model.ts phasesInView), the store
+// carrying them (ui/store.ts), and the step row (ui/view.ts).
 import { assert, test } from 'orca/testing'
 import {
   phaseChoice,
@@ -36,7 +36,7 @@ const WEB = {
   ],
   current: 2,
 }
-const kanban = { phases: [], current: null, projects: { web: WEB } }
+const kanban = { projects: { web: WEB } }
 const cards = [
   card('web-1', 'done', { phase: 1 }),
   card('web-2', 'progress', { phase: 2 }),
@@ -69,14 +69,6 @@ test('a board with one project shows its phases without a pick', () => {
   assert.equal(v.current, 2)
 })
 
-test('a roadmap board keeps its own phases and its file as the key, whatever projects says', () => {
-  const roadmap = { phases: [{ n: 3, name: 'Single' }], current: 3, projects: { web: WEB } }
-  assert.deepEqual(
-    phasesInView(roadmap, '/r/roadmap/board.js', [card('m-1', 'pending', { phase: 3 })], ''),
-    { phases: roadmap.phases, current: 3, key: '/r/roadmap/board.js', project: '' },
-  )
-})
-
 test('the pick is remembered per project: another project on the same board keeps its own', () => {
   const two = {
     ...kanban,
@@ -107,7 +99,7 @@ test("the steps count only the project's own cards, so another project's phase 1
   )
 })
 
-test("a kanban project draws the roadmap's phase row and bar, and the board name toggles all phases", () => {
+test('a project with phases draws the phase row and bar, and the board name toggles all phases', () => {
   const v = phasesInView(kanban, '/f', cards, 'web')
   const html = phasesHtml(
     cards.filter((c) => c.phase === 2),
@@ -142,7 +134,6 @@ test("the store carries a kanban board's project phases and drops them on a boar
   const store = createStore({ request: async () => answer })
   await store.load()
   assert.deepEqual(store.state.projects, { web: WEB })
-  assert.deepEqual(store.state.phases, [])
   answer = { ...answer, projects: undefined }
   await store.load()
   assert.deepEqual(store.state.projects, {})
@@ -180,8 +171,8 @@ test("an untagged card of the project in view counts in its current phase, else 
     'web',
   )
   assert.equal(phaseOf(all[1], noCurrent), 1)
-  const roadmap = phasesInView({ phases: WEB.phases, current: 2, projects: {} }, '/r', all, '')
-  assert.equal(phaseOf(all[1], roadmap), undefined)
+  const unpicked = phasesInView({ projects: { web: WEB } }, '/f', all, '')
+  assert.equal(phaseOf(all[1], unpicked), undefined)
 })
 
 test('a project named like an Object.prototype member has no phases and does not throw', () => {

@@ -4,9 +4,9 @@ import { changedFields, revOf } from './rev'
 
 const card = { title: 'Fix', description: 'Why', check: 'It holds' }
 
-test('the same definition has the same rev, in four segments', () => {
+test('the same definition has the same rev, in three segments', () => {
   assert.equal(revOf(card), revOf({ ...card }))
-  assert.equal(revOf(card).split('.').length, 4)
+  assert.equal(revOf(card).split('.').length, 3)
   assert.deepEqual(changedFields(revOf(card), card), [])
 })
 
@@ -17,11 +17,11 @@ test('an absent field and a null one hash alike', () => {
 test('changedFields names the fields whose text differs', () => {
   const rev = revOf(card)
   assert.deepEqual(changedFields(rev, { ...card, title: 'Fix it' }), ['title'])
-  assert.deepEqual(changedFields(rev, { ...card, check: 'Else', what: 'x' }), ['check', 'what'])
+  assert.deepEqual(changedFields(rev, { ...card, title: 'x', check: 'Else' }), ['title', 'check'])
 })
 
 test('a malformed rev counts every field as changed', () => {
-  const all = ['title', 'description', 'check', 'what']
+  const all = ['title', 'description', 'check']
   for (const rev of ['', 'x', 'a.b.c.d', `${revOf(card)}.00000000`])
     assert.deepEqual(changedFields(rev, card), all)
 })

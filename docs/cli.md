@@ -23,7 +23,7 @@ Boards live outside the workspaces, in `~/.local/share/agent-kanban` (`$KANBAN_H
 
 `kanban unlink` runs only in a registered folder itself, not below one. It refuses when no other folder of the board still exists. It removes the placeholder and its `.gitignore` only while they hold exactly what the CLI wrote, then the `.agent-kanban` folder when nothing else is left in it. The registry stays locked until each command's placeholder is written or removed.
 
-The sidebar finds the board the way the CLI does: the nearest registered folder at or above the workspace, a linked one like any other. A repo with `roadmap/board.js` is a roadmap board in its own right, with no registration.
+The sidebar finds the board the way the CLI does: the nearest registered folder at or above the workspace, a linked one like any other. A workspace with no registered folder at or above it has no board. The plugin reads boards only from the store and runs no program a workspace holds.
 
 ## Commands
 

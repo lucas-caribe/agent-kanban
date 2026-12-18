@@ -228,7 +228,7 @@ export function toggleCollapsed(map: Collapsed, board: string, status: Status): 
   return next
 }
 
-/** A phase step's state: every card done or archived, the roadmap's current phase, or not started. */
+/** A phase step's state: every card done or archived, the project's current phase, or not started. */
 export type PhaseState = 'done' | 'current' | 'todo'
 export interface PhaseStep extends Phase {
   state: PhaseState
@@ -246,7 +246,7 @@ export const PHASE_STATE_LABEL: Record<PhaseState, string> = {
 export const inPhase = (cards: readonly Card[], n: number): Card[] =>
   cards.filter((c) => c.phase === n)
 
-/** The steps of the phase row, in the roadmap's order. The current phase is current even when its
+/** The steps of the phase row, in the project's order. The current phase is current even when its
  * cards are all done; any other phase is done once it has cards and each is done or archived. */
 export function phaseSteps(
   phases: readonly Phase[],
@@ -285,7 +285,7 @@ export const defaultPhase = (phases: readonly Phase[], current: number | null): 
   phases.some((p) => p.n === current) ? current : (phases[0]?.n ?? null)
 
 /** The choice in force: the remembered one while the board still has that phase, else the default.
- * Null when the board has no phases (the personal board: no step row, no filter). */
+ * Null when no phases are in view (no step row, no filter). */
 export function phaseChoice(
   phases: readonly Phase[],
   current: number | null,
@@ -316,10 +316,10 @@ export function stepBeside(
   return phases[Math.max(0, Math.min(phases.length - 1, to))]?.n ?? from
 }
 
-/** The phases on show and the key their choice is remembered under. A roadmap board is one project:
- * its own phases, kept by its file. On a kanban board they are the phases of the project in view (the
- * picked one, or the board's only project), kept by file and project; with every project of several
- * in view, or a project without phases, there are none. `project` names whose cards the steps count. */
+/** The phases on show and the key their choice is remembered under: the phases of the project in
+ * view (the picked one, or the board's only project), kept by file and project; with every project of
+ * several in view, or a project without phases, there are none. `project` names whose cards the steps
+ * count. */
 export interface PhasesInView {
   phases: Phase[]
   current: number | null
@@ -327,17 +327,11 @@ export interface PhasesInView {
   project: string
 }
 export function phasesInView(
-  board: {
-    phases: readonly Phase[]
-    current: number | null
-    projects: Readonly<Record<string, ProjectPhases>>
-  },
+  board: { projects: Readonly<Record<string, ProjectPhases>> },
   file: string,
   cards: readonly Card[],
   picked: string,
 ): PhasesInView {
-  if (board.phases.length)
-    return { phases: [...board.phases], current: board.current, key: file, project: '' }
   const all = projectsOf(cards)
   const project = picked || (all.length === 1 ? all[0] : '')
   // Own keys only: a project named like an Object.prototype member (constructor) has no phases.
@@ -347,7 +341,7 @@ export function phasesInView(
   return { phases: [...own.phases], current: own.current, key: `${file}#${project}`, project }
 }
 
-/** The phase a card counts in: its own. On a kanban project with phases a card without one counts in
+/** The phase a card counts in: its own. On a project with phases a card without one counts in
  * the phase the project opens on (the current one, else the first), so no card drops out of view. */
 export const phaseOf = (c: Card, v: PhasesInView): number | undefined =>
   c.phase ??

@@ -2,7 +2,7 @@
 // open a card, the move, note and close writes, and a card dropped on another column of the tab.
 // No DOM here, so the tests drive it in Node.
 import { oneAtATime } from './gate'
-import { byId, STATUSES, type Card, type Phase, type ProjectPhases, type Status } from './model'
+import { byId, STATUSES, type Card, type ProjectPhases, type Status } from './model'
 import {
   applyStatus,
   mergeLive,
@@ -59,10 +59,7 @@ export type State = {
   cards: Card[] | null
   /** The board's own `updated` stamp, as `kanban list --json` prints it. */
   updated: string
-  /** A roadmap's phases in order, and the current one; none on the personal board. */
-  phases: Phase[]
-  current: number | null
-  /** A kanban board's phases, for each project that has them; none on a roadmap. */
+  /** The board's phases, for each project that has them. */
   projects: Record<string, ProjectPhases>
   mtime: number
   loading: boolean
@@ -74,7 +71,7 @@ export type State = {
    * Done, a card dropped (or moved from the keyboard) onto the Done column. */
   closing: Closing | null
   noteDraft: string
-  /** The statuses this board takes, in column order (a roadmap has no blocked). */
+  /** The statuses this board takes, in column order. */
   statuses: Status[]
   /** A dropped card, or one being closed, shown in its new column of its board while the write runs. */
   moving: { board: string; id: string; to: Status } | null
@@ -165,8 +162,6 @@ export function createStore(
     workspace: null,
     cards: null,
     updated: '',
-    phases: [],
-    current: null,
     projects: {},
     mtime: 0,
     loading: false,
@@ -237,13 +232,11 @@ export function createStore(
       state.cards = answer.cards
       state.statuses = answer.statuses?.length ? answer.statuses : STATUSES
       state.updated = String(answer.updated ?? '')
-      state.phases = answer.phases ?? []
-      state.current = answer.current ?? null
       state.projects = answer.projects ?? {}
       state.mtime = answer.mtime
       const fresh = state.openId ? byId(answer.cards, state.openId) : undefined
       if (fresh) {
-        // The list never carries the long fields: the open card keeps its whole definition (title, what, check,
+        // The list never carries the long fields: the open card keeps its whole definition (title, check,
         // description and rev) from one revision, the one its own read answered, until the next read replaces it.
         // The rest (status, notes, sessions) comes from the list.
         const prev = state.detail?.id === fresh.id ? state.detail : null
@@ -251,7 +244,6 @@ export function createStore(
           ? {
               ...fresh,
               title: prev.title,
-              what: prev.what,
               check: prev.check,
               description: prev.description,
               rev: prev.rev,
@@ -278,7 +270,7 @@ export function createStore(
    * leaves what is on screen; the next poll asks again. */
   async function loadLive(): Promise<void> {
     const board = state.board
-    if (!board || board.kind !== 'kanban' || !state.cards?.some((c) => c.sessions?.length)) return
+    if (!board || !state.cards?.some((c) => c.sessions?.length)) return
     if (liveOut) {
       liveAgain = true
       return
@@ -315,8 +307,6 @@ export function createStore(
     state.live = NO_LIVE
     state.cards = null
     state.updated = ''
-    state.phases = []
-    state.current = null
     state.projects = {}
     state.mtime = 0
   }
@@ -810,7 +800,7 @@ export function createStore(
     loadLive,
     /** Whether the page polls the live state: some session on the board is not known to be closed. */
     get needsLive(): boolean {
-      return state.board?.kind === 'kanban' && needsLive(state.cards ?? [], state.live)
+      return !!state.board && needsLive(state.cards ?? [], state.live)
     },
     /** `agent.status.changed`: a terminal session on the board takes its new state at once. A read
      * out now may answer from before the change, so one more read follows it. */

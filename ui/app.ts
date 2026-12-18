@@ -113,7 +113,7 @@ const isOpen = (v: unknown): v is Open =>
 /** `bound`: the tab's placeholder names a root, and the tab shows that root's board only. */
 export async function startApp(surface: Surface, bound: { root?: string } = {}): Promise<void> {
   const ui = {
-    /** The phase each board last showed, by board file (by file and project on a kanban board, see phasesInView). */
+    /** The phase each board last showed, by board file and project (see phasesInView). */
     phases: {} as PhaseChoices,
     query: '',
     tab: 'active' as Tab,
@@ -257,7 +257,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       footer: sendMenuFooter(s.targets, s.surface, (v) => store.pickSurface(v), s.canChat),
     }
   })
-  /** The phases on show: the roadmap's, or those of the kanban project in view (see phasesInView). */
+  /** The phases on show: those of the project in view (see phasesInView). */
   const inView = (): PhasesInView =>
     phasesInView(state, state.board?.file ?? '', state.cards ?? [], project())
   /** The phase on show: the remembered one, else the current phase; null without phases in view. */
@@ -532,7 +532,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             state.cards ?? [],
             state.detail.project,
           ).phases,
-          canSend: state.board?.kind === 'kanban',
+          canSend: !!state.board,
           board: state.board?.file,
           find: find ? { query: find.query } : null,
           descLong: desc.long,

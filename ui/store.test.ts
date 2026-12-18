@@ -400,7 +400,7 @@ test('a drop on its own column, or on a column not on screen, does nothing', asy
   assert.equal(store.state.moving, null)
 })
 
-test('a roadmap board takes no drop on blocked', async () => {
+test('a board takes no drop on a status it does not list', async () => {
   const store = createStore({
     request: async () => ({
       updated: 'u',
@@ -984,7 +984,7 @@ test('a second drop while one is writing is dropped, as is one during a detail w
 })
 
 test('the open card keeps its check across a reload whose list leaves it out, then takes the full card', async () => {
-  const full = card('web-1', 'pending', { check: 'Tests pass.', what: 'Why it matters' })
+  const full = card('web-1', 'pending', { check: 'Tests pass.', description: 'Why it matters' })
   let shows = 0
   const store = createStore({
     request: async (name) => {
@@ -992,7 +992,7 @@ test('the open card keeps its check across a reload whose list leaves it out, th
         return {
           updated: 'u',
           mtime: 1,
-          cards: [{ ...full, check: null, what: undefined }],
+          cards: [{ ...full, check: null, description: undefined }],
           board: B,
         }
       shows++
@@ -1006,7 +1006,7 @@ test('the open card keeps its check across a reload whose list leaves it out, th
   assert.equal(store.state.detail?.check, 'Tests pass.')
   await new Promise((r) => setTimeout(r, 0))
   assert.equal(shows, 2)
-  assert.equal(store.state.detail?.what, 'Why it matters')
+  assert.equal(store.state.detail?.description, 'Why it matters')
 })
 
 test('Shift+Right and Shift+Left move through the same drop path; into Done they open the dialog', async () => {
@@ -1029,32 +1029,6 @@ test('Shift+Right and Shift+Left move through the same drop path; into Done they
   assert.equal(await key('web-2', 1), 'moved')
   assert.equal(await key('web-2', 1), 'ask')
   assert.equal(sent.length, 3)
-})
-
-test('a roadmap list carries its phases and current one; the personal board has none', async () => {
-  const phases = [
-    { n: 1, name: 'A' },
-    { n: 2, name: 'B' },
-  ]
-  const roadmap = createStore({
-    request: async () => ({
-      updated: 'u',
-      mtime: 1,
-      cards: [card('web-1', 'pending', { phase: 2 })],
-      board: B,
-      phases,
-      current: 2,
-    }),
-  })
-  await roadmap.load()
-  assert.deepEqual(roadmap.state.phases, phases)
-  assert.equal(roadmap.state.current, 2)
-  const personal = createStore({
-    request: async () => ({ updated: 'u', mtime: 1, cards: [card('web-1', 'pending')], board: B }),
-  })
-  await personal.load()
-  assert.deepEqual(personal.state.phases, [])
-  assert.equal(personal.state.current, null)
 })
 
 test('a bound store asks for its root on every read and hears only its own board', async () => {

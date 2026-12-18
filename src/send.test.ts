@@ -355,7 +355,6 @@ async function worker(h = host(), plugin = stubbed) {
   const w = await mountWorker(plugin, { host: h })
   const list: any = await w.request('kanban.list', { root: BOARD_ROOT })
   assert.equal(list.board.file, FILE)
-  assert.equal(list.board.kind, 'kanban')
   const unmount = w.deactivate.bind(w)
   return Object.assign(w, { deactivate: async () => (await renamed(), await unmount()) })
 }

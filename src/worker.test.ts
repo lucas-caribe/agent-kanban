@@ -126,7 +126,7 @@ test('lists cards, shows one, refuses a bad id and reads the mtime when the file
   assert.equal(list.board.file, file)
   const shown: any = await worker.request('kanban.show', { id: 'a-1' })
   assert.equal(shown.card.id, 'a-1')
-  assert.match(shown.card.rev, /^[0-9a-f]{8}(\.[0-9a-f]{8}){3}$/)
+  assert.match(shown.card.rev, /^[0-9a-f]{8}(\.[0-9a-f]{8}){2}$/)
   await assert.rejects(() => worker.request('kanban.show', { id: '--x' }))
   utimesSync(file, new Date(), new Date(Date.now() + 5000))
   assert.notEqual(((await worker.request('kanban.mtime')) as any).mtime, list.mtime)
@@ -397,7 +397,6 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
     file: studioBoard,
     name: 'studio-ws',
     root: realpathSync(studio),
-    kind: 'kanban',
   })
   assert.deepEqual(ids(t), ['web-1', 'orca-1'])
 
@@ -654,122 +653,61 @@ nodeTest(
   },
 )
 
-test('a roadmap board is read and written through the repo card CLI, with no board file or registry entry', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'board-r-'))
+test('a folder holding roadmap/board.js is a plain folder: no board until registered, then its store board, and none of its scripts run', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'board-plain-')))
+  const ran = join(mkdtempSync(join(tmpdir(), 'board-plain-ran-')), 'ran')
   mkdirSync(join(dir, 'roadmap'))
   writeFileSync(join(dir, 'roadmap', 'board.js'), '// cards')
-  const log = join(dir, 'calls.json')
-  // A stand-in for `npm run card`: package.json names a script, the script records its argv and answers json.
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
+  // Every way the folder's own code could run records itself: its card scripts, and npm itself,
+  // through a stand-in first on PATH.
+  const record = (what: string) => `echo ${what} >> ${JSON.stringify(ran)}`
   writeFileSync(
-    join(dir, 'card.js'),
-    `const fs = require('fs'); const a = process.argv.slice(2)
-const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
-calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
-if (a[0] === 'json') console.log(JSON.stringify({ updated: '2026-12-10', current: 3, phases: [{ n: 2, name: 'Playable' }, { n: 3, name: 'Single' }], cards: [
-  { id: 'x-1', title: 'X', what: 'Why', area: 'Tools', phase: 3, status: 'progress', model: 'sonnet', size: 'M', deps: ['x-0'], specs: ['05'], check: 'It holds.' },
-  { id: 'x-0', title: 'Z', what: '', area: 'Tools', phase: 2, status: 'done', model: 'you', size: 'S', deps: [], specs: [], check: '' }] }))
-`,
+    join(dir, 'package.json'),
+    JSON.stringify({
+      scripts: { precard: record('precard'), card: record('card'), postcard: record('postcard') },
+    }),
   )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
-  const list: any = await worker.request('kanban.list')
-  assert.equal(list.current, 3)
-  assert.deepEqual(list.phases, [
-    { n: 2, name: 'Playable' },
-    { n: 3, name: 'Single' },
-  ])
-  assert.equal('defaultProject' in list, false)
-  assert.deepEqual(
-    list.cards.map((c: any) => [c.id, c.project, c.phase, c.status, c.model]),
-    [
-      ['x-1', basename(dir), 3, 'progress', 'sonnet'],
-      ['x-0', basename(dir), 2, 'done', 'you'],
-    ],
+  const bin = mkdtempSync(join(tmpdir(), 'board-plain-bin-'))
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho "npm $*" >> ${JSON.stringify(ran)}\n`)
+  chmodSync(join(bin, 'npm'), 0o755)
+  writeFileSync(
+    CLI,
+    `#!/bin/sh\nif [ "$1" = list ]; then echo '{"updated":"u","cards":[{"id":"p-1","project":"p","title":"P","status":"pending","notes":[]}]}'; else echo '{"id":"p-1","project":"p","title":"P","status":"pending","notes":[]}'; fi\n`,
   )
-  assert.ok(!('what' in list.cards[0]))
-  assert.equal(list.cards[0].check, null)
-  assert.equal(list.cards[1].check, null)
-  const shown: any = ((await worker.request('kanban.show', { id: 'x-1' })) as any).card
-  assert.equal(shown.what, 'Why')
-  assert.equal(shown.check, 'It holds.')
-  assert.deepEqual(list.cards[0].specs, ['05'])
-  assert.equal(list.cards[1].check, null)
-  assert.equal(((await worker.request('kanban.show', { id: 'x-1' })) as any).card.area, 'Tools')
-  const board = list.board.file as string
-  await worker.request('kanban.move', { id: 'x-1', status: 'review', board })
-  await worker.request('kanban.note', { id: 'x-1', text: '--json  and quotes "\'', board })
-  await worker.request('kanban.close', { id: 'x-1', verdict: 'Verified.', board })
-  const calls = JSON.parse(readFileSync(log, 'utf8')).filter((a: string[]) => a[0] !== 'json')
-  assert.deepEqual(calls, [
-    ['move', 'x-1', 'review'],
-    ['note', 'x-1', '--json  and quotes "\''],
-    ['close', 'x-1', 'Verified.'],
-  ])
-  // The card CLI's close expects text, so a blank verdict moves the card to done.
-  await worker.request('kanban.close', { id: 'x-1', verdict: ' ', board })
-  const after = JSON.parse(readFileSync(log, 'utf8')).filter((a: string[]) => a[0] !== 'json')
-  assert.deepEqual(after.at(-1), ['move', 'x-1', 'done'])
-  assert.equal(after.length, calls.length + 1)
-  assert.deepEqual(worker.refusals, [])
-  await worker.deactivate()
+  chmodSync(CLI, 0o755)
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path ?? ''}`
+  try {
+    const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+    const none: any = await worker.request('kanban.list')
+    assert.equal(none.board, null)
+    assert.deepEqual(none.cards, [])
+    assert.equal(((await worker.request('kanban.where')) as any).board, null)
+    await assert.rejects(
+      () => worker.request('kanban.list', { root: dir }),
+      /No board is registered/,
+    )
+    await assert.rejects(() => worker.request('kanban.show', { id: 'p-1' }), /has no board/)
+
+    const file = register(dir, '{}', 'board-plain')
+    const listed: any = await worker.request('kanban.list')
+    assert.deepEqual(listed.board, { file, name: 'board-plain', root: dir })
+    assert.deepEqual(
+      listed.cards.map((c: any) => c.id),
+      ['p-1'],
+    )
+    assert.equal(((await worker.request('kanban.list', { root: dir })) as any).board.file, file)
+    assert.equal(((await worker.request('kanban.show', { id: 'p-1' })) as any).card.id, 'p-1')
+    assert.equal(existsSync(ran), false, existsSync(ran) ? readFileSync(ran, 'utf8') : '')
+    await worker.deactivate()
+  } finally {
+    process.env.PATH = path
+  }
 })
 
-test('a roadmap list stays under 1 MiB for a large board', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'board-big-'))
-  mkdirSync(join(dir, 'roadmap'))
-  writeFileSync(join(dir, 'roadmap', 'board.js'), '// cards')
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
-  writeFileSync(
-    join(dir, 'card.js'),
-    `const cards = []
-for (let i = 0; i < 600; i++) cards.push({ id: 'c-' + i, title: 'T' + i, what: 'w'.repeat(1000), area: 'Tools', phase: 1, status: 'done', model: 'sonnet', size: 'M', deps: [], specs: [], check: 'c'.repeat(3000) })
-console.log(JSON.stringify({ updated: 'u', current: 1, phases: [{ n: 1, name: 'P' }], cards }))
-`,
-  )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
-  const list: any = await worker.request('kanban.list')
-  assert.equal(list.cards.length, 600)
-  assert.ok(JSON.stringify(list).length < 1024 * 1024)
-  assert.equal(
-    ((await worker.request('kanban.show', { id: 'c-5' })) as any).card.check.length,
-    3000,
-  )
-  await worker.deactivate()
-})
-
-test('a roadmap board lists its own statuses, without blocked, and refuses a move to blocked', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'board-rs-'))
-  mkdirSync(join(dir, 'roadmap'))
-  writeFileSync(join(dir, 'roadmap', 'board.js'), '// cards')
-  const log = join(dir, 'calls.json')
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
-  writeFileSync(
-    join(dir, 'card.js'),
-    `const fs = require('fs'); const a = process.argv.slice(2)
-const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
-calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
-if (a[0] === 'json') console.log(JSON.stringify({ updated: 'u', current: 1, phases: [{ n: 1, name: 'One' }], cards: [
-  { id: 'x-1', title: 'X', what: '', area: '', phase: 1, status: 'review', model: 'sonnet', size: 'S', deps: [], specs: [], check: '' }] }))
-`,
-  )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
-  const list: any = await worker.request('kanban.list')
-  assert.deepEqual(list.statuses, ['pending', 'progress', 'review', 'done', 'archived'])
-  await assert.rejects(
-    () => worker.request('kanban.move', { id: 'x-1', status: 'blocked', board: list.board.file }),
-    /no blocked status/,
-  )
-  // Refused before the card CLI runs: only the list was read.
-  assert.deepEqual(
-    JSON.parse(readFileSync(log, 'utf8')).map((a: string[]) => a[0]),
-    ['json'],
-  )
-  await worker.deactivate()
-})
-
-test('a tab bound to a root keeps that board when the focus moves; any root not registered or not a roadmap workspace is refused', async () => {
+test('a tab bound to a root keeps that board when the focus moves; any root not registered is refused', async () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-bind-')))
-  const [a, b, rm, rmAway, stray] = ['a', 'b', 'rm', 'rm-away', 'stray'].map((d) => join(top, d))
+  const [a, b, stray] = ['a', 'b', 'stray'].map((d) => join(top, d))
   const sub = join(a, 'sub')
   for (const d of [sub, b, stray]) mkdirSync(d, { recursive: true })
   const card = (id: string) => ({
@@ -781,17 +719,6 @@ test('a tab bound to a root keeps that board when the focus moves; any root not 
   })
   const aBoard = register(a, JSON.stringify({ updated: 'a', cards: [card('a-1')] }), 'bind-a')
   register(b, JSON.stringify({ updated: 'b', cards: [card('b-1')] }), 'bind-b')
-  // Two roadmap repos with no board file and no registry entry; only `rm` is one of Orca's workspaces.
-  for (const r of [rm, rmAway]) {
-    mkdirSync(join(r, 'roadmap'), { recursive: true })
-    writeFileSync(join(r, 'roadmap', 'board.js'), '// cards')
-    writeFileSync(join(r, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
-    writeFileSync(
-      join(r, 'card.js'),
-      `console.log(JSON.stringify({ updated: 'r', current: 1, phases: [{ n: 1, name: 'One' }], cards: [
-  { id: 'r-1', title: 'R', what: '', area: '', phase: 1, status: 'pending', model: 'you', size: 'S', deps: [], specs: [], check: '' }] }))\n`,
-    )
-  }
   writeFileSync(
     CLI,
     `#!/usr/bin/env node
@@ -805,14 +732,13 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
   const workspaces: Ws[] = [
     { id: 'w-a', kind: 'folder', name: 'a', path: a, branch: null, hostId: 'local' },
     { id: 'w-b', kind: 'folder', name: 'b', path: b, branch: null, hostId: 'local' },
-    { id: 'w-rm', kind: 'folder', name: 'rm', path: rm, branch: null, hostId: null },
   ]
   let focus = 'w-a'
   const worker = await mountWorker(stubbed, { host: hostOf(workspaces, () => focus) })
   const ids = (l: any) => l.cards.map((c: any) => c.id)
 
   const tab: any = await worker.request('kanban.list', { root: a })
-  assert.deepEqual(tab.board, { file: aBoard, name: 'bind-a', root: a, kind: 'kanban' })
+  assert.deepEqual(tab.board, { file: aBoard, name: 'bind-a', root: a })
   focus = 'w-b'
   // The sidebar follows the focus; the tab stays on its board, reads and writes.
   assert.deepEqual(ids(await worker.request('kanban.list')), ['b-1'])
@@ -824,17 +750,7 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
     'a-1',
   )
 
-  // A roadmap repo binds when it is one of Orca's local workspaces, with no board file.
-  const road: any = await worker.request('kanban.list', { root: rm })
-  assert.deepEqual(road.board, {
-    file: join(rm, 'roadmap', 'board.js'),
-    name: 'rm',
-    root: rm,
-    kind: 'roadmap',
-  })
-  assert.deepEqual(ids(road), ['r-1'])
-
-  for (const root of [rmAway, stray, sub, join(top, 'missing')]) {
+  for (const root of [stray, sub, join(top, 'missing')]) {
     await assert.rejects(() => worker.request('kanban.list', { root }), /No board is registered/)
     await assert.rejects(() => worker.request('kanban.mtime', { root }), /No board is registered/)
   }

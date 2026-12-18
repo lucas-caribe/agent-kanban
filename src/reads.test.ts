@@ -1,10 +1,9 @@
-// How many CLI runs the worker spends: one read per board change however many pages ask, a roadmap
-// card opened from the list already read, and Orca's agent list only when the send menu opens or a send happens.
+// How many CLI runs the worker spends: one read per board change however many pages ask, and Orca's
+// agent list only when the send menu opens or a send happens.
 import './testenv'
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -90,57 +89,6 @@ test('a kanban board change costs one CLI list for the panel and the tab togethe
   await assert.rejects(() => worker.request('kanban.list'))
   await assert.rejects(() => worker.request('kanban.list'))
   assert.equal(lines(runs), 4)
-  assert.deepEqual(worker.refusals, [])
-  await worker.deactivate()
-})
-
-test('a roadmap board costs one card json run per change, none for opening a card, and reads again when a roadmap file changes', async () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'reads-r-')))
-  mkdirSync(join(dir, 'roadmap'))
-  const mainFile = join(dir, 'roadmap', 'board.js')
-  const doneFile = join(dir, 'roadmap', 'board-done.js')
-  writeFileSync(mainFile, '')
-  writeFileSync(doneFile, '')
-  const runs = join(dir, 'runs')
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
-  // `json` answers one card and counts itself; a write moves board.js's mtime, as the real CLI's does.
-  writeFileSync(
-    join(dir, 'card.js'),
-    `const fs = require('fs'); const a = process.argv.slice(2)
-if (a[0] === 'json') { fs.appendFileSync(${JSON.stringify(runs)}, 'json\\n'); console.log(JSON.stringify({ updated: 'u', current: 1, phases: [{ n: 1, name: 'P' }], cards: [{ id: 'x-1', title: 'X', what: 'Why', area: 'A', phase: 1, status: 'progress', model: 'm', size: 'S', deps: [], specs: [], check: 'It holds.' }] })) }
-else { const t = new Date(Date.now() + 60000 * (1 + fs.readdirSync(${JSON.stringify(dir)}).length)); fs.utimesSync(${JSON.stringify(mainFile)}, t, t) }
-`,
-  )
-  const worker = await mountWorker(
-    {
-      ...main,
-      default: (o: Parameters<typeof main.default>[0]) =>
-        main.default(o, join(STUBS, 'kanban'), STORE, null),
-    },
-    { host: hostAt(dir) },
-  )
-  const [a, b]: any[] = await Promise.all([
-    worker.request('kanban.list'),
-    worker.request('kanban.list', { root: dir }),
-  ])
-  assert.equal(lines(runs), 1)
-  const board = a.board.file as string
-  assert.equal(b.board.file, board)
-  // Opening a card reads nothing, and still answers the full card.
-  const shown: any = ((await worker.request('kanban.show', { id: 'x-1' })) as any).card
-  assert.equal(shown.what, 'Why')
-  assert.equal(shown.check, 'It holds.')
-  await worker.request('kanban.show', { id: 'x-1', board })
-  assert.equal(lines(runs), 1)
-  // A write is one change: one read after it, shared by both pages' reloads.
-  await worker.request('kanban.move', { id: 'x-1', status: 'review', board })
-  await Promise.all([worker.request('kanban.list'), worker.request('kanban.list', { root: dir })])
-  await worker.request('kanban.show', { id: 'x-1', board })
-  assert.equal(lines(runs), 2)
-  // A change to the done file alone (the roadmap tracks both) invalidates too.
-  later(doneFile, 3600)
-  await Promise.all([worker.request('kanban.list'), worker.request('kanban.list', { root: dir })])
-  assert.equal(lines(runs), 3)
   assert.deepEqual(worker.refusals, [])
   await worker.deactivate()
 })
