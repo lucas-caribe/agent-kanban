@@ -305,9 +305,6 @@ test('the Close card dialog says what changed under it, in words, above the verd
   assert.ok(
     notice(['title', 'description', 'check']).includes('Its title, description and check were'),
   )
-  // A roadmap card's what reads as its description, once.
-  assert.ok(notice(['what', 'description']).includes('Its description was edited.'))
-  assert.ok(notice(['what']).includes('Its description was edited.'))
   assert.ok(notice(['<b>' as any]).includes('Its &lt;b&gt; was edited.'))
   for (const none of [undefined, null, []])
     assert.equal(notice(none).includes('role="status"'), false)
@@ -517,16 +514,16 @@ test('a dropped or closed card leads its new column, pending while it writes', (
   assert.ok(pending.includes('is-pending') && pending.includes('aria-busy="true"'))
 })
 
-test("the status control offers only the board's own statuses: a roadmap shows no Blocked", () => {
+test("the status control offers only the board's own statuses", () => {
   const c = card('x-1', 'review')
   const studio = detailHtml([c], c, detail)
   assert.ok(studio.includes('data-move="blocked"'))
-  const roadmap = detailHtml([c], c, {
+  const fewer = detailHtml([c], c, {
     ...detail,
     statuses: ['pending', 'progress', 'review', 'done', 'archived'],
   })
-  assert.equal(roadmap.includes('data-move="blocked"'), false)
-  assert.equal((roadmap.match(/data-move=/g) ?? []).length, 5)
+  assert.equal(fewer.includes('data-move="blocked"'), false)
+  assert.equal((fewer.match(/data-move=/g) ?? []).length, 5)
 })
 
 const phases = [

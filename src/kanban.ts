@@ -1,5 +1,5 @@
 // A kanban board's list (`kanban list --json -a`) as the pages read it: the cards, and the phases of
-// each project that has them, in the shape a roadmap board carries its own (src/roadmap.ts).
+// each project that has them.
 import type { Card, Phase, ProjectPhases } from './protocol'
 import { withRev } from './rev'
 

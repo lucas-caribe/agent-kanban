@@ -11,7 +11,7 @@ const memory = (): Storage & { data: Map<string, unknown> } => {
   }
 }
 const STUDIO = '/work/studio/.kanban.json'
-const ROADMAP = '/work/arcade/.kanban.json'
+const ARCADE = '/work/arcade/.kanban.json'
 
 test('a toggle folds and unfolds one status of one board', async () => {
   const folds = createFolds(memory(), 'sidebar')
@@ -28,12 +28,12 @@ test('folds survive a reload, per board and per surface', async () => {
   const tab = createFolds(storage, 'tab')
   await tab.load()
   tab.toggle(STUDIO, 'done')
-  tab.toggle(ROADMAP, 'pending')
+  tab.toggle(ARCADE, 'pending')
   await new Promise((r) => setTimeout(r, 0))
   const again = createFolds(storage, 'tab')
   await again.load()
   assert.deepEqual([...again.of(STUDIO)], ['done'])
-  assert.deepEqual([...again.of(ROADMAP)], ['pending'])
+  assert.deepEqual([...again.of(ARCADE)], ['pending'])
   // The sidebar keeps its own.
   const sidebar = createFolds(storage, 'sidebar')
   await sidebar.load()

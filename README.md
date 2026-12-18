@@ -14,7 +14,7 @@ With agents doing the work, the hard part is knowing where it stands. Agent Kanb
 
 ## How it works
 
-1. **Plan with an agent.** Point it at a plan, or talk the work through. It turns the work into cards, and into phases when you keep a roadmap.
+1. **Plan with an agent.** Point it at a plan, or talk the work through. It turns the work into cards, and into phases when the work has stages.
 2. **Keep talking.** Agents move their cards as they work. When new work comes up, the agent offers a card the first time, then adds them on its own once you've said yes.
 3. **Hand off and check in.** Send a card to an agent from the board. Look up to see what's stuck.
 

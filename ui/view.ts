@@ -640,9 +640,9 @@ export type DetailState = {
   surface: 'sidebar' | 'tab'
   /** The board's own statuses, in column order: the status control offers only these. */
   statuses: readonly Status[]
-  /** The phases of the card's project (a roadmap's own), so the Phase row names the phase. */
+  /** The phases of the card's project, so the Phase row names the phase. */
   phases?: readonly Phase[]
-  /** Send to agent: offered on a kanban board (a roadmap card has no kanban CLI to name). */
+  /** Send to agent: offered on a card of a board the worker resolved. */
   canSend: boolean
   /** The board's file: with the card id and the note's index, the key of its rendered Markdown. */
   board?: string
@@ -955,9 +955,9 @@ export type CloseDialog = {
   gone?: boolean
 }
 
-/** "title", "title and check", "title, description and check": a roadmap card's `what` reads as its description. */
+/** "title", "title and check", "title, description and check". */
 const fieldsText = (changed: CardField[]): { text: string; many: boolean } => {
-  const names = [...new Set(changed.map((f) => (f === 'what' ? 'description' : f)))]
+  const names = [...changed]
   const last = names.pop() ?? ''
   return { text: names.length ? `${names.join(', ')} and ${last}` : last, many: !!names.length }
 }
@@ -1097,9 +1097,6 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       ? prop('Phase', `<span class="m-text">${esc(phaseLabel(c.phase, s.phases ?? []))}</span>`)
       : '',
     c.model ? prop('Model', modelTag(c.model)) : '',
-    c.area ? prop('Area', `<span class="m-text">${esc(c.area)}</span>`) : '',
-    c.size ? prop('Size', `<span class="m-text">${esc(c.size)}</span>`) : '',
-    c.specs?.length ? prop('Specs', `<span class="m-text">${esc(c.specs.join(', '))}</span>`) : '',
     c.ref ? prop('Ref', refHtml(c.ref)) : '',
     c.repo
       ? prop(
@@ -1118,9 +1115,6 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     sessionsPropHtml(c, s),
   ].join('')
 
-  const what = c.what
-    ? `<section class="d-section"><h3 class="d-label">What</h3><p class="d-check">${esc(c.what)}</p></section>`
-    : ''
   const md = (part: string | number, text: string) =>
     markdownCache.html(`${s.board ?? ''}\n${c.id}\n${part}`, text)
   const folded = !!s.descLong && !s.descOpen
@@ -1150,7 +1144,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     ? ''
     : `<button class="btn outline close-card" type="button" data-action="start-close" aria-haspopup="dialog"${writes}>${ICON.checkCircle}Close card</button>`
 
-  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${what}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
+  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
 }
 
 /** The detail while its card loads: same frame, placeholder lines. */

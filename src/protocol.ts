@@ -69,7 +69,7 @@ export interface Card {
   id: string
   project: string
   title: string
-  /** The worker's revision of the card's definition (title, description, check, what), opaque to
+  /** The worker's revision of the card's definition (title, description, check), opaque to
    * the pages. A close that carries it is refused when the card's definition has changed since. */
   rev?: string
   /** Markdown: what the work is and why. Absent on a card without one. */
@@ -83,44 +83,35 @@ export interface Card {
   parent: string | null
   notes: Note[]
   verdict: string | null
-  /** Set only by a roadmap board (src/roadmap.ts): the card's description, area, size and specs. */
-  what?: string | null
-  area?: string | null
-  size?: string | null
-  specs?: string[]
-  /** The number of the phase the card belongs to (see `Phase`): a roadmap card always has one, a
-   * kanban card only when its project has phases and the card is tagged. */
+  /** The number of the phase the card belongs to (see `Phase`), only when its project has phases
+   * and the card is tagged. */
   phase?: number
   /** The Orca sessions that worked it, oldest first; absent when none did. */
   sessions?: Session[]
 }
 
-/** One phase of a roadmap, or of a project on a kanban board, in order. A board or project
- * without phases has none. */
+/** One phase of a project on the board, in order. A project without phases has none. */
 export interface Phase {
   n: number
   name: string
 }
 
-/** A project's phases on a kanban board, in the shape a roadmap board carries its own. */
+/** A project's phases on the board, and its current one. */
 export interface ProjectPhases {
   phases: Phase[]
   current: number | null
 }
 
 /** A board the worker resolved. `file` names it in every later request: the board's file in the
- * store, or a roadmap's roadmap/board.js. `root` is the registered folder or the roadmap repo;
- * `name` the registry's name for it, or the roadmap repo's folder name. */
+ * store. `root` is the registered folder; `name` the registry's name for it. */
 export interface BoardRef {
   file: string
   name: string
   root: string
-  /** A kanban board (the CLI's) or a roadmap repo's; only a kanban card goes to an agent. */
-  kind: 'kanban' | 'roadmap'
 }
 
 /** What a tab bound to one board sends: the root its placeholder holds. The worker accepts only a
- * registered folder, or a roadmap repo that is one of Orca's local workspaces. */
+ * registered folder. */
 export interface Bound {
   root?: string
 }
@@ -155,8 +146,8 @@ export interface WriteResult {
   closedElsewhere?: true
 }
 
-/** The definition fields a card's `rev` covers (`what` is a roadmap card's description). */
-export type CardField = 'title' | 'description' | 'check' | 'what'
+/** The definition fields a card's `rev` covers. */
+export type CardField = 'title' | 'description' | 'check'
 
 /** Where Send to agent can put a card, always in the focused workspace: an Orca chat there, idle or
  * working (`chat`: a working one queues the prompt behind its turn), a terminal agent there at its
@@ -211,13 +202,11 @@ declare module 'orca' {
     'kanban.where': { input: Bound | undefined; output: Where }
     /** Every card of the board of `root` or of the focused workspace, archived included (`kanban list
      * --json -a`), with the board file's mtime; no cards and `board: null` when the workspace has no board.
-     * `phases` and `current` belong to a roadmap board; `projects` to a kanban board, for each project with phases. */
+     * `projects` holds the phases of each project that has them. */
     'kanban.list': {
       input: Bound | undefined
       output: {
         updated: string
-        phases?: Phase[]
-        current?: number | null
         projects?: Record<string, ProjectPhases>
         cards: Card[]
         mtime: number
@@ -281,7 +270,7 @@ declare module 'orca' {
     }
     /** The live state of the sessions on the cards of `board` (a kanban board the worker resolved):
      * chats from one `orca agent list --json` run, terminals from host `agents.list` for each
-     * workspace they name. Empty for a roadmap board. */
+     * workspace they name. */
     'kanban.sessions': { input: { board: string }; output: LiveSessions }
     /** Resumes the terminal session of card `id` whose agent session id is `resume`, in its own
      * workspace (host `agent.resume`), then records the new terminal on that same entry

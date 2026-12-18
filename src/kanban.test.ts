@@ -26,7 +26,7 @@ const card = (id: string, extra: Partial<Card> = {}): Card => ({
   ...extra,
 })
 
-test('a kanban list maps each phased project to the roadmap shape; a board without phases has no projects', () => {
+test('a kanban list maps each phased project to its phases and current one; a board without phases has no projects', () => {
   const phases = [
     { n: 1, name: 'Rebuild' },
     { n: 2, name: 'Switch' },
@@ -214,7 +214,7 @@ test('a card has the same rev in the list and in show, and the rev follows its d
   const { worker, set, shown } = await revBoard()
   const listed = async () => ((await worker.request('kanban.list')) as any).cards[0].rev
   const first = await listed()
-  assert.match(first, /^[0-9a-f]{8}(\.[0-9a-f]{8}){3}$/)
+  assert.match(first, /^[0-9a-f]{8}(\.[0-9a-f]{8}){2}$/)
   assert.equal((await shown()).rev, first)
   set('title', 'B')
   const next = await listed()
@@ -263,7 +263,7 @@ test('a malformed rev reads as every field changed; a rev that is not a short st
     board: file,
     rev: 'nope',
   })
-  assert.deepEqual(out.changed, ['title', 'description', 'check', 'what'])
+  assert.deepEqual(out.changed, ['title', 'description', 'check'])
   for (const rev of [5, 'x'.repeat(65)])
     await assert.rejects(() =>
       worker.request('kanban.close', { id: 'web-1', verdict: '', board: file, rev: rev as any }),

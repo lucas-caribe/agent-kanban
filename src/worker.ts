@@ -12,7 +12,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   statSync,
@@ -28,7 +27,6 @@ import type {
   BoardRef,
   Card,
   LiveSessions,
-  Phase,
   ProjectPhases,
   SendChoice,
   SendTarget,
@@ -74,31 +72,10 @@ import {
   type Running,
   type Ws,
 } from './send'
-import {
-  cardCommand,
-  mapRoadmap,
-  ROADMAP_STATUSES,
-  roadmapFiles,
-  roadmapMtime,
-  writeArgs,
-  type RoadmapJson,
-} from './roadmap'
 
 const run = promisify(execFile)
 // A GUI-launched Orca hands plugins a thin PATH.
-const searchPath = () => `/opt/homebrew/bin:/usr/local/bin:${nvmBins()}${process.env.PATH ?? ''}`
-/** The newest node installed under nvm: a roadmap board runs `npm run card`, and a GUI-launched Orca does not source nvm. */
-function nvmBins(): string {
-  try {
-    const root = join(homedir(), '.nvm', 'versions', 'node')
-    const newest = readdirSync(root)
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .pop()
-    return newest ? `${join(root, newest, 'bin')}:` : ''
-  } catch {
-    return ''
-  }
-}
+const searchPath = () => `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`
 /** What a failed child process or host call carries beyond an Error. */
 type Failure = Error & {
   code?: string
@@ -151,8 +128,8 @@ export const PLACEHOLDER = 'Agent Kanban'
 export const placeholderText = (root: string): string =>
   `${JSON.stringify({ root, about: "Opens the Agent Kanban tab on this folder's board." }, null, 2)}\n`
 
-/** A board the worker resolved: a registered folder's board in the store, or a roadmap repo. */
-export type Resolved = { kind: 'kanban' | 'roadmap'; file: string; root: string; name: string }
+/** A board the worker resolved: a registered folder's board in the store. */
+export type Resolved = { file: string; root: string; name: string }
 
 const trimSlash = (p: string) => p.replace(/\/+$/, '') || '/'
 /** The path with symlinks resolved, as the CLI registers it; the path itself when it does not exist. */
@@ -182,26 +159,16 @@ export function readRegistry(store: string): Record<string, string> {
 
 /** A registered folder's board. */
 const kanbanBoard = (store: string, root: string, name: string): Resolved => ({
-  kind: 'kanban',
   file: join(store, `${name}.json`),
   root,
   name,
 })
-/** A roadmap repo's board: its identity is roadmap/board.js. */
-const roadmapBoard = (root: string): Resolved => ({
-  kind: 'roadmap',
-  file: join(root, 'roadmap', 'board.js'),
-  root,
-  name: basename(root),
-})
-
-/** The board of a workspace folder: a registered folder's board when the folder is registered;
- * else the repo's roadmap when it holds roadmap/board.js; else the nearest registered folder above. */
+/** The board of a workspace folder: the board of the nearest registered folder at or above it, else
+ * none. */
 export function boardOf(store: string, dir: string): Resolved | null {
   const registry = readRegistry(store)
   const root = real(dir)
   if (registry[root]) return kanbanBoard(store, root, registry[root])
-  if (roadmapFiles(root)) return roadmapBoard(root)
   let d = root
   while (true) {
     const up = dirname(d)
@@ -211,7 +178,7 @@ export function boardOf(store: string, dir: string): Resolved | null {
   }
 }
 
-const ref = (b: Resolved): BoardRef => ({ file: b.file, name: b.name, root: b.root, kind: b.kind })
+const ref = (b: Resolved): BoardRef => ({ file: b.file, name: b.name, root: b.root })
 
 /** The kanban CLI bundled in the plugin folder (cli/kanban), found from this file's own location. It
  * is never looked up on the PATH or taken from a setting or a page, which the pages could change. */
@@ -401,26 +368,21 @@ export default function activate(
     }
   }
 
-  /** The board of a folder a tab names (its placeholder's root): only a registered folder, or a
-   * roadmap repo that is one of Orca's local workspaces. Any other path is refused. */
-  async function boundBoard(root: unknown): Promise<Resolved> {
+  /** The board of a folder a tab names (its placeholder's root): only a registered folder. Any other
+   * path is refused. */
+  function boundBoard(root: unknown): Resolved {
     if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
       throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
     const r = real(root)
     const name = readRegistry(home())[r]
     if (name) return remember(kanbanBoard(home(), r, name))!
-    if (roadmapFiles(r)) {
-      const { workspaces } = await orca.host.call('workspace.list')
-      if (workspaces.some((w) => isLocal(w) && real(w.path) === r))
-        return remember(roadmapBoard(r))!
-    }
     throw new Error(`No board is registered for ${root}: run kanban init there`)
   }
 
   /** The board to show: the one a tab is bound to (`root`), else the focused workspace's. */
   async function where(root?: unknown): Promise<Where> {
     if (root !== undefined && root !== null) {
-      const b = await boundBoard(root)
+      const b = boundBoard(root)
       return { board: ref(b), workspace: { name: b.name, root: b.root, local: true, repo: null } }
     }
     const f = await focusedBoard()
@@ -456,60 +418,29 @@ export default function activate(
     return JSON.parse(await boardRaw(file, args))
   }
 
-  /** The card CLI of a roadmap board, run in the repo root that holds it. */
-  async function cardRaw(root: string, args: string[]): Promise<string> {
-    const c = cardCommand(args)
-    try {
-      return (
-        await run(c.file, c.args, {
-          env: withoutSession({ ...process.env, PATH: searchPath() }),
-          cwd: root,
-          maxBuffer: 64 << 20,
-          timeout: CLI_TIMEOUT_MS,
-        })
-      ).stdout
-    } catch (raw) {
-      const e = raw as Failure
-      throw new Error((e.stderr || e.message).trim(), { cause: raw })
-    }
-  }
-
-  /** The statuses a board takes, in column order: a roadmap has no blocked. */
-  const statusesOf = (b: Resolved): Status[] => (b.kind === 'roadmap' ? ROADMAP_STATUSES : STATUSES)
-
   type Listed = {
     updated: string
     cards: Card[]
-    phases?: Phase[]
-    current?: number | null
     projects?: Record<string, ProjectPhases>
   }
-  /** What the board's files looked like at a read: the cache key. Nanosecond mtimes of the board file,
-   * and of both roadmap files for a roadmap (src/roadmap.ts roadmapFiles), so a change is never
-   * mistaken for the read already held. A missing file is its own stamp. */
+  /** What the board file looked like at a read: the cache key. The file's nanosecond mtime, so a
+   * change is never mistaken for the read already held. A missing file is its own stamp. */
   const stampOf = (b: Resolved): string => {
-    const files = b.kind === 'roadmap' ? (roadmapFiles(b.root) ?? [b.file]) : [b.file]
-    return files
-      .map((f) => {
-        try {
-          return String(statSync(f, { bigint: true }).mtimeNs)
-        } catch {
-          return '-'
-        }
-      })
-      .join(':')
+    try {
+      return String(statSync(b.file, { bigint: true }).mtimeNs)
+    } catch {
+      return '-'
+    }
   }
   /** One read per board file and stamp: concurrent and back-to-back lists (the panel and the tab, a
-   * write's follow-up, a roadmap card opened) share its promise. A failed read is not kept. */
+   * write's follow-up) share its promise. A failed read is not kept. */
   const reads = new Map<string, { stamp: string; read: Promise<Listed> }>()
   async function readBoard(b: Resolved): Promise<Listed> {
-    if (b.kind === 'roadmap')
-      return mapRoadmap(JSON.parse(await cardRaw(b.root, ['json'])) as RoadmapJson, b.name)
     if (!existsSync(b.file))
       throw new Error(`Board ${b.name} for ${b.root} is missing; run kanban init there`)
     return mapKanban((await board(b.file, ['list', '--json', '-a'])) as KanbanJson)
   }
-  /** Every card of a board, whichever kind it is. */
+  /** Every card of a board. */
   function listOf(b: Resolved): Promise<Listed> {
     const stamp = stampOf(b)
     const held = reads.get(b.file)
@@ -523,19 +454,11 @@ export default function activate(
     return read
   }
   async function showOf(b: Resolved, id: string): Promise<Card> {
-    if (b.kind === 'kanban') return withRev((await board(b.file, ['show', id, '--json'])) as Card)
-    // A roadmap card comes from the list already read, not from another `card json` run.
-    const card = (await listOf(b)).cards.find((c) => c.id === id)
-    if (!card) throw new Error(`No card ${id}`)
-    return card
+    return withRev((await board(b.file, ['show', id, '--json'])) as Card)
   }
 
   const mtimeOf = (b: Resolved | null): number => {
     if (!b) return 0
-    if (b.kind === 'roadmap') {
-      const files = roadmapFiles(b.root)
-      return files ? roadmapMtime(files) : 0
-    }
     return existsSync(b.file) ? Math.floor(statSync(b.file).mtimeMs) : 0
   }
 
@@ -556,13 +479,7 @@ export default function activate(
     const out = await listOf(b)
     // The list carries no long text (Orca caps an answer at 1 MiB); kanban.show answers the full card.
     const cards = out.cards.map((c) => {
-      const {
-        what: _what,
-        description: _description,
-        ...rest
-      } = c as Card & {
-        what?: unknown
-      }
+      const { description: _description, ...rest } = c
       return { ...rest, check: null }
     })
     return {
@@ -571,7 +488,7 @@ export default function activate(
       mtime: m,
       board: w.board,
       workspace: w.workspace,
-      statuses: statusesOf(b),
+      statuses: STATUSES,
     }
   })
 
@@ -595,8 +512,6 @@ export default function activate(
     const board = trusted(b)
     const file = board.file
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
-    if (kind === 'move' && !statusesOf(board).includes(value as Status))
-      throw new Error(`This board has no ${value} status`)
     const listed = await listOf(board)
     const current = listed.cards.find((c) => c.id === id)
     if (!current) throw new Error(`No card ${id}`)
@@ -610,11 +525,8 @@ export default function activate(
     // A close that names the revision it reviewed is refused, writing nothing, when the card has changed.
     if (kind === 'close' && rev !== undefined && rev !== current.rev)
       return { card: current, mtime: null, changed: changedFields(rev, current) }
-    // A blank verdict closes without text: the roadmap CLI's close expects text, so it moves to done instead.
-    const bare = kind === 'close' && !value.trim()
-    if (board.kind === 'roadmap')
-      await cardRaw(board.root, bare ? writeArgs('move', id, 'done') : writeArgs(kind, id, value))
-    else if (bare) await boardRaw(file, ['close', id])
+    // A blank verdict closes without text.
+    if (kind === 'close' && !value.trim()) await boardRaw(file, ['close', id])
     // A note or verdict goes after --, so one that reads as an option (-h, --help, --board) is saved as typed.
     else await boardRaw(file, kind === 'move' ? [kind, id, value] : [kind, id, '--', value])
     // The write has happened. Whatever fails from here on must not read as a failed write, or a retry
@@ -764,8 +676,6 @@ export default function activate(
   async function sendable(id: unknown, b: unknown): Promise<{ card: Card; prompt: string }> {
     const board = trusted(b)
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
-    if (board.kind !== 'kanban')
-      throw new Error('Only a kanban board card goes to an agent: the prompt names the kanban CLI')
     const card = await showOf(board, id)
     if (card.id !== id) throw new Error(`No card ${id}`)
     // A store other than the CLI's default goes into the prompt, so the agent reads the same board.
@@ -1081,10 +991,9 @@ export default function activate(
     }
   }
 
-  /** Card `id` of kanban board `b`, read by the worker, for a request about its sessions. */
+  /** Card `id` of board `b`, read by the worker, for a request about its sessions. */
   async function sessionCard(b: unknown, id: unknown): Promise<Card> {
     const board = trusted(b)
-    if (board.kind !== 'kanban') throw new Error('Only a kanban board card records sessions')
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     return showOf(board, id)
   }
@@ -1108,7 +1017,6 @@ export default function activate(
   // listed chat whose session names its conversation (the conversation each chat runs now).
   orca.panels.handle('kanban.sessions', async ({ board: b }): Promise<LiveSessions> => {
     const board = trusted(b)
-    if (board.kind !== 'kanban') return { sessions: {}, workspaces: {} }
     const sessions = (await listOf(board)).cards.flatMap((c) => c.sessions ?? [])
     if (!sessions.length) return { sessions: {}, workspaces: {} }
     const failed = (what: string) => (raw: unknown) => {
