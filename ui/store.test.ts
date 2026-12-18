@@ -1698,3 +1698,28 @@ test('Show roadmap is one press at a time, sends no folder, stays busy until the
     ['g-1'],
   )
 })
+
+test("a tab's Show roadmap sends the root it is bound to; the sidebar's sends none", async () => {
+  for (const [bound, expected] of [
+    [{ root: '/work/game' }, { root: '/work/game' }],
+    [{}, undefined],
+  ] as const) {
+    const sent: unknown[] = []
+    const api: Api = {
+      request: async (name, input) => {
+        if (name === 'kanban.list')
+          return { updated: '', mtime: 0, cards: [], board: null, workspace: null }
+        sent.push(input)
+        return { board: null }
+      },
+    }
+    const store = createStore(
+      api,
+      () => {},
+      () => {},
+      bound,
+    )
+    await store.showRoadmap()
+    assert.deepEqual(sent, [expected])
+  }
+})

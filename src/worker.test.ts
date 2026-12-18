@@ -1158,8 +1158,8 @@ test('a roadmap never shown runs nothing and answers the Show roadmap state; onc
   assert.equal(existsSync(join(dir, main.PLACEHOLDER_DIR)), false)
   assert.deepEqual(runsOf(runs), [])
 
-  // Show roadmap takes the focused folder, whatever the page sends, then tells the pages.
-  const out: any = await worker.request('kanban.showRoadmap', { root: '/elsewhere' } as any)
+  // Show roadmap from the sidebar takes the focused folder, then tells the pages.
+  const out: any = await worker.request('kanban.showRoadmap')
   const board = { file: join(dir, 'roadmap', 'board.js'), name: 'game', root: dir, kind: 'roadmap' }
   assert.deepEqual(out, { board })
   assert.deepEqual(host.data().storage[main.ROADMAPS_KEY], [dir])
@@ -1218,9 +1218,8 @@ test('Show roadmap refuses a remote workspace, a folder without roadmap/board.js
   const worker = await mountWorker(stubbed, { host })
   await assert.rejects(() => worker.request('kanban.showRoadmap'), /another host/)
   focus = 'w-plain'
-  // The page's folder is never taken, even one that holds a roadmap.
   await assert.rejects(
-    () => worker.request('kanban.showRoadmap', { root: remote } as any),
+    () => worker.request('kanban.showRoadmap'),
     /plain has no roadmap\/board\.js/,
   )
   // A registered folder shows its registered board, roadmap or not.
@@ -1262,5 +1261,60 @@ test('Show roadmap presses at once on two folders both stay stored, beside what 
     one,
     two,
   ])
+  await worker.deactivate()
+})
+
+test("a tab's Show roadmap allows only its own folder, and only while that folder's workspace has focus", async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-tabpress-')))
+  const [mine, other] = ['mine', 'other'].map((d) => join(top, d))
+  const [mineRuns, otherRuns] = [mine, other].map(roadmapRepo)
+  const workspaces: Ws[] = [
+    { id: 'w-mine', kind: 'folder', name: 'mine', path: mine, branch: null, hostId: 'local' },
+    { id: 'w-other', kind: 'folder', name: 'other', path: other, branch: null, hostId: 'local' },
+  ]
+  let focus = 'w-other'
+  const host = hostOf(workspaces, () => focus, {}, { [main.ROADMAPS_KEY]: ['/kept'] })
+  const worker = await mountWorker(stubbed, { host })
+  const nothingDone = () => {
+    assert.deepEqual(host.data().storage[main.ROADMAPS_KEY], ['/kept'])
+    assert.equal(worker.posts.filter((p) => p.event === 'kanban.changed').length, 0)
+    assert.deepEqual([...runsOf(mineRuns), ...runsOf(otherRuns)], [])
+  }
+  // The tab on `mine` is in view while `other`, a roadmap too, has focus: neither is allowed.
+  await assert.rejects(
+    () => worker.request('kanban.showRoadmap', { root: mine }),
+    /This tab shows mine: focus its workspace, then press Show roadmap/,
+  )
+  focus = 'w-gone'
+  await assert.rejects(
+    () => worker.request('kanban.showRoadmap', { root: mine }),
+    /This tab shows mine/,
+  )
+  nothingDone()
+  // A root that names no folder is refused, never read as the sidebar's press.
+  focus = 'w-mine'
+  for (const input of [
+    { root: 'relative/mine' },
+    { root: 42 },
+    { root: '' },
+    { root: null },
+    '/x',
+    7,
+  ])
+    await assert.rejects(
+      () => worker.request('kanban.showRoadmap', input as any),
+      /names no folder/,
+    )
+  nothingDone()
+  // With `mine` in focus, the tab's press allows it, and only it.
+  const out: any = await worker.request('kanban.showRoadmap', { root: join(mine, '.') })
+  assert.equal(out.board.root, mine)
+  assert.deepEqual(host.data().storage[main.ROADMAPS_KEY], ['/kept', mine])
+  const posted = worker.posts.filter((p) => p.event === 'kanban.changed')
+  assert.deepEqual(
+    posted.map((p: any) => p.payload.board),
+    [join(mine, 'roadmap', 'board.js')],
+  )
+  assert.deepEqual(runsOf(otherRuns), [])
   await worker.deactivate()
 })

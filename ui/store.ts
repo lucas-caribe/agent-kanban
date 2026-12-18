@@ -590,14 +590,15 @@ export function createStore(
       }
     },
     /** Show roadmap: the worker shows the focused workspace's roadmap from now on, then the board
-     * loads; one press at a time. */
+     * loads; one press at a time. A bound tab sends its root, so the worker refuses the press while
+     * another workspace has focus. */
     async showRoadmap(): Promise<void> {
       if (state.roadmapBusy) return
       state.roadmapBusy = true
       state.roadmapError = ''
       emit()
       try {
-        await api.request('kanban.showRoadmap')
+        await api.request('kanban.showRoadmap', where)
         await guard(() => load({ quiet: true }))
       } catch (e) {
         state.roadmapError = message(e)

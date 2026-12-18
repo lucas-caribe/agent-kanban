@@ -434,13 +434,18 @@ export default function activate(
     }
   }
 
+  /** The root a tab names, as sent: an absolute path of sane length; anything else is refused. */
+  function tabRoot(root: unknown): string {
+    if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
+      throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
+    return root
+  }
+
   /** The board of a folder a tab names (its placeholder's root): only a registered folder, or a
    * roadmap repo that is one of Orca's local workspaces; null for such a roadmap the person has not
    * chosen to show. Any other path is refused. */
   async function boundBoard(root: unknown): Promise<Resolved | null> {
-    if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
-      throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
-    const r = real(root)
+    const r = real(tabRoot(root))
     const name = readRegistry(home())[r]
     if (name) return remember(kanbanBoard(home(), r, name))!
     if (roadmapFiles(r)) {
@@ -731,12 +736,28 @@ export default function activate(
     return run
   })
 
-  // Show roadmap. The folder is always the focused workspace as Orca names it, never one from a page,
-  // and only a local, unregistered folder that holds roadmap/board.js. Its real path joins the stored
-  // list (read again before each write, so a list the start could not load is kept), then every page
-  // is told its roadmap is a board now. Calls run one after another, so none loses another's write.
-  async function showRoadmap(): Promise<{ board: BoardRef }> {
+  // Show roadmap. The folder is always the focused workspace as Orca names it, and only a local,
+  // unregistered folder that holds roadmap/board.js. A tab sends the root it is bound to: that root
+  // can only narrow the press, never pick the folder, so the press is refused unless the focused
+  // workspace is that very folder (the tab may be in view while another workspace has focus). Its
+  // real path joins the stored list (read again before each write, so a list the start could not
+  // load is kept), then every page is told its roadmap is a board now. Calls run one after another,
+  // so none loses another's write.
+  async function showRoadmap(input: unknown): Promise<{ board: BoardRef }> {
+    // No input, or one without a root, is the sidebar's press. A root must be a tab's root, and any
+    // other input is refused as one that names no folder.
+    const given =
+      input === undefined || input === null
+        ? undefined
+        : typeof input === 'object'
+          ? (input as { root?: unknown }).root
+          : false
+    const tab = given === undefined ? null : real(tabRoot(given))
     const workspace = await focused()
+    if (tab !== null && (!workspace || real(workspace.root) !== tab))
+      throw new Error(
+        `This tab shows ${basename(tab)}: focus its workspace, then press Show roadmap`,
+      )
     if (!workspace) throw new Error('No workspace is focused')
     if (!workspace.local)
       throw new Error('Boards are local only: this workspace is on another host')
@@ -756,8 +777,9 @@ export default function activate(
     return { board: ref(b) }
   }
   let allowing: Promise<unknown> = Promise.resolve()
-  orca.panels.handle('kanban.showRoadmap', () => {
-    const run = allowing.then(showRoadmap, showRoadmap)
+  orca.panels.handle('kanban.showRoadmap', (input) => {
+    const press = () => showRoadmap(input)
+    const run = allowing.then(press, press)
     allowing = run.catch(() => undefined)
     return run
   })
