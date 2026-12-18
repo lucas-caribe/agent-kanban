@@ -590,15 +590,17 @@ export function createStore(
       }
     },
     /** Show roadmap: the worker shows the focused workspace's roadmap from now on, then the board
-     * loads; one press at a time. A bound tab sends its root, so the worker refuses the press while
-     * another workspace has focus. */
+     * loads; one press at a time. The press names the folder on screen (in a tab, the bound root),
+     * so the worker refuses it while another workspace has focus. Nothing is sent unless the screen
+     * shows a local roadmap not shown yet. */
     async showRoadmap(): Promise<void> {
-      if (state.roadmapBusy) return
+      const w = state.workspace
+      if (state.roadmapBusy || !w?.local || !w.roadmap) return
       state.roadmapBusy = true
       state.roadmapError = ''
       emit()
       try {
-        await api.request('kanban.showRoadmap', where)
+        await api.request('kanban.showRoadmap', { root: w.root })
         await guard(() => load({ quiet: true }))
       } catch (e) {
         state.roadmapError = message(e)

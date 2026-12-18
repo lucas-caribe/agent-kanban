@@ -247,12 +247,12 @@ declare module 'orca' {
      * open-tab button). Refused, creating nothing, when no board sits at or above that folder. */
     'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
     /** Show roadmap: shows the roadmap of the focused workspace from now on, which runs its repo's
-     * `npm run card` script to read it. The folder is always the focused workspace, refused unless
-     * that is a local folder holding `roadmap/board.js`. A tab sends the root it is bound to, which
-     * can only narrow the press, never pick the folder: it is refused, storing nothing, unless the
-     * focused workspace is that folder. The sidebar sends nothing. Posts `kanban.changed` naming the
-     * roadmap's board file. */
-    'kanban.showRoadmap': { input: Bound | undefined; output: { board: BoardRef } }
+     * `npm run card` script to read it. The folder allowed is always the focused workspace, refused
+     * unless that is a local folder holding `roadmap/board.js`. `root`, required, is the folder the
+     * pressing page shows (`Where['workspace'].root`); it only narrows the press, never picks the
+     * folder: the press is refused, storing nothing, unless the focused workspace is that folder.
+     * Posts `kanban.changed` naming the roadmap's board file. */
+    'kanban.showRoadmap': { input: { root: string }; output: { board: BoardRef } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
      * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start. */

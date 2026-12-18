@@ -1677,7 +1677,7 @@ test('Show roadmap is one press at a time, sends no folder, stays busy until the
   await store.showRoadmap() // refused while the first is out
   gate.resolve()
   await first
-  assert.deepEqual(sent, [['kanban.showRoadmap', undefined]])
+  assert.deepEqual(sent, [['kanban.showRoadmap', { root: '/work/game' }]])
   assert.equal(store.state.roadmapBusy, false)
   assert.equal(store.state.roadmapError, 'npm failed')
   // The same folder loaded again keeps the message; another folder drops it.
@@ -1699,16 +1699,26 @@ test('Show roadmap is one press at a time, sends no folder, stays busy until the
   )
 })
 
-test("a tab's Show roadmap sends the root it is bound to; the sidebar's sends none", async () => {
-  for (const [bound, expected] of [
-    [{ root: '/work/game' }, { root: '/work/game' }],
-    [{}, undefined],
+test('Show roadmap names the folder on screen, in the sidebar and in a tab, and sends nothing without one', async () => {
+  const roadmap = { name: 'game', root: '/work/game', local: true, repo: null, roadmap: true }
+  for (const [bound, workspace, expected] of [
+    // The sidebar: the focused workspace its last list answered.
+    [{}, roadmap, [{ root: '/work/game' }]],
+    // A tab: the bound root, which its list answers as the folder on screen.
+    [{ root: '/work/game' }, roadmap, [{ root: '/work/game' }]],
+    // No roadmap on screen: nothing to press.
+    [{}, null, []],
+    [{}, { ...roadmap, roadmap: undefined }, []],
+    [{}, { ...roadmap, local: false }, []],
   ] as const) {
     const sent: unknown[] = []
+    const lists: unknown[] = []
     const api: Api = {
       request: async (name, input) => {
-        if (name === 'kanban.list')
-          return { updated: '', mtime: 0, cards: [], board: null, workspace: null }
+        if (name === 'kanban.list') {
+          lists.push(input)
+          return { updated: '', mtime: 0, cards: [], board: null, workspace }
+        }
         sent.push(input)
         return { board: null }
       },
@@ -1719,7 +1729,9 @@ test("a tab's Show roadmap sends the root it is bound to; the sidebar's sends no
       () => {},
       bound,
     )
+    await store.load()
+    assert.deepEqual(lists[0], 'root' in bound ? bound : undefined)
     await store.showRoadmap()
-    assert.deepEqual(sent, [expected])
+    assert.deepEqual(sent, expected)
   }
 })
