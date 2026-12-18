@@ -30,7 +30,7 @@ Orca lists the access the plugin asks for and prints the command that approves i
 
 ## Agents
 
-Agents reach your boards through a Claude skill that you turn on in the panel: press **Turn on** on the card it shows the first time, or use the switch in its footer at any time. The skill is one file, `~/.claude/skills/agent-kanban/SKILL.md`, and Claude uses it when you ask it to track work or name a card. Turning the switch off removes the file. Send to agent and the `kanban` command work without it.
+Agents reach your boards through a Claude skill that you turn on in the panel: press **Turn on** on the card it shows the first time (or on the first step of a folder with no board), or use the switch in its footer at any time. The skill is one file, `~/.claude/skills/agent-kanban/SKILL.md`, and Claude uses it when you ask it to track work or name a card. Turning the switch off removes the file. Send to agent and the `kanban` command work without it. An agent makes the board for a folder the first time you ask it to track work there. To make one yourself, run `kanban init` in the folder (the [CLI reference](docs/cli.md) shows how to call it).
 
 ## Your data
 

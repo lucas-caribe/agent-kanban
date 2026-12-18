@@ -236,34 +236,6 @@ test('an older list answer that arrives last is dropped', async () => {
   assert.equal(store.state.updated, 'new')
 })
 
-test('Create board here runs init, then shows the new board', async () => {
-  const sent: string[] = []
-  let made = false
-  const store = createStore({
-    request: async (name) => {
-      sent.push(name)
-      if (name === 'kanban.init') {
-        made = true
-        return { board: B }
-      }
-      return made
-        ? { updated: 'i', mtime: 3, cards: [], board: B }
-        : {
-            updated: '',
-            mtime: 0,
-            cards: [],
-            board: null,
-            workspace: { name: 'bare', root: '/work/bare', local: true },
-          }
-    },
-  })
-  await store.load()
-  assert.equal(store.state.board, null)
-  await store.init()
-  assert.deepEqual(sent, ['kanban.list', 'kanban.init', 'kanban.list'])
-  assert.equal((store.state.board as { file: string } | null)?.file, B.file)
-})
-
 const M = { file: '/work/arcade/.kanban.json', name: 'arcade' }
 
 test('a show reply from a board no longer shown is dropped, even for the same card id', async () => {
@@ -1204,6 +1176,18 @@ test('agents: a slow read started before an Add or Remove does not undo its answ
   read.resolve({ on: true, problem: null, asked: true })
   await slow
   assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })
+})
+
+test("agents: the worker's agents-changed event is the newest answer, over a read still out and a failed press", async () => {
+  const read = deferred<{ on: boolean; problem: null; asked: true }>()
+  const store = createStore({ request: () => read.promise })
+  const slow = store.loadAgents()
+  store.state.agentsError = 'EACCES'
+  store.agentsChanged({ on: true, problem: null, asked: true })
+  read.resolve({ on: false, problem: null, asked: true })
+  await slow
+  assert.deepEqual(store.state.agents, { on: true, problem: null, asked: true })
+  assert.equal(store.state.agentsError, '')
 })
 
 /** A store whose `kanban.show` replies are held: `shows[n]` is the n-th read, answered by hand. */

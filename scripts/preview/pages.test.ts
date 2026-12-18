@@ -105,11 +105,29 @@ test('before the cards load, both surfaces show the skeleton header, and the err
   }
 })
 
-test('the no-board page disables what needs a board, but not Open, which creates one', () => {
+test('the no-board page disables what needs a board, Open included, since agents create boards', () => {
   const h = html('sidebar-no-board')
-  for (const id of ['search-toggle', 'search']) assert.ok(h.includes(`id="${id}" disabled`), id)
-  assert.ok(!h.includes('id="open-tab" disabled'))
+  for (const id of ['search-toggle', 'search', 'open-tab'])
+    assert.ok(h.includes(`id="${id}" disabled`), id)
   assert.ok(!h.includes('Board updated'))
+})
+
+test('the no-board states stand in for the setup card, offer Turn on only with the skill off, and never offer Create board', () => {
+  for (const theme of ['', '-light']) {
+    for (const name of ['sidebar-no-board', 'sidebar-no-board-off', 'tab-no-board-off']) {
+      const h = html(`${name}${theme}`)
+      assert.ok(!h.includes('class="setup"'), name)
+      assert.ok(!h.includes('data-action="init"'), name)
+    }
+    assert.ok(!html(`sidebar-no-board${theme}`).includes('data-action="agents-on"'))
+    assert.ok(!html(`tab-no-board${theme}`).includes('class="steps"'))
+    for (const name of ['sidebar-no-board-off', 'tab-no-board-off', 'sidebar-no-board-error'])
+      assert.ok(html(`${name}${theme}`).includes('class="steps"'), name)
+    assert.ok(html(`sidebar-no-board-busy${theme}`).includes('data-action="agents-on" disabled'))
+    assert.ok(html(`sidebar-no-board-problem${theme}`).includes('class="step-problem"'))
+    assert.ok(!html(`sidebar-no-board-problem${theme}`).includes('data-action="agents-on"'))
+    assert.ok(html(`tab-no-board-error${theme}`).includes('role="alert"'))
+  }
 })
 
 test('the footer names the update only while cards are listed', () => {

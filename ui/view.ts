@@ -458,15 +458,46 @@ export const phasesHtml = (
   wide: boolean,
 ): string => phaseStepsHtml(steps, choice, wide) + phaseBarHtml(cards, choice, steps, wide)
 
-/** A workspace with no board at or above it: say where one would go, and offer to create it. */
+/** Whether the no-board screen's steps stand in for the setup card: a local workspace with no board.
+ * `loaded` is whether the board read has answered. */
+export function noBoardSteps(
+  loaded: boolean,
+  hasBoard: boolean,
+  workspace: { local: boolean } | null,
+): boolean {
+  return loaded && !hasBoard && !!workspace?.local
+}
+
+/** The step that has an agent make the board: what to ask, and the folder it goes in. */
+function askStepHtml(root: string, numbered: boolean): string {
+  const path = `<span class="path">${esc(root.replace(/^\/home\/[^/]+/, '~'))}</span>`
+  const asks =
+    '<p class="empty-ask">“Make cards from docs/plan.md”</p><p class="empty-ask">“Add a card for the login bug”</p>'
+  return numbered
+    ? `<li class="step"><h3 class="step-title">Ask an agent to track the work</h3><p class="step-text">It creates the board in ${path}. For example:</p><div class="step-asks">${asks}</div></li>`
+    : `<p class="empty-sub">Ask an agent to track the work. It creates the board in ${path}. For example:</p>${asks}`
+}
+
+/** A workspace with no board at or above it. Boards are made by agents, so a local workspace gets
+ * steps that lead to asking one: with the skill off, first Turn on (as the setup card's, which this
+ * stands in for), then the ask. Otherwise only the ask. */
 export function noBoardHtml(
   workspace: { name: string; root: string; local: boolean } | null,
+  agents: AgentsState | null = null,
+  busy = false,
+  error = '',
 ): string {
   if (!workspace)
     return `<div class="empty">${ICON.board}<p class="empty-title">No workspace in focus</p><p class="empty-sub">Open a workspace to see its board.</p></div>`
   if (!workspace.local)
     return `<div class="empty">${ICON.board}<p class="empty-title">${esc(workspace.name)} is on another host</p><p class="empty-sub">Boards are local only: open a workspace on this machine to see its board.</p></div>`
-  return `<div class="empty">${ICON.board}<p class="empty-title">${esc(workspace.name)} has no board yet</p><p class="empty-sub">Create one for <span class="path">${esc(workspace.root.replace(/^\/home\/[^/]+/, '~'))}</span>. Then ask an agent to fill it, for example:</p><p class="empty-ask">“Make cards from docs/plan.md”</p><p class="empty-ask">“Add a card for the login bug”</p><button class="btn primary" type="button" data-action="init">Create board here</button></div>`
+  const head = `<div class="empty no-board" tabindex="-1">${ICON.board}<p class="empty-title">${esc(workspace.name)} has no board yet</p>`
+  if (!agents || agents.on) return `${head}${askStepHtml(workspace.root, false)}</div>`
+  const turnOn = agents.problem
+    ? `<p class="step-problem">${esc(agents.problem)}</p>`
+    : `<button class="btn primary" type="button" data-action="agents-on"${busy ? ' disabled' : ''}>Turn on</button>`
+  const failed = error ? `<p class="step-error" role="alert">${esc(error)}</p>` : ''
+  return `${head}<ol class="steps"><li class="step"><h3 class="step-title">Let agents use your boards</h3><p class="step-text">Turning this on writes one Claude skill, so agents can make and fill boards when you ask them to track work.</p>${failed}${turnOn}</li>${askStepHtml(workspace.root, true)}</ol></div>`
 }
 
 /** The panel on a workspace whose repo picks no project of the board: no card names it (`tied`

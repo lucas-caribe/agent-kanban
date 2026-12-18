@@ -13,6 +13,7 @@ import {
   setupHtml,
   groupHtml,
   noBoardHtml,
+  noBoardSteps,
   noFollowHtml,
   phaseBarHtml,
   phaseStepsHtml,
@@ -358,7 +359,8 @@ test('the header names the board; a workspace without one offers to create it', 
     false,
   )
   const empty = noBoardHtml({ name: 'bare', root: '/home/someone/bare', local: true })
-  assert.ok(empty.includes('data-action="init"') && empty.includes('~/bare'))
+  assert.ok(empty.includes('bare has no board yet') && empty.includes('~/bare'))
+  assert.equal(empty.includes('data-action="init"'), false)
   assert.equal(noBoardHtml(null).includes('data-action="init"'), false)
 })
 
@@ -368,6 +370,58 @@ test('a workspace on another host says boards are local only and offers no init'
     remote.includes('gpu-box is on another host') && remote.includes('Boards are local only'),
   )
   assert.equal(remote.includes('data-action="init"'), false)
+})
+
+const bare = { name: 'bare', root: '/home/someone/bare', local: true }
+
+test('the no-board screen with the skill off has two steps: Turn on, then ask an agent in the folder', () => {
+  const html = noBoardHtml(bare, { on: false, problem: null, asked: false }, false, '')
+  assert.ok(html.includes('<ol class="steps">'))
+  const [first, second] = html.split('<li class="step">').slice(1)
+  assert.ok(first.includes('Let agents use your boards'))
+  assert.ok(
+    first.includes(
+      '<button class="btn primary" type="button" data-action="agents-on">Turn on</button>',
+    ),
+  )
+  assert.ok(!first.includes('agents-later') && !html.includes('Not now'))
+  assert.ok(second.includes('Ask an agent to track the work') && second.includes('~/bare'))
+  assert.ok(second.includes('“Make cards from docs/plan.md”'))
+  assert.ok(second.includes('“Add a card for the login bug”'))
+  assert.ok(!html.includes('data-action="init"') && !html.includes('Create board'))
+  // The same once the person said Not now: the steps do not depend on `asked`.
+  assert.equal(noBoardHtml(bare, { on: false, problem: null, asked: true }, false, ''), html)
+})
+
+test('the no-board Turn on waits while a write runs, shows a failed press, and gives way to a problem', () => {
+  const off = { on: false, problem: null, asked: true }
+  assert.ok(noBoardHtml(bare, off, true, '').includes('data-action="agents-on" disabled>Turn on'))
+  const failed = noBoardHtml(bare, off, false, 'EACCES: <denied>')
+  assert.ok(failed.includes('<p class="step-error" role="alert">EACCES: &lt;denied&gt;</p>'))
+  assert.ok(failed.includes('data-action="agents-on"'))
+  const problem = "~/.claude/skills/agent-kanban is not Agent Kanban's"
+  const blocked = noBoardHtml(bare, { on: false, problem, asked: true }, false, '')
+  assert.ok(blocked.includes(`<p class="step-problem">${esc(problem)}</p>`))
+  assert.ok(!blocked.includes('data-action="agents-on"'))
+  assert.ok(blocked.includes('class="steps"'))
+})
+
+test('the no-board steps stand in for the setup card only on a loaded local workspace without a board', () => {
+  assert.equal(noBoardSteps(true, false, { local: true }), true)
+  assert.equal(noBoardSteps(false, false, { local: true }), false)
+  assert.equal(noBoardSteps(true, true, { local: true }), false)
+  assert.equal(noBoardSteps(true, false, { local: false }), false)
+  assert.equal(noBoardSteps(true, false, null), false)
+})
+
+test('the no-board screen with the skill on, or not yet answered, is only the unnumbered ask step', () => {
+  for (const agents of [{ on: true, problem: null, asked: true }, null]) {
+    const html = noBoardHtml(bare, agents, false, 'ignored')
+    assert.ok(!html.includes('class="steps"') && !html.includes('data-action'))
+    assert.ok(!html.includes('role="alert"'))
+    assert.ok(html.includes('~/bare') && html.includes('“Make cards from docs/plan.md”'))
+    assert.ok(html.includes('class="empty no-board" tabindex="-1"'))
+  }
 })
 
 test('every card field reaches the page escaped, the status included', () => {
