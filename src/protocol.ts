@@ -201,8 +201,9 @@ export type Started = {
   warning: string | null
 }
 
-/** Whether agents know about the boards (`kanban.agents`). */
-export type AgentsState = { on: boolean; problem: string | null }
+/** Whether agents know about the boards (`kanban.agents`). `asked`: the person's choice (on or off) is
+ * stored; false until they answer the panel's setup card or use the footer switch. */
+export type AgentsState = { on: boolean; problem: string | null; asked: boolean }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -295,7 +296,8 @@ declare module 'orca' {
     /** Whether agents know about the boards: Agent Kanban's Claude skill is in place. `problem`: what
      * stands at the skill's path instead, which Agent Kanban never writes over or removes. */
     'kanban.agents': { input: undefined; output: AgentsState }
-    /** Add (`on: true`) or Remove the Claude skill; Remove is kept, so a restart does not add it back. */
+    /** Turn on (`on: true`: write the Claude skill, then keep the choice) or off (keep the choice and
+     * remove the skill); a start refreshes the skill only while the choice is on. */
     'kanban.setAgents': { input: { on: boolean }; output: AgentsState }
     /** The board file's mtime in ms and which board that is, resolved on each call. */
     'kanban.mtime': {

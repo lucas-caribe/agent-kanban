@@ -54,6 +54,7 @@ import {
   detailSkeletonHtml,
   emptyHtml,
   errorHtml,
+  setupHtml,
   footFocus,
   footHtml,
   groupHtml,
@@ -656,6 +657,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       $('dialog-box')?.focus({ preventScroll: true })
   }
   let footFocusPending = false
+  /** The setup card's button (its `data-action`) that waits for focus after a repaint. */
+  let setupFocusPending: string | null = null
 
   /** Find in the open card: the card it belongs to, the query, the current match and the element
    * that had focus when the bar opened. */
@@ -732,6 +735,35 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     renderDialog()
     menus.sync()
     placeFocus()
+    const setup = $('setup-slot')
+    if (setup) {
+      const html = setupHtml(state.agents, state.agentsBusy, state.agentsError)
+      const pressed =
+        document.activeElement?.closest<HTMLElement>('.setup [data-action]')?.dataset.action
+      const a = document.activeElement
+      const active = pressed ? 'button' : !a || a === document.body ? 'body' : 'other'
+      const want = pressed ?? setupFocusPending
+      if (setup.dataset.html !== html) {
+        setup.innerHTML = html
+        setup.dataset.html = html
+      }
+      // A press on the card's buttons repaints them; focus goes to their replacement, or to the
+      // footer's switch once the card is gone.
+      const btn = want
+        ? setup.querySelector<HTMLButtonElement>(`.setup [data-action="${want}"]`)
+        : null
+      if (want) {
+        const keep = footFocus(
+          btn ? active : 'other',
+          setupFocusPending !== null,
+          !!btn && !btn.disabled,
+        )
+        setupFocusPending = keep.pending ? want : null
+        if (keep.focus) btn?.focus({ preventScroll: true })
+        else if (!btn && !setup.querySelector('.setup') && active !== 'other')
+          footFocusPending = true
+      }
+    }
     const foot = $('foot')
     if (foot) {
       const updated = state.updated
@@ -960,6 +992,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'agents-off':
       case 'agents-on':
         return void store.setAgents(t.dataset.action === 'agents-on')
+      case 'agents-later':
+        return void store.setAgents(false)
       case 'retry':
       case 'refresh':
         return void store.load()

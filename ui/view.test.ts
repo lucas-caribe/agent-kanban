@@ -10,6 +10,7 @@ import {
   esc,
   footFocus,
   footHtml,
+  setupHtml,
   groupHtml,
   noBoardHtml,
   noFollowHtml,
@@ -659,23 +660,35 @@ test('the panel with no project for its workspace says why and points at the pic
 })
 
 test('the panel footer says whether agents know about the boards, with a switch, and nothing to press when something else is there', () => {
-  const on = footHtml('Board updated today 14:02', true, { on: true, problem: null }, false, '')
+  const on = footHtml(
+    'Board updated today 14:02',
+    true,
+    { on: true, problem: null, asked: true },
+    false,
+    '',
+  )
   assert.match(on, /^<div class="foot-time">Board updated today 14:02<\/div>/)
   assert.match(
     on,
     />Agents know about your boards<\/span><button [^>]*role="switch" aria-checked="true" aria-labelledby="foot-agents-text" data-action="agents-off"[^>]*><\/button>/,
   )
-  const off = footHtml('', true, { on: false, problem: null }, true, 'EACCES: permission denied')
+  const off = footHtml(
+    '',
+    true,
+    { on: false, problem: null, asked: true },
+    true,
+    'EACCES: permission denied',
+  )
   assert.ok(!/Board updated/.test(off))
   assert.match(
     off,
-    /Agents don't know about your boards<\/span><button [^>]*role="switch" aria-checked="false"[^>]*data-action="agents-on"[^>]*disabled><\/button>/,
+    /Agents don't know about your boards: they won't add or work cards<\/span><button [^>]*role="switch" aria-checked="false"[^>]*data-action="agents-on"[^>]*disabled><\/button>/,
   )
   assert.match(off, /<p class="foot-error" role="alert">EACCES: permission denied<\/p>$/)
   const other = footHtml(
     '',
     true,
-    { on: false, problem: 'something else is at ~/.claude/skills/agent-kanban' },
+    { on: false, problem: 'something else is at ~/.claude/skills/agent-kanban', asked: true },
     false,
     '',
   )
@@ -688,10 +701,67 @@ test('the panel footer says whether agents know about the boards, with a switch,
   assert.equal(footHtml('', true, null, false, ''), '')
 })
 
+test("the footer's off text says what agents will not do, and its tooltip adds that Send to agent and the CLI still work", () => {
+  const off = footHtml('', false, { on: false, problem: null, asked: true }, false, '')
+  assert.match(off, />Agents don't know about your boards: they won't add or work cards<\/span>/)
+  const tip = /id="foot-agents-text" title="([^"]*)"/.exec(off)![1]
+  assert.match(
+    tip,
+    /A Claude skill in ~\/\.claude\/skills\/agent-kanban[^]*\n\nSend to agent and the kanban CLI still work without it\.$/,
+  )
+  const on = footHtml('', false, { on: true, problem: null, asked: true }, false, '')
+  assert.ok(!on.includes('still work without it'))
+})
+
+test('the setup card is offered only while agents are off and the person has not chosen, with Turn on and Not now', () => {
+  const unasked = { on: false, problem: null, asked: false }
+  const card = setupHtml(unasked, false, '')
+  assert.match(card, /Let agents use your boards/)
+  assert.match(
+    card,
+    /“track this”[^]*“work web-12”[^]*<code>~\/\.claude\/skills\/agent-kanban\/SKILL\.md<\/code>[^]*switch at the bottom/,
+  )
+  assert.match(card, /data-action="agents-on">Turn on<\/button>/)
+  assert.match(card, /data-action="agents-later">Not now<\/button>/)
+  assert.ok(!/disabled|role="alert"/.test(card))
+  for (const hidden of [
+    null,
+    { on: true, problem: null, asked: false },
+    { on: false, problem: null, asked: true },
+  ])
+    assert.equal(setupHtml(hidden, false, ''), '')
+})
+
+test('the setup card shows a problem in place of Turn on, waits while a write runs, and shows a failed press, which the footer then leaves out', () => {
+  const problem = '~/.claude is missing, so Claude Code has not run here'
+  const blocked = setupHtml({ on: false, problem, asked: false }, false, '')
+  assert.ok(blocked.includes(`<p class="setup-problem">${problem}</p>`))
+  assert.ok(!blocked.includes('Turn on'))
+  assert.match(blocked, /data-action="agents-later">Not now<\/button>/)
+  const busy = setupHtml({ on: false, problem: null, asked: false }, true, '')
+  assert.equal((busy.match(/ disabled>/g) ?? []).length, 2)
+  const unasked = { on: false, problem: null, asked: false }
+  const failed = setupHtml(unasked, false, 'EACCES: permission denied')
+  assert.match(failed, /<p class="setup-error" role="alert">EACCES: permission denied<\/p>/)
+  assert.ok(!footHtml('', false, unasked, false, 'EACCES').includes('foot-error'))
+  assert.ok(
+    footHtml('', false, { ...unasked, asked: true }, false, 'EACCES').includes('foot-error'),
+  )
+})
+
+test("the setup card's buttons take focus back through footFocus: while busy, once enabled again after a failure, and not once focus moves", () => {
+  // Pressed: the card repaints with the buttons disabled.
+  assert.deepEqual(footFocus('button', false, false), { focus: false, pending: true })
+  // The failure repaints them enabled, and focus is still on the body.
+  assert.deepEqual(footFocus('body', true, true), { focus: true, pending: false })
+  // The person clicked elsewhere meanwhile.
+  assert.deepEqual(footFocus('other', true, true), { focus: false, pending: false })
+})
+
 test('the panel footer says when the board was updated only while cards are listed, and keeps the agents line in every state', () => {
   for (const agents of [
-    { on: true, problem: null },
-    { on: false, problem: null },
+    { on: true, problem: null, asked: true },
+    { on: false, problem: null, asked: true },
   ]) {
     const empty = footHtml('Board updated today 14:02', false, agents, false, '')
     assert.ok(!/Board updated/.test(empty))
