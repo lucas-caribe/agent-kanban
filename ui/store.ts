@@ -86,6 +86,10 @@ export type State = {
   agentsBusy: boolean
   /** Why the last Add or Remove, or the read of the state, failed. */
   agentsError: string
+  /** Show roadmap is out, until the board it shows has loaded. */
+  roadmapBusy: boolean
+  /** Why the last Show roadmap failed; cleared when the page moves to another folder. */
+  roadmapError: string
   /** What Orca says of the sessions on the board's cards now (`kanban.sessions`). */
   live: LiveSessions
   /** The agent session id of a Resume in flight. */
@@ -183,6 +187,8 @@ export function createStore(
     agents: null,
     agentsBusy: false,
     agentsError: '',
+    roadmapBusy: false,
+    roadmapError: '',
     live: NO_LIVE,
     resuming: null,
   }
@@ -233,6 +239,7 @@ export function createStore(
       const k = state.closing
       const seen = k ? cardOf(k.id) : undefined
       state.board = answer.board ?? null
+      if (answer.workspace?.root !== state.workspace?.root) state.roadmapError = ''
       state.workspace = answer.workspace ?? null
       state.cards = answer.cards
       state.statuses = answer.statuses?.length ? answer.statuses : STATUSES
@@ -579,6 +586,23 @@ export function createStore(
         state.agentsError = message(e)
       } finally {
         state.agentsBusy = false
+        emit()
+      }
+    },
+    /** Show roadmap: the worker shows the focused workspace's roadmap from now on, then the board
+     * loads; one press at a time. */
+    async showRoadmap(): Promise<void> {
+      if (state.roadmapBusy) return
+      state.roadmapBusy = true
+      state.roadmapError = ''
+      emit()
+      try {
+        await api.request('kanban.showRoadmap')
+        await guard(() => load({ quiet: true }))
+      } catch (e) {
+        state.roadmapError = message(e)
+      } finally {
+        state.roadmapBusy = false
         emit()
       }
     },

@@ -1635,3 +1635,66 @@ test('a send outcome belongs to its board: another board with the same card id d
   await store.open('web-1')
   assert.equal(sentOf(store)?.id, 'web-1')
 })
+
+test('Show roadmap is one press at a time, sends no folder, stays busy until the roadmap loads, and keeps a failure for its folder', async () => {
+  const W = { name: 'game', root: '/work/game', local: true, repo: 'game' }
+  const R = {
+    file: '/work/game/roadmap/board.js',
+    name: 'game',
+    root: '/work/game',
+    kind: 'roadmap',
+  }
+  const sent: unknown[][] = []
+  let shown = false
+  let fail = ''
+  const gate = deferred<void>()
+  let root = W.root
+  const api: Api = {
+    request: async (name, input) => {
+      if (name === 'kanban.list')
+        return shown
+          ? { updated: 'u', mtime: 2, cards: [card('g-1', 'pending')], board: R, workspace: W }
+          : {
+              updated: '',
+              mtime: 0,
+              cards: [],
+              board: null,
+              workspace: { ...W, root, roadmap: true },
+            }
+      sent.push([name, input])
+      await gate.promise
+      if (fail) throw new Error(fail)
+      shown = true
+      return { board: R }
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  assert.equal(store.state.workspace?.roadmap, true)
+  fail = 'npm failed'
+  const first = store.showRoadmap()
+  assert.equal(store.state.roadmapBusy, true)
+  await store.showRoadmap() // refused while the first is out
+  gate.resolve()
+  await first
+  assert.deepEqual(sent, [['kanban.showRoadmap', undefined]])
+  assert.equal(store.state.roadmapBusy, false)
+  assert.equal(store.state.roadmapError, 'npm failed')
+  // The same folder loaded again keeps the message; another folder drops it.
+  await store.load()
+  assert.equal(store.state.roadmapError, 'npm failed')
+  root = '/work/other'
+  await store.load()
+  assert.equal(store.state.roadmapError, '')
+  root = W.root
+  await store.load()
+  fail = ''
+  await store.showRoadmap()
+  assert.equal(store.state.roadmapBusy, false)
+  assert.equal(store.state.roadmapError, '')
+  assert.equal(store.state.board?.file, R.file)
+  assert.deepEqual(
+    store.state.cards?.map((c) => c.id),
+    ['g-1'],
+  )
+})

@@ -377,7 +377,20 @@ export function builders(cssUrl: string) {
     /** The phases of the project in view, the current one and the one picked: draws the step row
      * and the phase's bar, and keeps only that phase's cards. */
     phases?: { list: Phase[]; current: number; choice: PhaseChoice }
+    /** With `board` false: the folder keeps a roadmap not shown yet, with Show roadmap's press
+     * running (`busy`) or its error. */
+    roadmap?: { busy?: boolean; error?: string }
   }
+  /** The screen in the board's place with no board: Show roadmap, or the no-board screen. */
+  const boardless = (load: Load, foot: { agents?: AgentsState; busy?: boolean; error?: string }) =>
+    load.roadmap
+      ? v.showRoadmapHtml('web-app', load.roadmap.busy, load.roadmap.error)
+      : v.noBoardHtml(
+          { name: 'web-app', root: '/demo/web-app', local: true },
+          foot.agents ?? agents,
+          foot.busy ?? false,
+          foot.error ?? '',
+        )
   /** The cards the picked phase shows. */
   const scoped = (all: Card[], load: Load): Card[] => {
     const choice = load.phases?.choice
@@ -467,12 +480,7 @@ export function builders(cssUrl: string) {
     if (all === null) {
       list = load.error ? v.errorHtml(load.error, 'retry') : v.skeletonHtml('rows')
     } else if (!board) {
-      list = v.noBoardHtml(
-        { name: 'web-app', root: '/demo/web-app', local: true },
-        foot.agents ?? agents,
-        foot.busy ?? false,
-        foot.error ?? '',
-      )
+      list = boardless(load, foot)
     } else {
       const shown = scoped(all, load).filter((c) => matches(c, query))
       const shownCounts = Object.fromEntries(
@@ -488,10 +496,12 @@ export function builders(cssUrl: string) {
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
     }
     h = fill(h, 'list', list)
+    // The no-board steps stand in for the setup card; Show roadmap does not.
+    const steps = noBoard && !load.roadmap
     h = fill(
       h,
       'setup-slot',
-      noBoard ? '' : v.setupHtml(foot.agents ?? agents, foot.busy ?? false, foot.error ?? ''),
+      steps ? '' : v.setupHtml(foot.agents ?? agents, foot.busy ?? false, foot.error ?? ''),
     )
     h = fill(
       h,
@@ -502,7 +512,7 @@ export function builders(cssUrl: string) {
         foot.agents ?? agents,
         foot.busy ?? false,
         // The Turn on step shows a failed press, so the footer leaves it out.
-        noBoard && !(foot.agents ?? agents).on ? '' : (foot.error ?? ''),
+        steps && !(foot.agents ?? agents).on ? '' : (foot.error ?? ''),
       ),
     )
     if (detail) {
@@ -552,12 +562,7 @@ export function builders(cssUrl: string) {
         ? `<div class="board-message">${v.errorHtml(load.error, 'retry')}</div>`
         : v.skeletonHtml('columns')
     } else if (load.board === false) {
-      board = `<div class="board-message">${v.noBoardHtml(
-        { name: 'web-app', root: '/demo/web-app', local: true },
-        foot.agents ?? agents,
-        foot.busy ?? false,
-        foot.error ?? '',
-      )}</div>`
+      board = `<div class="board-message">${boardless(load, foot)}</div>`
     } else {
       const columns = (['pending', 'progress', 'review', 'blocked', 'done'] as const)
         .map((s) =>
@@ -1189,6 +1194,58 @@ export function renderPages(cssUrl: string): Page[] {
             error: 'Could not add the skill: EACCES: permission denied',
           },
         }),
+      ),
+    ].flatMap(themed),
+    // A folder whose roadmap is not shown yet: Show roadmap, its press running, its error.
+    ...[
+      page(
+        'sidebar-roadmap',
+        360,
+        600,
+        'data-action="show-roadmap"',
+        sidebar({ board: false, roadmap: {} }),
+      ),
+      page(
+        'sidebar-roadmap-busy',
+        360,
+        600,
+        'data-action="show-roadmap" disabled',
+        sidebar({ board: false, roadmap: { busy: true } }),
+      ),
+      page(
+        'sidebar-roadmap-error',
+        360,
+        600,
+        'class="empty-sub step-error"',
+        sidebar({
+          board: false,
+          roadmap: { error: 'web-app has no roadmap/board.js' },
+        }),
+      ),
+      page(
+        'sidebar-roadmap-setup',
+        360,
+        640,
+        'class="setup"',
+        sidebar({
+          board: false,
+          roadmap: {},
+          foot: { agents: { on: false, problem: null, asked: false } },
+        }),
+      ),
+      page(
+        'tab-roadmap',
+        1280,
+        500,
+        'data-action="show-roadmap"',
+        tab({ board: false, roadmap: {} }),
+      ),
+      page(
+        'tab-roadmap-error',
+        1280,
+        500,
+        'class="empty-sub step-error"',
+        tab({ board: false, roadmap: { error: 'web-app has no roadmap/board.js' } }),
       ),
     ].flatMap(themed),
     // Sidebar footer: after the last card when the cards fill the panel, and each agents state.

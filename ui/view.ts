@@ -458,14 +458,15 @@ export const phasesHtml = (
   wide: boolean,
 ): string => phaseStepsHtml(steps, choice, wide) + phaseBarHtml(cards, choice, steps, wide)
 
-/** Whether the no-board screen's steps stand in for the setup card: a local workspace with no board.
- * `loaded` is whether the board read has answered. */
+/** Whether the no-board screen's steps stand in for the setup card: a local workspace with no board,
+ * other than a roadmap not shown yet (its screen offers Show roadmap, and the setup card stays as on
+ * a board). `loaded` is whether the board read has answered. */
 export function noBoardSteps(
   loaded: boolean,
   hasBoard: boolean,
-  workspace: { local: boolean } | null,
+  workspace: { local: boolean; roadmap?: boolean } | null,
 ): boolean {
-  return loaded && !hasBoard && !!workspace?.local
+  return loaded && !hasBoard && !!workspace?.local && !workspace.roadmap
 }
 
 /** The step that has an agent make the board: what to ask, and the folder it goes in. */
@@ -498,6 +499,14 @@ export function noBoardHtml(
     : `<button class="btn primary" type="button" data-action="agents-on"${busy ? ' disabled' : ''}>Turn on</button>`
   const failed = error ? `<p class="step-error" role="alert">${esc(error)}</p>` : ''
   return `${head}<ol class="steps"><li class="step"><h3 class="step-title">Let agents use your boards</h3><p class="step-text">Turning this on writes one Claude skill, so agents can make and fill boards when you ask them to track work.</p>${failed}${turnOn}</li>${askStepHtml(workspace.root, true)}</ol></div>`
+}
+
+/** A local folder that keeps its cards in its own roadmap/board.js, not shown yet: reading them runs
+ * the repo's `npm run card` script, so nothing reads them before Show roadmap. `busy` while that
+ * press runs; `error` is why it failed. */
+export function showRoadmapHtml(name: string, busy = false, error = ''): string {
+  const failed = error ? `<p class="empty-sub step-error" role="alert">${esc(error)}</p>` : ''
+  return `<div class="empty no-board" tabindex="-1">${ICON.board}<p class="empty-title">${esc(name)} keeps a roadmap</p><p class="empty-sub">Its cards are in <code>roadmap/board.js</code>. Showing them runs this repo's <code>npm&nbsp;run&nbsp;card</code> script.</p>${failed}<button class="btn primary" type="button" data-action="show-roadmap"${busy ? ' disabled' : ''}>Show roadmap</button></div>`
 }
 
 /** The panel on a workspace whose repo picks no project of the board: no card names it (`tied`

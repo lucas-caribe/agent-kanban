@@ -130,6 +130,29 @@ test('the no-board states stand in for the setup card, offer Turn on only with t
   }
 })
 
+test('a roadmap not shown yet offers Show roadmap in place of the no-board screen, and keeps the setup card as on a board', () => {
+  for (const theme of ['', '-light']) {
+    for (const name of [
+      'sidebar-roadmap',
+      'sidebar-roadmap-busy',
+      'sidebar-roadmap-error',
+      'sidebar-roadmap-setup',
+      'tab-roadmap',
+      'tab-roadmap-error',
+    ]) {
+      const h = html(`${name}${theme}`)
+      assert.ok(h.includes('data-action="show-roadmap"'), name)
+      assert.ok(h.includes('npm&nbsp;run&nbsp;card'), name)
+      assert.ok(!h.includes('has no board yet') && !h.includes('class="steps"'), name)
+    }
+    assert.ok(html(`sidebar-roadmap${theme}`).includes('id="open-tab" disabled'))
+    assert.ok(html(`sidebar-roadmap-busy${theme}`).includes('data-action="show-roadmap" disabled'))
+    for (const name of ['sidebar-roadmap-error', 'tab-roadmap-error'])
+      assert.ok(html(`${name}${theme}`).includes('role="alert"'), name)
+    assert.ok(html(`sidebar-roadmap-setup${theme}`).includes('data-action="agents-on"'))
+  }
+})
+
 test('the footer names the update only while cards are listed', () => {
   assert.ok(html('sidebar-list').includes('Board updated today'))
   for (const name of [

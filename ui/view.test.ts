@@ -11,6 +11,7 @@ import {
   footFocus,
   footHtml,
   setupHtml,
+  showRoadmapHtml,
   groupHtml,
   noBoardHtml,
   noBoardSteps,
@@ -412,6 +413,24 @@ test('the no-board steps stand in for the setup card only on a loaded local work
   assert.equal(noBoardSteps(true, true, { local: true }), false)
   assert.equal(noBoardSteps(true, false, { local: false }), false)
   assert.equal(noBoardSteps(true, false, null), false)
+  // A roadmap not shown yet offers Show roadmap instead: the setup card stays, as on a board.
+  assert.equal(noBoardSteps(true, false, { local: true, roadmap: true }), false)
+})
+
+test('a roadmap not shown yet says what Show roadmap runs, offers it, and is never the no-board screen', () => {
+  const html = showRoadmapHtml('<game>')
+  assert.ok(html.includes('&lt;game&gt; keeps a roadmap'))
+  assert.ok(html.includes('<code>roadmap/board.js</code>'))
+  assert.ok(html.includes("runs this repo's <code>npm&nbsp;run&nbsp;card</code> script"))
+  assert.ok(
+    html.includes('class="btn primary" type="button" data-action="show-roadmap">Show roadmap'),
+  )
+  assert.ok(!html.includes('has no board yet') && !html.includes('data-action="agents-on"'))
+  assert.ok(!html.includes('role="alert"'))
+  assert.ok(showRoadmapHtml('game', true).includes('data-action="show-roadmap" disabled>'))
+  const failed = showRoadmapHtml('game', false, 'npm <failed>')
+  assert.ok(failed.includes('<p class="empty-sub step-error" role="alert">npm &lt;failed&gt;</p>'))
+  assert.ok(failed.includes('data-action="show-roadmap">'))
 })
 
 test('the no-board screen with the skill on, or not yet answered, is only the unnumbered ask step', () => {

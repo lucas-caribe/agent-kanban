@@ -196,12 +196,18 @@ const roadmapBoard = (root: string): Resolved => ({
 })
 
 /** The board of a workspace folder: a registered folder's board when the folder is registered;
- * else the repo's roadmap when it holds roadmap/board.js; else the nearest registered folder above. */
-export function boardOf(store: string, dir: string): Resolved | null {
+ * else, when it holds roadmap/board.js, its roadmap if the folder is one of `roadmaps` (the real
+ * paths the person chose to show with Show roadmap) and no board if not; else the nearest
+ * registered folder above. */
+export function boardOf(
+  store: string,
+  dir: string,
+  roadmaps: ReadonlySet<string>,
+): Resolved | null {
   const registry = readRegistry(store)
   const root = real(dir)
   if (registry[root]) return kanbanBoard(store, root, registry[root])
-  if (roadmapFiles(root)) return roadmapBoard(root)
+  if (roadmapFiles(root)) return roadmaps.has(root) ? roadmapBoard(root) : null
   let d = root
   while (true) {
     const up = dirname(d)
@@ -266,6 +272,17 @@ const lstatOrNull = (p: string) => {
 export const AGENTS_KEY = 'agents.skill'
 /** Storage key of what a new agent starts as, `chat` or `terminal` (absent or unknown: `chat`). */
 export const SURFACE_KEY = 'send.surface'
+/** Storage key of the folders whose roadmap the person chose to show (Show roadmap): a list of real
+ * paths. Reading a roadmap runs its repo's `npm run card` script, so a roadmap shows only there. */
+export const ROADMAPS_KEY = 'roadmaps.shown'
+
+/** The folders a stored ROADMAPS_KEY value names: its absolute path strings, nothing else. */
+export function parseRoadmaps(value: unknown): Set<string> {
+  if (!Array.isArray(value)) return new Set()
+  return new Set(
+    value.filter((p): p is string => typeof p === 'string' && isAbsolute(p) && p.length <= 4096),
+  )
+}
 /** The one Orca variable the CLI keeps: it selects this Orca's profile, and with it the local server. */
 const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 
@@ -334,6 +351,18 @@ export default function activate(
     const asked = choice === 'on' || choice === 'off' || choice === 'removed'
     return { on: !problem && skillState(skills!).kind === 'ours', problem, asked }
   }
+  /** The folders whose roadmap shows (ROADMAPS_KEY), loaded once from storage: every lookup of a
+   * board waits for the load, so none answers from the empty set it starts as. */
+  let roadmaps: ReadonlySet<string> = new Set()
+  const roadmapsReady = (async () => {
+    try {
+      roadmaps = parseRoadmaps(await orca.storage.get(ROADMAPS_KEY))
+    } catch (raw) {
+      const e = raw as Failure
+      orca.log(`roadmaps: ${e.message}`)
+    }
+  })()
+
   /** Every board this worker has resolved, by file; a write may target only one of these. */
   const known = new Map<string, Resolved>()
   const remember = (b: Resolved | null) => {
@@ -384,26 +413,31 @@ export default function activate(
     board: Resolved | null
     workspace: Where['workspace']
   }> {
-    return boardOfWorkspace(await focused())
+    const workspace = await focused()
+    await roadmapsReady
+    return boardOfWorkspace(workspace)
   }
+  /** Called once `roadmapsReady` has settled. */
   function boardOfWorkspace(workspace: Where['workspace']): {
     board: Resolved | null
     workspace: Where['workspace']
   } {
-    const board = remember(workspace?.local ? boardOf(home(), workspace.root) : null)
+    if (!workspace?.local) return { board: null, workspace }
+    const board = remember(boardOf(home(), workspace.root, roadmaps))
     // The folder below the board's root, which may name a project (ui/model.ts projectForWorkspace).
+    if (board)
+      return { board, workspace: { ...workspace, folder: folderBelow(board.root, workspace.root) } }
+    // No board, and roadmap/board.js there: a roadmap the person has not chosen to show.
     return {
-      board,
-      workspace:
-        workspace && board
-          ? { ...workspace, folder: folderBelow(board.root, workspace.root) }
-          : workspace,
+      board: null,
+      workspace: roadmapFiles(real(workspace.root)) ? { ...workspace, roadmap: true } : workspace,
     }
   }
 
   /** The board of a folder a tab names (its placeholder's root): only a registered folder, or a
-   * roadmap repo that is one of Orca's local workspaces. Any other path is refused. */
-  async function boundBoard(root: unknown): Promise<Resolved> {
+   * roadmap repo that is one of Orca's local workspaces; null for such a roadmap the person has not
+   * chosen to show. Any other path is refused. */
+  async function boundBoard(root: unknown): Promise<Resolved | null> {
     if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
       throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
     const r = real(root)
@@ -411,8 +445,9 @@ export default function activate(
     if (name) return remember(kanbanBoard(home(), r, name))!
     if (roadmapFiles(r)) {
       const { workspaces } = await orca.host.call('workspace.list')
+      await roadmapsReady
       if (workspaces.some((w) => isLocal(w) && real(w.path) === r))
-        return remember(roadmapBoard(r))!
+        return roadmaps.has(r) ? remember(roadmapBoard(r))! : null
     }
     throw new Error(`No board is registered for ${root}: run kanban init there`)
   }
@@ -421,6 +456,13 @@ export default function activate(
   async function where(root?: unknown): Promise<Where> {
     if (root !== undefined && root !== null) {
       const b = await boundBoard(root)
+      if (!b) {
+        const r = real(root as string)
+        return {
+          board: null,
+          workspace: { name: basename(r), root: r, local: true, repo: null, roadmap: true },
+        }
+      }
       return { board: ref(b), workspace: { name: b.name, root: b.root, local: true, repo: null } }
     }
     const f = await focusedBoard()
@@ -665,7 +707,12 @@ export default function activate(
     if (!focus) throw new Error('No workspace is focused')
     if (!focus.workspace.local)
       throw new Error('Boards are local only: this workspace is on another host')
-    const b = boardOfWorkspace(focus.workspace).board
+    await roadmapsReady
+    const { board: b, workspace } = boardOfWorkspace(focus.workspace)
+    if (!b && workspace?.roadmap)
+      throw new Error(
+        `${focus.workspace.name} keeps its cards in roadmap/board.js: press Show roadmap in the panel first`,
+      )
     if (!b)
       throw new Error(`${focus.workspace.name} has no board yet: ask an agent to track work there`)
     writePlaceholder(real(focus.workspace.root), b.root)
@@ -681,6 +728,37 @@ export default function activate(
   orca.panels.handle('kanban.openTab', () => {
     const run = opening.then(openTab, openTab)
     opening = run.catch(() => undefined)
+    return run
+  })
+
+  // Show roadmap. The folder is always the focused workspace as Orca names it, never one from a page,
+  // and only a local, unregistered folder that holds roadmap/board.js. Its real path joins the stored
+  // list (read again before each write, so a list the start could not load is kept), then every page
+  // is told its roadmap is a board now. Calls run one after another, so none loses another's write.
+  async function showRoadmap(): Promise<{ board: BoardRef }> {
+    const workspace = await focused()
+    if (!workspace) throw new Error('No workspace is focused')
+    if (!workspace.local)
+      throw new Error('Boards are local only: this workspace is on another host')
+    const r = real(workspace.root)
+    if (!roadmapFiles(r)) throw new Error(`${workspace.name} has no roadmap/board.js`)
+    if (readRegistry(home())[r])
+      throw new Error(`${workspace.name} has a registered board, which it shows instead`)
+    await roadmapsReady
+    if (!roadmaps.has(r)) {
+      const stored = parseRoadmaps(await orca.storage.get(ROADMAPS_KEY))
+      stored.add(r)
+      await orca.storage.set(ROADMAPS_KEY, [...stored])
+      roadmaps = new Set([...roadmaps, ...stored])
+    }
+    const b = remember(roadmapBoard(r))!
+    orca.panels.post('kanban.changed', { mtime: mtimeOf(b), board: b.file })
+    return { board: ref(b) }
+  }
+  let allowing: Promise<unknown> = Promise.resolve()
+  orca.panels.handle('kanban.showRoadmap', () => {
+    const run = allowing.then(showRoadmap, showRoadmap)
+    allowing = run.catch(() => undefined)
     return run
   })
 

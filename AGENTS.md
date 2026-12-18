@@ -116,7 +116,7 @@ Orca asks the user to approve the access first (fingerprints look like `ap1-...`
 | Grant | Used for |
 |---|---|
 | `trusted-worker` | The worker runs in Node with the user's access: it runs the CLI, reads and writes the store and the board's placeholder, and writes the launcher, and the skill once the person turns it on. |
-| `storage:own` | The plugin's own key-value storage, for instance whether the person turned the agent skill on or off. |
+| `storage:own` | The plugin's own key-value storage: whether the person turned the agent skill on or off, what a new agent starts as, and the folders whose roadmap they chose to show. |
 | `workspace:read` | `workspace.list` and `workspace.readContext`: the focused workspace and its folder, to find its board. |
 | `workspace:write` | `editor.open` (opening the kanban tab on the board's placeholder file) and `terminal.focus` (showing an agent's terminal, or a terminal session recorded on a card). |
 | `agent:launch` | `agent.launch`: Send to agent starting a new agent with the card's prompt; `agent.resume`: Resume on a closed terminal session of a card. |

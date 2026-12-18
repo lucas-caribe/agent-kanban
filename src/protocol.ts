@@ -120,7 +120,8 @@ export interface BoardRef {
 }
 
 /** What a tab bound to one board sends: the root its placeholder holds. The worker accepts only a
- * registered folder, or a roadmap repo that is one of Orca's local workspaces. */
+ * registered folder, or a roadmap repo that is one of Orca's local workspaces (`Where` marks one
+ * whose roadmap is not shown yet). */
 export interface Bound {
   root?: string
 }
@@ -131,7 +132,9 @@ export interface Bound {
  * trailing `.git`), or the workspace folder's own name when it has no project; `folder` the
  * workspace's first folder below its board's root (none at the root itself). The panel picks a
  * project from both (ui/model.ts projectForWorkspace). Null for a bound tab and for a workspace on
- * another host. */
+ * another host. `roadmap` is set, with no board, on a local folder that keeps its cards in its own
+ * `roadmap/board.js` while the person has not chosen to show them: reading them runs the repo's
+ * `npm run card` script, so nothing reads them before Show roadmap (`kanban.showRoadmap`). */
 export interface Where {
   board: BoardRef | null
   workspace: {
@@ -140,6 +143,7 @@ export interface Where {
     local: boolean
     repo: string | null
     folder?: string | null
+    roadmap?: true
   } | null
 }
 
@@ -242,6 +246,11 @@ declare module 'orca' {
     /** Opens the board in a tab on the placeholder in the focused workspace's own folder (the panel's
      * open-tab button). Refused, creating nothing, when no board sits at or above that folder. */
     'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
+    /** Show roadmap: shows the roadmap of the focused workspace from now on, which runs its repo's
+     * `npm run card` script to read it. Takes no folder from the page: it is always the focused
+     * workspace, refused unless that is a local folder holding `roadmap/board.js`. Posts
+     * `kanban.changed` naming the roadmap's board file. */
+    'kanban.showRoadmap': { input: undefined; output: { board: BoardRef } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
      * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start. */

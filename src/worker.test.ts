@@ -65,13 +65,16 @@ type Ws = {
   project?: string | null
   projectId?: string | null
 }
-/** A host whose focused workspace is `focus()` among `workspaces`. */
+/** A host whose focused workspace is `focus()` among `workspaces`, with the plugin's storage
+ * holding `storage`. */
 function hostOf(
   workspaces: Ws[],
   focus: () => string,
   results: Record<string, (params: any) => unknown> = {},
+  storage: Record<string, any> = {},
 ) {
   return mockHost({
+    storage,
     results: {
       'workspace.readContext': () => ({
         workspaceId: focus(),
@@ -85,12 +88,19 @@ function hostOf(
   })
 }
 /** A host focused on the local folder workspace `dir`. */
-const hostAt = (dir: string, results: Record<string, (params: any) => unknown> = {}) =>
+const hostAt = (
+  dir: string,
+  results: Record<string, (params: any) => unknown> = {},
+  storage: Record<string, any> = {},
+) =>
   hostOf(
     [{ id: 'w', kind: 'folder', name: 'w', path: dir, branch: null, hostId: 'local' }],
     () => 'w',
     results,
+    storage,
   )
+/** The plugin's storage once the person pressed Show roadmap on `dirs`. */
+const showing = (...dirs: string[]) => ({ [main.ROADMAPS_KEY]: dirs.map((d) => realpathSync(d)) })
 
 test('lists cards, shows one, refuses a bad id and reads the mtime when the file moves', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-'))
@@ -654,7 +664,7 @@ nodeTest(
   },
 )
 
-test('a roadmap board is read and written through the repo card CLI, with no board file or registry entry', async () => {
+test('a roadmap board, once shown, is read and written through the repo card CLI, with no board file or registry entry', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-r-'))
   mkdirSync(join(dir, 'roadmap'))
   writeFileSync(join(dir, 'roadmap', 'board.js'), '// cards')
@@ -671,7 +681,7 @@ if (a[0] === 'json') console.log(JSON.stringify({ updated: '2026-12-10', current
   { id: 'x-0', title: 'Z', what: '', area: 'Tools', phase: 2, status: 'done', model: 'you', size: 'S', deps: [], specs: [], check: '' }] }))
 `,
   )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+  const worker = await mountWorker(stubbed, { host: hostAt(dir, {}, showing(dir)) })
   const list: any = await worker.request('kanban.list')
   assert.equal(list.current, 3)
   assert.deepEqual(list.phases, [
@@ -726,7 +736,7 @@ for (let i = 0; i < 600; i++) cards.push({ id: 'c-' + i, title: 'T' + i, what: '
 console.log(JSON.stringify({ updated: 'u', current: 1, phases: [{ n: 1, name: 'P' }], cards }))
 `,
   )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+  const worker = await mountWorker(stubbed, { host: hostAt(dir, {}, showing(dir)) })
   const list: any = await worker.request('kanban.list')
   assert.equal(list.cards.length, 600)
   assert.ok(JSON.stringify(list).length < 1024 * 1024)
@@ -752,7 +762,7 @@ if (a[0] === 'json') console.log(JSON.stringify({ updated: 'u', current: 1, phas
   { id: 'x-1', title: 'X', what: '', area: '', phase: 1, status: 'review', model: 'sonnet', size: 'S', deps: [], specs: [], check: '' }] }))
 `,
   )
-  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+  const worker = await mountWorker(stubbed, { host: hostAt(dir, {}, showing(dir)) })
   const list: any = await worker.request('kanban.list')
   assert.deepEqual(list.statuses, ['pending', 'progress', 'review', 'done', 'archived'])
   await assert.rejects(
@@ -769,7 +779,9 @@ if (a[0] === 'json') console.log(JSON.stringify({ updated: 'u', current: 1, phas
 
 test('a tab bound to a root keeps that board when the focus moves; any root not registered or not a roadmap workspace is refused', async () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-bind-')))
-  const [a, b, rm, rmAway, stray] = ['a', 'b', 'rm', 'rm-away', 'stray'].map((d) => join(top, d))
+  const [a, b, rm, rmAway, rmNew, stray] = ['a', 'b', 'rm', 'rm-away', 'rm-new', 'stray'].map((d) =>
+    join(top, d),
+  )
   const sub = join(a, 'sub')
   for (const d of [sub, b, stray]) mkdirSync(d, { recursive: true })
   const card = (id: string) => ({
@@ -781,8 +793,9 @@ test('a tab bound to a root keeps that board when the focus moves; any root not 
   })
   const aBoard = register(a, JSON.stringify({ updated: 'a', cards: [card('a-1')] }), 'bind-a')
   register(b, JSON.stringify({ updated: 'b', cards: [card('b-1')] }), 'bind-b')
-  // Two roadmap repos with no board file and no registry entry; only `rm` is one of Orca's workspaces.
-  for (const r of [rm, rmAway]) {
+  // Roadmap repos with no board file and no registry entry: `rm` and `rm-new` are Orca workspaces,
+  // and only `rm` and `rm-away` were shown with Show roadmap.
+  for (const r of [rm, rmAway, rmNew]) {
     mkdirSync(join(r, 'roadmap'), { recursive: true })
     writeFileSync(join(r, 'roadmap', 'board.js'), '// cards')
     writeFileSync(join(r, 'package.json'), JSON.stringify({ scripts: { card: 'node card.js' } }))
@@ -806,9 +819,12 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
     { id: 'w-a', kind: 'folder', name: 'a', path: a, branch: null, hostId: 'local' },
     { id: 'w-b', kind: 'folder', name: 'b', path: b, branch: null, hostId: 'local' },
     { id: 'w-rm', kind: 'folder', name: 'rm', path: rm, branch: null, hostId: null },
+    { id: 'w-rm-new', kind: 'folder', name: 'rm-new', path: rmNew, branch: null, hostId: null },
   ]
   let focus = 'w-a'
-  const worker = await mountWorker(stubbed, { host: hostOf(workspaces, () => focus) })
+  const worker = await mountWorker(stubbed, {
+    host: hostOf(workspaces, () => focus, {}, showing(rm, rmAway)),
+  })
   const ids = (l: any) => l.cards.map((c: any) => c.id)
 
   const tab: any = await worker.request('kanban.list', { root: a })
@@ -833,6 +849,16 @@ else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.
     kind: 'roadmap',
   })
   assert.deepEqual(ids(road), ['r-1'])
+
+  // One not shown yet answers the Show roadmap state, reading nothing, rather than refusing the tab.
+  const waiting = {
+    board: null,
+    workspace: { name: 'rm-new', root: rmNew, local: true, repo: null, roadmap: true },
+  }
+  assert.deepEqual(await worker.request('kanban.where', { root: rmNew }), waiting)
+  const unread: any = await worker.request('kanban.list', { root: rmNew })
+  assert.deepEqual([unread.board, unread.cards, unread.workspace], [null, [], waiting.workspace])
+  assert.deepEqual(await worker.request('kanban.mtime', { root: rmNew }), { mtime: 0, board: null })
 
   for (const root of [rmAway, stray, sub, join(top, 'missing')]) {
     await assert.rejects(() => worker.request('kanban.list', { root }), /No board is registered/)
@@ -1040,5 +1066,201 @@ test("the answer names the focused workspace's first folder below its board's ro
   assert.equal(a.workspace.repo, 'pantry-workspace')
   focus = 'home'
   assert.equal(((await worker.request('kanban.list')) as any).workspace.folder, null)
+  await worker.deactivate()
+})
+
+/** A roadmap repo in `dir` whose `npm run card` (and its pre and post scripts) appends each run's
+ * arguments to `<dir>/runs` and answers one card to `json`; answers the runs file. */
+function roadmapRepo(dir: string): string {
+  mkdirSync(join(dir, 'roadmap'), { recursive: true })
+  writeFileSync(join(dir, 'roadmap', 'board.js'), '// cards')
+  const runs = join(dir, 'runs')
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      scripts: { precard: 'node card.js pre', card: 'node card.js', postcard: 'node card.js post' },
+    }),
+  )
+  writeFileSync(
+    join(dir, 'card.js'),
+    `const fs = require('fs'); const a = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(runs)}, JSON.stringify(a) + '\\n')
+if (a[0] === 'json') console.log(JSON.stringify({ updated: 'u', current: 1, phases: [{ n: 1, name: 'One' }], cards: [
+  { id: 'r-1', title: 'R', what: '', area: '', phase: 1, status: 'pending', model: 'you', size: 'S', deps: [], specs: [], check: '' }] }))
+`,
+  )
+  return runs
+}
+const runsOf = (runs: string): string[][] =>
+  existsSync(runs)
+    ? readFileSync(runs, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : []
+
+nodeTest(
+  'boardOf: a roadmap is a board only once shown, and one not shown never falls through to a folder above',
+  () => {
+    const store = mkdtempSync(join(tmpdir(), 'kanban-boardof-'))
+    const top = realpathSync(mkdtempSync(join(tmpdir(), 'boardof-')))
+    const repo = join(top, 'game')
+    roadmapRepo(repo)
+    register(top, '{}', 'boardof-top', store)
+    assert.equal(main.boardOf(store, repo, new Set()), null)
+    assert.equal(main.boardOf(store, repo, new Set([join(top, 'other')])), null)
+    assert.deepEqual(main.boardOf(store, repo, new Set([repo])), {
+      kind: 'roadmap',
+      file: join(repo, 'roadmap', 'board.js'),
+      root: repo,
+      name: 'game',
+    })
+    // A folder without roadmap/board.js still uses the registered folder above it.
+    mkdirSync(join(top, 'plain'))
+    assert.equal(main.boardOf(store, join(top, 'plain'), new Set())?.root, top)
+    // A registered folder comes first, shown or not.
+    register(repo, '{}', 'boardof-game', store)
+    assert.equal(main.boardOf(store, repo, new Set([repo]))?.kind, 'kanban')
+  },
+)
+
+nodeTest('the stored roadmap folders keep only absolute path strings', () => {
+  assert.deepEqual([...main.parseRoadmaps(['/a', 'rel', 3, null, '/b'])], ['/a', '/b'])
+  for (const v of [null, undefined, '/a', { '/a': true }, 42])
+    assert.equal(main.parseRoadmaps(v).size, 0)
+})
+
+test('a roadmap never shown runs nothing and answers the Show roadmap state; once shown it reads and writes, after a restart too', async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-optin-')))
+  const dir = join(top, 'game')
+  const runs = roadmapRepo(dir)
+  // A registered folder above it: the roadmap stays the folder's board, so this one is not shown.
+  register(top, JSON.stringify({ updated: 'top', cards: [] }), 'optin-top')
+  const host = hostAt(dir)
+  const worker = await mountWorker(stubbed, { host })
+  const state = { name: 'w', root: dir, local: true, repo: 'game', roadmap: true }
+  assert.deepEqual(await worker.request('kanban.where'), { board: null, workspace: state })
+  const list: any = await worker.request('kanban.list')
+  assert.deepEqual([list.board, list.cards, list.workspace], [null, [], state])
+  assert.deepEqual(await worker.request('kanban.mtime'), { mtime: 0, board: null })
+  await assert.rejects(() => worker.request('kanban.show', { id: 'r-1' }))
+  await assert.rejects(
+    () =>
+      worker.request('kanban.move', {
+        id: 'r-1',
+        status: 'done',
+        board: join(dir, 'roadmap', 'board.js'),
+      }),
+    /Unknown board/,
+  )
+  // Open refuses it, pointing to Show roadmap, and writes nothing.
+  await assert.rejects(() => worker.request('kanban.openTab'), /Show roadmap/)
+  assert.equal(existsSync(join(dir, main.PLACEHOLDER_DIR)), false)
+  assert.deepEqual(runsOf(runs), [])
+
+  // Show roadmap takes the focused folder, whatever the page sends, then tells the pages.
+  const out: any = await worker.request('kanban.showRoadmap', { root: '/elsewhere' } as any)
+  const board = { file: join(dir, 'roadmap', 'board.js'), name: 'game', root: dir, kind: 'roadmap' }
+  assert.deepEqual(out, { board })
+  assert.deepEqual(host.data().storage[main.ROADMAPS_KEY], [dir])
+  const posted = worker.posts.filter((p) => p.event === 'kanban.changed').at(-1) as any
+  assert.equal(posted.payload.board, board.file)
+  assert.ok(posted.payload.mtime > 0)
+  assert.deepEqual(runsOf(runs), [])
+  const read: any = await worker.request('kanban.list')
+  assert.deepEqual(read.board, board)
+  assert.equal(read.workspace.roadmap, undefined)
+  assert.deepEqual(
+    read.cards.map((c: any) => c.id),
+    ['r-1'],
+  )
+  await worker.request('kanban.move', { id: 'r-1', status: 'review', board: board.file })
+  assert.deepEqual(
+    runsOf(runs).filter((a) => a[0] !== 'json' && a[0] !== 'pre' && a[0] !== 'post'),
+    [['move', 'r-1', 'review']],
+  )
+  // A second press keeps the one entry.
+  await worker.request('kanban.showRoadmap')
+  assert.deepEqual(host.data().storage[main.ROADMAPS_KEY], [dir])
+  await worker.deactivate()
+
+  // A new activation over the same storage shows it with no press, from its first request, even one
+  // that arrives before the storage read answers.
+  const stored = host.data().storage
+  let release!: () => void
+  const late = new Promise<void>((r) => (release = r))
+  const again = await mountWorker(stubbed, {
+    host: hostAt(dir, {
+      'storage.get': async ({ key }: { key: string }) => {
+        await late
+        return { value: stored[key] ?? null }
+      },
+    }),
+  })
+  const first = again.request('kanban.list')
+  setTimeout(release, 50)
+  assert.deepEqual(((await first) as any).board, board)
+  assert.deepEqual(again.refusals, [])
+  await again.deactivate()
+})
+
+test('Show roadmap refuses a remote workspace, a folder without roadmap/board.js, a registered folder and no focus, storing nothing', async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-refuse-')))
+  const [remote, plain] = ['remote', 'plain'].map((d) => join(top, d))
+  const runs = roadmapRepo(remote)
+  mkdirSync(plain)
+  const workspaces: Ws[] = [
+    { id: 'w-remote', kind: 'folder', name: 'remote', path: remote, branch: null, hostId: 'ssh-1' },
+    { id: 'w-plain', kind: 'folder', name: 'plain', path: plain, branch: null, hostId: 'local' },
+  ]
+  let focus = 'w-remote'
+  const host = hostOf(workspaces, () => focus)
+  const worker = await mountWorker(stubbed, { host })
+  await assert.rejects(() => worker.request('kanban.showRoadmap'), /another host/)
+  focus = 'w-plain'
+  // The page's folder is never taken, even one that holds a roadmap.
+  await assert.rejects(
+    () => worker.request('kanban.showRoadmap', { root: remote } as any),
+    /plain has no roadmap\/board\.js/,
+  )
+  // A registered folder shows its registered board, roadmap or not.
+  roadmapRepo(plain)
+  register(plain, '{}', 'refuse-plain')
+  await assert.rejects(() => worker.request('kanban.showRoadmap'), /registered board/)
+  focus = 'w-gone'
+  await assert.rejects(() => worker.request('kanban.showRoadmap'), /No workspace is focused/)
+  assert.equal(main.ROADMAPS_KEY in host.data().storage, false)
+  assert.equal(worker.posts.filter((p) => p.event === 'kanban.changed').length, 0)
+  assert.deepEqual([...runsOf(runs), ...runsOf(join(plain, 'runs'))], [])
+  await worker.deactivate()
+})
+
+test('Show roadmap presses at once on two folders both stay stored, beside what was there', async () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'board-twice-')))
+  const [one, two] = ['one', 'two'].map((d) => join(top, d))
+  for (const d of [one, two]) roadmapRepo(d)
+  const workspaces: Ws[] = [
+    { id: 'w-one', kind: 'folder', name: 'one', path: one, branch: null, hostId: 'local' },
+    { id: 'w-two', kind: 'folder', name: 'two', path: two, branch: null, hostId: 'local' },
+  ]
+  // Each look at the focus moves it to the next folder.
+  let n = 0
+  const next = () => {
+    const id = ['w-one', 'w-two'][n++ % 2]
+    return { workspaceId: id, branch: '', displayName: id, terminals: [] }
+  }
+  const host = hostOf(
+    workspaces,
+    () => 'w-one',
+    { 'workspace.readContext': next },
+    { [main.ROADMAPS_KEY]: ['/kept'] },
+  )
+  const worker = await mountWorker(stubbed, { host })
+  await Promise.all([worker.request('kanban.showRoadmap'), worker.request('kanban.showRoadmap')])
+  assert.deepEqual([...(host.data().storage[main.ROADMAPS_KEY] as string[])].sort(), [
+    '/kept',
+    one,
+    two,
+  ])
   await worker.deactivate()
 })

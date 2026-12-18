@@ -23,8 +23,13 @@ const lines = (f: string): number =>
 const later = (f: string, s: number) =>
   utimesSync(f, new Date(Date.now() + s * 1000), new Date(Date.now() + s * 1000))
 
-const hostAt = (dir: string, results: Record<string, (p: any) => unknown> = {}) =>
+const hostAt = (
+  dir: string,
+  results: Record<string, (p: any) => unknown> = {},
+  storage: Record<string, any> = {},
+) =>
   mockHost({
+    storage,
     capabilities: ['storage:own', 'workspace:read', 'agent:read', 'terminal:send', 'agent:launch'],
     results: {
       'workspace.readContext': () => ({
@@ -117,7 +122,8 @@ else { const t = new Date(Date.now() + 60000 * (1 + fs.readdirSync(${JSON.string
       default: (o: Parameters<typeof main.default>[0]) =>
         main.default(o, join(STUBS, 'kanban'), STORE, null),
     },
-    { host: hostAt(dir) },
+    // Shown with Show roadmap before.
+    { host: hostAt(dir, {}, { [main.ROADMAPS_KEY]: [dir] }) },
   )
   const [a, b]: any[] = await Promise.all([
     worker.request('kanban.list'),

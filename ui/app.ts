@@ -61,6 +61,7 @@ import {
   ICON,
   noBoardHtml,
   noBoardSteps,
+  showRoadmapHtml,
   noFollowHtml,
   projectMenuGroups,
   sendDialogHtml,
@@ -356,6 +357,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** Whether the list shows cards, rather than an empty state: the footer's update line follows it. */
   let listed = false
 
+  /** The screen in the board's place when there is none: Show roadmap on a roadmap not shown yet,
+   * else the no-board screen. */
+  function boardlessHtml(): string {
+    const w = state.workspace
+    return w?.local && w.roadmap
+      ? showRoadmapHtml(w.name, state.roadmapBusy, state.roadmapError)
+      : noBoardHtml(w, state.agents, state.agentsBusy, state.agentsError)
+  }
+
   function renderList() {
     const list = $('list')
     listed = false
@@ -366,7 +376,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
     if (!state.board) {
       paint($('tabs'), '')
-      paint(list, noBoardHtml(state.workspace, state.agents, state.agentsBusy, state.agentsError))
+      paint(list, boardlessHtml())
       return
     }
     if (unpicked()) {
@@ -406,10 +416,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     if (!state.board) {
-      paint(
-        board,
-        `<div class="board-message">${noBoardHtml(state.workspace, state.agents, state.agentsBusy, state.agentsError)}</div>`,
-      )
+      paint(board, `<div class="board-message">${boardlessHtml()}</div>`)
       return
     }
     // A drag holds the card it started on: the board waits for the drop to redraw.
@@ -666,7 +673,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const at = action === undefined ? '[data-action]' : `[data-action="${action}"]`
     return `.setup ${at}, .no-board .step ${at}`
   }
-  /** The setup card's button (its `data-action`) that waits for focus after a repaint. */
+  /** Those buttons and Show roadmap: each keeps focus through its press. */
+  const keptButton = (action?: string) => {
+    const at = action === undefined ? '[data-action]' : `[data-action="${action}"]`
+    return `${setupButton(action)}, .no-board > ${at}`
+  }
+  /** The button (its `data-action`) that waits for focus after a repaint. */
   let setupFocusPending: string | null = null
 
   /** Find in the open card: the card it belongs to, the query, the current match and the element
@@ -736,10 +748,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     ;(back as HTMLElement | null)?.focus({ preventScroll: true })
   }
   function render() {
-    // The setup buttons (the card's, or the no-board steps') that have focus, read before a repaint
-    // drops it.
+    // The button that has focus (the setup card's, the no-board steps', Show roadmap), read before a
+    // repaint drops it.
     const focused = document.activeElement
-    const pressed = focused?.closest<HTMLElement>(setupButton())?.dataset.action
+    const pressed = focused?.closest<HTMLElement>(keptButton())?.dataset.action
     const active = pressed ? 'button' : !focused || focused === document.body ? 'body' : 'other'
     followFocus()
     renderHeader(state.cards ?? [])
@@ -758,10 +770,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       setup.dataset.html = html
     }
     // A press on one of these buttons repaints it; focus goes to its replacement, or once it is gone
-    // to the footer's switch, or in the tab (no footer) to the no-board screen.
+    // to the footer's switch, or in the tab (no footer) to the no-board screen. Show roadmap goes
+    // once its board shows, and leaves focus where it is then.
     const want = pressed ?? setupFocusPending
     if (want) {
-      const btn = document.querySelector<HTMLButtonElement>(setupButton(want))
+      const btn = document.querySelector<HTMLButtonElement>(keptButton(want))
       const keep = footFocus(
         btn ? active : 'other',
         setupFocusPending !== null,
@@ -769,7 +782,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       )
       setupFocusPending = keep.pending ? want : null
       if (keep.focus) btn?.focus({ preventScroll: true })
-      else if (!btn && !document.querySelector(setupButton()) && active !== 'other') {
+      else if (
+        !btn &&
+        want !== 'show-roadmap' &&
+        !document.querySelector(setupButton()) &&
+        active !== 'other'
+      ) {
         if ($('foot')) footFocusPending = true
         else document.querySelector<HTMLElement>('.no-board')?.focus({ preventScroll: true })
       }
@@ -1004,6 +1022,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return void store.setAgents(t.dataset.action === 'agents-on')
       case 'agents-later':
         return void store.setAgents(false)
+      case 'show-roadmap':
+        return void store.showRoadmap()
       case 'retry':
       case 'refresh':
         return void store.load()
