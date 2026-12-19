@@ -9,7 +9,7 @@ from kanban_cli.folders import init, link, unlink, where
 from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
 
-WRITES = ("add", "move", "note", "close", "set", "phase", "session")
+WRITES = ("add", "move", "note", "close", "set", "delete", "phase", "session")
 # The writes to one card that record the Orca session running them (note_caller).
 CARD_WRITES = ("move", "note", "close", "set")
 # Commands that register the current folder: no board exists yet for them to name.

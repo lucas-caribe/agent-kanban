@@ -31,7 +31,7 @@ The sidebar finds the board the way the CLI does: the nearest registered folder 
 
 ## Commands
 
-The plugin's worker runs its own copy, found from its location in the plugin folder, never one from the `PATH`. `--board <name>` (or `--board=<name>`) runs a board command on the registered board of that name from any folder: the default view, `list`, `show`, `add`, `move`, `note`, `close`, `set`, `phase`, `edit` and `where`. `init`, `link` and `unlink` act on the current folder and refuse it; `prime` and help ignore it. An unknown board name is refused. So is a word starting with `--board` after the command word; put it after `--` to mean the text.
+The plugin's worker runs its own copy, found from its location in the plugin folder, never one from the `PATH`. `--board <name>` (or `--board=<name>`) runs a board command on the registered board of that name from any folder: the default view, `list`, `show`, `add`, `move`, `note`, `close`, `set`, `delete`, `phase`, `edit` and `where`. `init`, `link` and `unlink` act on the current folder and refuse it; `prime` and help ignore it. An unknown board name is refused. So is a word starting with `--board` after the command word; put it after `--` to mean the text.
 
 ## Cards
 
@@ -40,6 +40,8 @@ A card's title is a short name: one line, at most 60 characters. `add` and `set 
 A card's ref names where the work comes from outside the board: the link to its ticket or issue when the agent making the card has it (`https://acme.atlassian.net/browse/ACME-123`), otherwise a ticket key (`ACME-123`), another URL, or a GitHub `owner/repo#12`. `add --ref` and `set <id> ref` refuse any other value and change nothing; an empty value clears it. Refs already on a board are left as they are, and their cards take every other command. The panel shows a link to a ticket or issue by its key (`ACME-123`), a link to a GitHub pull request or issue as `owner/repo#12`, and any other URL as its host and path; the open card's ref opens in the browser, `owner/repo#12` on its GitHub page. A bare key, and any older ref, shows as it is and opens nothing.
 
 `show` prints the description after the title. The second and later lines of a multi-line description, check or note are indented by two spaces. `list --json` and `show --json` carry `description` (null when there is none); `list` is unchanged. A board without descriptions needs no migration.
+
+`delete <id>` removes a card for good, from whichever file holds it, and prints `<id>: deleted`. It is refused, and changes nothing, when the id is unknown, when it is missing or followed by more words, and while another card, active or archived, names the card in `deps` or `parent`: the message lists those cards and how each names it, and `kanban set` clears the reference. A card that names itself in `deps` can be deleted. A project leaves the panel's project menu when its last card is deleted; its phases stay under `projects`.
 
 ## Sessions
 
