@@ -379,16 +379,16 @@ export type Link = {
   agent?: string | null
 }
 
-/** The CLI arguments that record `link` on card `id`, and with `progress` move it to progress in the
- * same write. A link that names neither a terminal nor a chat records nothing: then only the move,
- * or null without `progress`. The values go after `--`, so none is read as help or as another flag
- * of the command line. */
-export function sessionArgs(id: string, link: Link, progress: boolean): string[] | null {
-  if (!link.terminal && !link.chat) return progress ? ['session', id, '--', '--progress'] : null
+/** The CLI arguments that record `link` on card `id`, and with `seen`, the status the send saw,
+ * move it to progress in the same write if it still has that status. A link that names neither a
+ * terminal nor a chat records nothing: then only the move, or null without `seen`. The values go
+ * after `--`, so none is read as help or as another flag of the command line. */
+export function sessionArgs(id: string, link: Link, seen: string | null): string[] | null {
+  if (!link.terminal && !link.chat) return seen ? ['session', id, '--', '--progress', seen] : null
   const flags: string[] = []
   for (const k of ['terminal', 'chat', 'pane', 'workspace', 'resume', 'agent'] as const) {
     const v = link[k]
     if (v) flags.push(`--${k}`, v)
   }
-  return ['session', id, '--', ...flags, ...(progress ? ['--progress'] : [])]
+  return ['session', id, '--', ...flags, ...(seen ? ['--progress', seen] : [])]
 }

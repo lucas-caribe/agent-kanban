@@ -216,7 +216,7 @@ test(
       ['orca', null, 1, 0],
       ['web', null, 0, 1],
     ])
-    assert.equal(b.run('session', 'web-1', '--chat', 'c-1', '--progress').code, 0)
+    assert.equal(b.run('session', 'web-1', '--chat', 'c-1', '--progress', 'progress').code, 0)
     assert.equal(b.archived().cards[0].status, 'done', 'a done card stays done')
     assert.equal(b.archived().cards[0].sessions[0].chat, 'c-1')
     assert.equal(b.run('note', 'web-9', 'x').code, 1)

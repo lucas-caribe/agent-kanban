@@ -35,10 +35,11 @@ append, never replace.
   kanban phase <project> rename <p> <name>
   kanban phase <project> current <p>     the phase the project is in now
                                          (p: a phase's number or its name)
-  kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress]
+  kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress <status>]
                                          what the Orca panel runs after Send to agent: records the
-                                         Orca session on the card; --progress also moves a pending,
-                                         blocked or review card to progress (alone, it only moves it)
+                                         Orca session on the card; --progress <status> also moves the
+                                         card to progress while it still has that status, one of
+                                         pending, blocked or review (alone, it only moves it)
   kanban edit                            open the whole board, both files as one, in $EDITOR
   kanban where                           the registered folder, the board's name and its file
   kanban prime                           the guide for agents: what a board is, when and how to use it
