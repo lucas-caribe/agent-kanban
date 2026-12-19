@@ -135,7 +135,8 @@ orca plugin validate . && orca plugin check .
 
 To try a branch in Orca before it merges, check its head out in the live clone (`git -C <live> fetch origin <branch>`,
 then `git -C <live> switch --detach FETCH_HEAD`) and reload; agents then run that branch's CLI too. Afterwards,
-`git -C <live> switch main` and reload again.
+`git -C <live> switch main` and reload again. A branch that changes the board format or the store's files stays out of
+the live clone: its CLI would rewrite the real boards, and switching back to `main` does not undo that.
 
 Orca asks the user to approve the access first (fingerprints look like `ap1-...`). The manifest
 (`orca-plugin.json`) holds six grants:
