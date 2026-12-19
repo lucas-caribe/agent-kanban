@@ -565,6 +565,23 @@ test('kanban.sessions: a board with no sessions asks Orca nothing; another board
   }
 })
 
+test('kanban.sessions: a board of terminal sessions runs no Orca CLI, even when they record a pane', async () => {
+  world([card('web-1', [term(1, { pane: 'tab:leaf' }), term(2, { pane: 'tab:other' })])])
+  const h = host({ 'w-web': [{ terminalId: 't1', state: 'blocked', stateStartedAt: 3 }] })
+  const w = await worker(h)
+  try {
+    const out = await w.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(out.sessions, {
+      'terminal:t1#r1': { state: 'needs-you', since: 3 },
+      'terminal:t2#r2': { state: 'closed' },
+    })
+    assert.equal(orcaRuns(), 0)
+    assert.equal(h.callsOf('agents.list').length, 1)
+  } finally {
+    await w.deactivate()
+  }
+})
+
 test('kanban.sessions: a truncated workspace list closes no session for its workspace alone', async () => {
   world([card('web-1', [term(1), term(2, { workspace: 'w-gone' })])])
   const w = await worker(host({ 'w-web': [] }, GRANTED, true))
