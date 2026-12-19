@@ -34,7 +34,7 @@
       "prettier --write"
     ],
     "*.{css,html,json,mjs}": "prettier --write",
-    "cli/{kanban,kanban_cli/*.py}": [
+    "cli/{kanban,kanban_cli/**/*.py}": [
       "ruff check --fix",
       "ruff format"
     ],

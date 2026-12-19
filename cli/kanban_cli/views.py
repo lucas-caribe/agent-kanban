@@ -1,11 +1,9 @@
 """How cards are shown: the board summary, list and show, as text and as JSON."""
 
 import json
-import os
 
 from kanban_cli.model import STATUSES, phases_of
-from kanban_cli.storage import read_registry, roots_of, store, valid_name
-from kanban_cli.texts import agent_cli
+from kanban_cli.texts import board_cli
 
 
 def card_json(c, done):
@@ -62,14 +60,7 @@ def print_cards(cards):
 
 def show_footer(path, cid):
     """The one line that ends kanban show: the commands that update the card."""
-    cli = agent_cli()
-    name = os.path.basename(path)[: -len(".json")] if path.endswith(".json") else ""
-    if (
-        valid_name(name)
-        and os.path.dirname(os.path.abspath(path)) == os.path.abspath(store())
-        and roots_of(name, read_registry())
-    ):
-        cli = f"{cli} --board {name}"
+    cli = board_cli(path)
     return (
         f'Update it with {cli} move {cid} <status>, {cli} note {cid} "<text>" and '
         f'{cli} close {cid} "<verdict>"; prime says when.'

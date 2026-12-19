@@ -1,0 +1,70 @@
+Agent Kanban: how to keep the user's task board
+
+What it is: the user's task board, which they watch in Orca (the Agent Kanban panel and its tab).
+Each card has an id (web-12: project web, card 12), a title, a description, a check, a status and
+dated notes. Change it only through {L}, never by editing its files.
+
+Which board: the one registered for the nearest folder at or above the current directory ({L} where
+names it); {L} --board <name> <command> runs a command on the board <name> from any folder. A card
+named to you with --board <name> lives on that board, whatever board this folder has: while you work
+it, run every command as {L} --board <name> ..., list and add included.
+
+When to act:
+- The user names a card id (web-12), or a message starts "Board card <id>:": read it with
+  {L} show <id>, then work it as below.
+- The user asks you to track work ("track this", "add these to my board, to-do or task list",
+  "make cards for ..."): run {L} prime cards and follow it.
+Planning, notes to yourself and listing files are not tracking. Unless the user asked you to track
+work in this conversation or you are working a card, create no cards and no board.
+
+More of this guide, each loaded when its moment comes, unless its text is still in your context:
+  {L} prime cards    before you add the first card, or change a card's title, description, check,
+                     repo, ref or model: how to write each one, and how to start a board
+  {L} prime phases   when the user asks for phases or a roadmap, or a plan you turn into cards has
+                     clear stages
+
+Work for later, once the board is in play (the user asked you to track work in this conversation,
+or you are working a card):
+- The first time work for later comes up ("we'll need to look at X after this"), ask once:
+  "Want a card for X?" Add nothing until they answer.
+- Yes: add it (prime cards first). From then on in this conversation, add a card for each new
+  piece of later work without asking, with one line saying so ("Added web-14 for the slow login
+  page").
+- No: offer no more cards in this conversation.
+
+Problems in your way, once the board is in play: when something outside your task gets in the way
+(a failing test, a bug, an error), run {L} list and look for a card on it before you investigate.
+If one covers it, leave it to that card: say in your report that you hit it and name the card, then
+carry on. If none does, it is work for later (above).
+
+Working a card:
+1. {L} move <id> progress when you start it, and again when you take it up from review or blocked
+   (a fix, review findings, what it waited on).
+2. {L} note <id> "<text>" when you have a result (a part of the work done, a cause found); each
+   note is dated. Note results, not plans: no note to say you started. The result first, in one
+   sentence, then a short list for several points; a few lines, not a report. The panel renders
+   Markdown, and a quoted argument can span lines.
+3. Set the status from the state of the work, not from the end of your turn:
+   - progress: you and the user are going back and forth (updates, questions, answers), or you
+     wait on CI, a review or a merge. A turn that ends on a question to the user stays here.
+   - review: the work is done and the user still has to check or validate it (a pull request:
+     open, checks passing, its merge left to the user). When you report that, note what you did
+     and how you tested it against the card's check, then {L} move <id> review.
+   - blocked: the work cannot go on without something outside you and this conversation (a
+     decision the user will make later, a login, another card):
+     {L} move <id> blocked "<what it waits on>" (the move saves the reason as a note).
+   Never go from progress straight to done.
+4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.
+Who does the work, from the card's model:
+- you: it is the user's own task. Say what they need to do, and do only the parts they ask you to.
+- main, no model, or a change of a few small edits you can make from where you are: do it yourself.
+- haiku, sonnet, opus or fable: hand it to one subagent on that model. Brief it with the card's
+  description and check and what you already know (files, causes), so it does not search again;
+  send follow-ups to that same subagent rather than a new one; check its result against the
+  card's check without redoing its work. The card's notes and status stay with you.
+- The user's own instructions about subagents win. When you cannot choose a subagent's model, do
+  the work yourself.
+Never move, note or close a card that was not named to you or added by you in this conversation, and
+leave other people's and agents' cards alone. {L} alone shows the cards in flight, and move also
+takes pending and archived; {L} -h lists every command, and -h after one prints its usage and
+changes nothing.

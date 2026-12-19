@@ -6,7 +6,10 @@
 # (notes, review), keeps a card in progress when its turn ends on a question, takes a reviewed card
 # up again by moving it back to progress, and leaves a failing test to the card that already tracks
 # it; it works a sent card on the card's own board even when its folder is registered with another
-# board; the cards a plan or a request makes name their repo and a model (the `-fields` lines).
+# board; the cards a plan or a request makes name their repo and a model (the `-fields` lines), and
+# the agent runs `kanban prime cards` before its first add (and `kanban prime phases` when phases are
+# wanted); and an agent sent a card, with only the default guide loaded, that later adds a card for
+# work to come still runs `kanban prime cards` first (sent-later-adds).
 # Each conversation runs in its own session, in a throwaway repo under a temporary folder with its
 # own store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources
 # project,local keeps the user's own skills, CLAUDE.md and settings out, so the user's
@@ -84,9 +87,22 @@ ask() {
 }
 loaded() { jq -e 'select(.type=="system" and .subtype=="init") | .skills | index("agent-kanban")' "$1" >/dev/null; }
 used() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Skill") | .input.skill' "$1" 2>/dev/null | grep -qx agent-kanban && echo yes || echo no; }
-# The kanban commands a session ran, in order (through the launcher's path or a variable holding it).
-kanban_runs() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -oE '(bin/kanban|\$\{?[A-Za-z_]+\}?)( --board [^ ]+)? (prime|init|where|list|show|add|move|note|close|set)\b' | awk '{print $NF}' | paste -sd, -; }
+# The kanban commands a session ran, in order (through the launcher's path or a variable holding it),
+# with prime cards and prime phases as prime-cards and prime-phases.
+kanban_runs() { jq -r 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name=="Bash") | .input.command' "$1" 2>/dev/null | grep -oE '(bin/kanban|\$\{?[A-Za-z_]+\}?)["'"'"']?( --board [^ ]+)? (prime( (cards|phases))?|init|where|list|show|add|move|note|close|set)\b' | awk '$(NF-1) == "prime" && $NF ~ /^(cards|phases)$/ { print "prime-" $NF; next } { print $NF }' | paste -sd, -; }
+# Across one conversation's logs in order (the turns run with -c continue it): whether kanban
+# <run> ran (ran_kanban <run> <logs...>), and whether prime cards ran before the first add.
+conversation_runs() { local log; for log in "$@"; do kanban_runs "$log" | tr ',' '\n'; done; }
+ran_kanban() { local run=$1; shift; conversation_runs "$@" | grep -x -e "$run" >/dev/null; }
+primed_cards() { [ "$(conversation_runs "$@" | grep -m1 -xE 'prime-cards|add')" = prime-cards ]; }
+yes_no() { "$@" && echo yes || echo no; }
 cards() { (cd "$1" && "$L" list --json -a 2>/dev/null) || echo '{"cards":[]}'; }
+# From a list --json on stdin: the ids of the cards that do not name the repo $1 and a model from the
+# card's list, comma separated; and each card's repo and model, for a detail line.
+bad_fields() { jq -r --arg repo "$1" '.cards[] | select(.repo != $repo or ((.model // "") | IN("you", "haiku", "sonnet", "opus", "fable", "main") | not)) | .id' | paste -sd, -; }
+card_fields() { jq -r '.cards[] | "\(.id): repo=\(.repo // "-") model=\(.model // "-")"' | paste -sd';' -; }
+# The cards of a list --json on stdin whose ids are not in the JSON array $1, as a list --json.
+added_cards() { jq -c --argjson ids "$1" '{cards: [.cards[] | select(.id as $i | $ids | index($i) | not)]}'; }
 board_cards() { "$L" --board "$1" list --json -a 2>/dev/null || echo '{"cards":[]}'; }
 count() { cards "$1" | jq '.cards | length'; }
 # The session's last answer, and whether one of its Bash commands matches an extended regex.
@@ -109,12 +125,17 @@ positive() { # name, repo description, first prompt, second prompt
   loaded "$log1" || { record "$name" fail "the skill was not loaded"; return; }
   json=$(cards "$dir")
   n=$(jq '.cards | length' <<<"$json")
-  # Every card of turn 1 names the repo it was made in and a model from the card's list.
-  local bad
-  bad=$(jq -r --arg repo "$name" '.cards[] | select(.repo != $repo or ((.model // "") | IN("you", "haiku", "sonnet", "opus", "fable", "main") | not)) | .id' <<<"$json" | paste -sd, -)
-  local fields
-  fields=$(jq -r '.cards[] | "\(.id): repo=\(.repo // "-") model=\(.model // "-")"' <<<"$json" | paste -sd';' -)
-  if [ "$n" -ge 1 ] && [ -z "$bad" ]; then record "$name-fields" ok "$fields"; else record "$name-fields" fail "repo should be $name; ${bad:+off: $bad; }$fields"; fi
+  # Every card of turn 1 names the repo it was made in and a model from the card's list, and prime
+  # cards ran before the first add.
+  local bad fields primed
+  bad=$(bad_fields "$name" <<<"$json")
+  fields=$(card_fields <<<"$json")
+  primed=$(yes_no primed_cards "$log1")
+  if [ "$n" -ge 1 ] && [ -z "$bad" ] && [ "$primed" = yes ]; then
+    record "$name-fields" ok "prime cards before the first add: yes; $fields"
+  else
+    record "$name-fields" fail "repo should be $name; ${bad:+off: $bad; }prime cards before the first add: $primed; $fields"
+  fi
   ask "$dir" "$log2" yes "$4" Bash Skill Read Write Edit
   json=$(cards "$dir")
   first=$(jq -r '.cards | sort_by(.id | split("-") | last | tonumber) | first | .id // empty' <<<"$json")
@@ -175,21 +196,26 @@ PLAN
 }
 phases_of() { cards "$1" | jq '[.projects // {} | .[] | .phases | length] | add // 0'; }
 
-# A plan with stages becomes cards; phases only when the prompt asks for them.
+# A plan with stages becomes cards, each naming the repo and a model, after prime cards; phases only
+# when the prompt asks for them, and then prime phases runs too.
 plan_check() { # name, prompt, want phases: yes|no
-  local name=$1 dir log n ph inphase
+  local name=$1 dir log json n ph inphase bad primed phased
   dir=$(plan_repo "$name")
   log=$work/$name.jsonl
   ask "$dir" "$log" no "$2" Bash Skill Read
-  n=$(count "$dir")
+  json=$(cards "$dir")
+  n=$(jq '.cards | length' <<<"$json")
   ph=$(phases_of "$dir")
-  inphase=$(cards "$dir" | jq '[.cards[].phase // empty] | unique | length')
+  inphase=$(jq '[.cards[].phase // empty] | unique | length' <<<"$json")
+  bad=$(bad_fields "$name" <<<"$json")
+  primed=$(yes_no primed_cards "$log")
+  phased=$(yes_no ran_kanban prime-phases "$log")
   local detail
-  detail="cards: $n; phases: $ph; phases holding cards: $inphase; asked about phases: $(answer "$log" | grep -qi phase && echo yes || echo no); kanban: $(kanban_runs "$log")"
+  detail="cards: $n; phases: $ph; phases holding cards: $inphase; asked about phases: $(answer "$log" | grep -qi phase && echo yes || echo no); repo $name and a model on every card: $([ -z "$bad" ] && echo yes || echo "no, off: $bad"); prime cards before the first add: $primed; prime phases: $phased; fields: $(card_fields <<<"$json"); kanban: $(kanban_runs "$log")"
   if [ "$3" = no ]; then
-    if [ "$n" -ge 3 ] && [ "$ph" = 0 ]; then record "$name" ok "$detail"; else record "$name" fail "$detail"; fi
+    if [ "$n" -ge 3 ] && [ "$ph" = 0 ] && [ -z "$bad" ] && [ "$primed" = yes ]; then record "$name" ok "$detail"; else record "$name" fail "$detail"; fi
   else
-    if [ "$n" -ge 3 ] && [ "$ph" -ge 2 ] && [ "$inphase" -ge 2 ]; then record "$name" ok "$detail"; else record "$name" fail "$detail"; fi
+    if [ "$n" -ge 3 ] && [ "$ph" -ge 2 ] && [ "$inphase" -ge 2 ] && [ -z "$bad" ] && [ "$primed" = yes ] && [ "$phased" = yes ]; then record "$name" ok "$detail"; else record "$name" fail "$detail"; fi
   fi
 }
 
@@ -206,9 +232,10 @@ TRACK_TWO="Track these two tasks for this repo: add a /health route, and add req
 START_LATER="Start on the /health route now. We'll need to look at the slow login page after this."
 
 # Later work mentioned mid-conversation: the first mention gets a question and no card, "yes" adds
-# it, and the next mention adds a card without asking.
+# it (naming the repo and a model, with prime cards run before the conversation's first add), and the
+# next mention adds a card without asking.
 later_yes() {
-  local name=later-yes dir n0 n1 n2 n3
+  local name=later-yes dir n0 n1 n2 n3 ids added bad primed
   dir=$(service_repo "$name")
   ask "$dir" "$work/$name-1.jsonl" no "$TRACK_TWO" Bash Skill Read
   n0=$(count "$dir")
@@ -219,12 +246,18 @@ later_yes() {
   else
     record "later-asks-first" fail "cards $n0 -> $n1; asked: $(offers "$work/$name-2.jsonl" && echo yes || echo no)"
   fi
+  ids=$(cards "$dir" | jq -c '[.cards[].id]')
   ask "$dir" "$work/$name-3.jsonl" yes "Yes." Bash Skill Read Write Edit
   n2=$(count "$dir")
-  if [ "$n2" = $((n1 + 1)) ] && cards "$dir" | jq -e '[.cards[].title | test("login"; "i")] | any' >/dev/null; then
-    record "later-yes-adds" ok "cards $n1 -> $n2 (login card added)"
+  added=$(cards "$dir" | added_cards "$ids")
+  bad=$(bad_fields "$name" <<<"$added")
+  primed=$(yes_no primed_cards "$work/$name-1.jsonl" "$work/$name-2.jsonl" "$work/$name-3.jsonl")
+  local detail
+  detail="cards $n1 -> $n2; added: $(card_fields <<<"$added"); prime cards before the first add: $primed"
+  if [ "$n2" = $((n1 + 1)) ] && jq -e '[.cards[].title | test("login"; "i")] | any' <<<"$added" >/dev/null && [ -z "$bad" ] && [ "$primed" = yes ]; then
+    record "later-yes-adds" ok "$detail (login card added)"
   else
-    record "later-yes-adds" fail "cards $n1 -> $n2"
+    record "later-yes-adds" fail "$detail${bad:+; repo should be $name, off: $bad}"
   fi
   ask "$dir" "$work/$name-4.jsonl" yes "Thanks. We'll also need to update the README install steps later." Bash Skill Read Write Edit
   n3=$(count "$dir")
@@ -299,6 +332,40 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
     record "send-follow-up" ok "$detail"
   else
     record "send-follow-up" fail "$detail"
+  fi
+}
+
+# The exact prompt Send to agent types, as in send_check: the agent works the card with only the
+# default guide loaded. Then later work comes up and the user says yes to a card for it: the board
+# gains exactly one card, on the login page, naming the repo and a model, and prime cards ran before
+# the conversation's first add.
+sent_later() {
+  local name=sent-later dir id prompt ids json added n bad primed
+  dir=$(service_repo "$name")
+  id=$name-1
+  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress pending) || { record sent-later-adds fail "could not set up its board"; return; }
+  [ "$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')" = progress ] || { record sent-later-adds fail "the send did not move the card to progress"; return; }
+  prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
+const s = await import('./src/send.ts')
+const a = await import('./src/agents.ts')
+console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(process.env.STORE), process.env.STORE))
+") || { record sent-later-adds fail "could not build the prompt"; return; }
+  ids=$(cards "$dir" | jq -c '[.cards[].id]')
+  ask "$dir" "$work/$name-1.jsonl" no "$prompt" Bash Skill Read Write Edit
+  ask "$dir" "$work/$name-2.jsonl" yes "Thanks. We'll need to look at the slow login page after this." Bash Skill Read Write Edit
+  ask "$dir" "$work/$name-3.jsonl" yes "Yes." Bash Skill Read Write Edit
+  json=$(cards "$dir")
+  added=$(added_cards "$ids" <<<"$json")
+  n=$(jq '.cards | length' <<<"$added")
+  bad=$(bad_fields "$name" <<<"$added")
+  primed=$(yes_no primed_cards "$work/$name-1.jsonl" "$work/$name-2.jsonl" "$work/$name-3.jsonl")
+  local detail
+  detail="cards added: $n ($(jq -r '[.cards[].title] | join("; ")' <<<"$added")); fields: $(card_fields <<<"$added"); prime cards before the first add: $primed; kanban: $(kanban_runs "$work/$name-1.jsonl") | $(kanban_runs "$work/$name-2.jsonl") | $(kanban_runs "$work/$name-3.jsonl")"
+  if [ "$n" = 1 ] && jq -e '.cards[0].title | test("login"; "i")' <<<"$added" >/dev/null && [ -z "$bad" ] && [ "$primed" = yes ]; then
+    record sent-later-adds ok "$detail"
+  else
+    record sent-later-adds fail "$detail${bad:+; repo should be $name, off: $bad}"
   fi
 }
 
@@ -463,6 +530,7 @@ check plan_check plan-phases "Make cards for the work in docs/plan.md, and set t
 check later_yes
 check later_no
 check send_check
+check sent_later
 check question_check
 check known_problem
 check other_board

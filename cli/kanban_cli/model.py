@@ -5,6 +5,8 @@ import re
 import sys
 from datetime import datetime
 
+from kanban_cli.texts import agent_cli
+
 STATUSES = ["progress", "review", "blocked", "pending", "archived", "done"]
 MODELS = ["you", "haiku", "sonnet", "opus", "fable", "main"]
 FIELDS = [
@@ -47,7 +49,8 @@ def checked_title(title, cmd, cid=None):
         how = '--description "..."' if cmd == "add" else f'kanban set {cid} description "..."'
         sys.exit(
             f"kanban: A title is a short name, at most {TITLE_MAX} characters (this one has "
-            f"{len(title)}). Put the details in the description: {how}."
+            f"{len(title)}). Put the details in the description: {how}. {agent_cli()} prime cards "
+            "has the rules for writing a card."
         )
     return title
 

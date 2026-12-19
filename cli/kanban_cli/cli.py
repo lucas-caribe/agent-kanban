@@ -87,7 +87,7 @@ def main(argv):
             sys.exit(f"kanban: {head[0]} registers the current folder; it takes no --board")
         return FOLDER_COMMANDS[head[0]](head[1:], tail)
     if head[:1] == ["prime"]:
-        return prime()
+        return prime(head[1:] + tail)
     if board is not None:
         select_board(board)
     if head[:1] == ["where"]:
