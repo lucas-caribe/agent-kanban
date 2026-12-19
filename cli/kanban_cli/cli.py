@@ -9,7 +9,7 @@ from kanban_cli.folders import init, link, unlink, where
 from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
 
-WRITES = ("add", "move", "note", "close", "set", "delete", "phase", "session")
+WRITES = ("add", "move", "note", "close", "set", "delete", "phase", "sizes", "session")
 # The writes to one card that record the Orca session running them (note_caller).
 CARD_WRITES = ("move", "note", "close", "set")
 # Commands that register the current folder: no board exists yet for them to name.
@@ -87,7 +87,7 @@ def main(argv):
             sys.exit(f"kanban: {head[0]} registers the current folder; it takes no --board")
         return FOLDER_COMMANDS[head[0]](head[1:], tail)
     if head[:1] == ["prime"]:
-        return prime(head[1:] + tail)
+        return prime(head[1:] + tail, board)
     if board is not None:
         select_board(board)
     if head[:1] == ["where"]:

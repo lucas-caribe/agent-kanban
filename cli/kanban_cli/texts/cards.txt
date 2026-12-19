@@ -1,10 +1,8 @@
 Agent Kanban: adding cards
 
   {L} add <project> "<title>" --description "<what and why>" --check "<how to tell it is done>"
-      --model <model> --size <size> [--repo <repo>] [--ref <ref>] [--deps <id>,<id>]
-      [--parent <id>]
-  {L} set <id> <field> <value>   title, description, check, deps, repo, ref, model, size, parent,
-                                 project
+      --model <model> [--repo <repo>] [--ref <ref>] [--deps <id>,<id>] [--parent <id>]
+  {L} set <id> <field> <value>   title, description, check, deps, repo, ref, model, parent, project
 Add one card per piece of work, then tell the user the ids.
 - No board here (the last line below says so), and no board named to you with --board: run {L} init
   in the root of the repo or workspace (it registers that folder with a new board), then add the
@@ -33,13 +31,3 @@ Writing a card (the panel renders Markdown in the description and the check):
   opus for design, or decisions that cross several files or systems; main when the session
   that works the card should do it itself (back-and-forth with the user, coordination); fable
   only when the user asks for it. Set it on every card; a model the user names wins.
-- Size (--size): a rough estimate of the whole effort, tests included, not only how far the
-  change reaches. XS: a small change in one place (a fix, a value, a line of text). S: a focused
-  change in one area. M: a change across a few areas, or one area plus work that needs extra
-  care (a migration, text other agents receive, a second review). L: a feature across most of
-  the project's layers. XL: a decision has to come first, or the work should be split. Then
-  raise it one size for complexity or risk (hard to get right, or costly if wrong) that its
-  meaning does not already count, and one for uncertainty (the cause or the approach is not
-  known yet). Past L, it is an XL: split the card, or add one that finds out first and name it
-  in --deps. A card for a decision or for finding something out is sized by that work alone.
-  Between two sizes, pick the larger. Set it on every card.

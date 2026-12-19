@@ -40,7 +40,15 @@ from kanban_cli.model import (
     phase_states,
     phases_of,
 )
-from kanban_cli.storage import read_registry, registered_at, valid_name, write_json
+from kanban_cli.storage import (
+    board_path,
+    load,
+    named_board,
+    read_registry,
+    registered_at,
+    valid_name,
+    write_json,
+)
 from kanban_cli.texts import PRIME_PARTS, agent_cli, board_cli, read_text, shown, usage
 from kanban_cli.views import (
     listed,
@@ -61,11 +69,36 @@ class Call:
         self.o, self.as_json = o or {}, as_json
 
 
-def prime(words):
-    """The guide (no word) or one of its parts (cards, phases), then where this folder stands."""
+def sizes_on(data):
+    """Whether a board's data has its sizes on: only an explicit true counts."""
+    return data.get("sizes") is True
+
+
+def sizes_of_board(name):
+    """Whether the board called name, else the one for KANBAN_FILE or the current folder, has its
+    sizes on. No board, or one that cannot be read, has them off."""
+    if name is not None:
+        path = named_board(name)[1]
+    elif os.environ.get("KANBAN_FILE"):
+        path = os.environ["KANBAN_FILE"]
+    else:
+        root, found = registered_at(os.path.realpath(os.getcwd()), read_registry())
+        path = board_path(found) if root else None
+    try:
+        return path is not None and sizes_on(load(path))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def prime(words, board=None):
+    """The guide (no word) or one of its parts (cards, phases), then where this folder stands. The
+    cards part also gives the sizes when the board (the one --board names, else this folder's) has
+    them on."""
     if len(words) > 1 or (words and words[0] not in PRIME_PARTS):
         sys.exit(f"kanban: prime takes one of its parts, {' or '.join(PRIME_PARTS)}, or nothing")
     text = read_text(words[0] if words else "prime")
+    if words == ["cards"] and sizes_of_board(board):
+        text += "\n" + read_text("sizes")
     print(text.replace("{L}", agent_cli()))
     cwd = os.path.realpath(os.getcwd())
     root, name = registered_at(cwd, read_registry())
@@ -91,7 +124,7 @@ def cmd_list(c):
     if c.as_json:
         print_list_json(c.board, cards)
     else:
-        print_cards(cards)
+        print_cards(cards, sizes_on(c.data))
 
 
 def cmd_show(c):
@@ -161,7 +194,7 @@ def cmd_add(c):
             f"model <model> ({agent_cli()} prime cards says who each model is for)",
             file=sys.stderr,
         )
-    if not new["size"]:
+    if not new["size"] and sizes_on(data):
         print(
             f"kanban: {new['id']} has no size; set one with {board_cli(c.path)} set {new['id']} "
             f"size <size> ({agent_cli()} prime cards gives the sizes)",
@@ -413,6 +446,21 @@ def phase_cmd(board, args):
     return True
 
 
+def cmd_sizes(c):
+    """kanban sizes [on|off]: whether the board's sizes are on (off when the board has no flag)."""
+    if len(c.rest) > 1 or (c.rest and c.rest[0] not in ("on", "off")):
+        sys.exit(usage("sizes"))
+    if c.rest:
+        was = sizes_on(c.data)
+        if c.rest[0] == "on":
+            c.data["sizes"] = True
+        else:
+            c.data.pop("sizes", None)
+        if sizes_on(c.data) != was:
+            save_board(c.board)
+    print(f"sizes: {'on' if sizes_on(c.data) else 'off'}")
+
+
 def cmd_phase(c):
     if phase_cmd(c.board, c.rest):
         save_board(c.board)
@@ -503,6 +551,7 @@ COMMANDS = {
     "set": cmd_set,
     "delete": cmd_delete,
     "phase": cmd_phase,
+    "sizes": cmd_sizes,
     "session": cmd_session,
     "edit": cmd_edit,
 }

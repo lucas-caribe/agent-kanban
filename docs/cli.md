@@ -31,7 +31,7 @@ The sidebar finds the board the way the CLI does: the nearest registered folder 
 
 ## Commands
 
-The plugin's worker runs its own copy, found from its location in the plugin folder, never one from the `PATH`. `--board <name>` (or `--board=<name>`) runs a board command on the registered board of that name from any folder: the default view, `list`, `show`, `add`, `move`, `note`, `close`, `set`, `delete`, `phase`, `edit` and `where`. `init`, `link` and `unlink` act on the current folder and refuse it; `prime` and help ignore it. An unknown board name is refused. So is a word starting with `--board` after the command word; put it after `--` to mean the text.
+The plugin's worker runs its own copy, found from its location in the plugin folder, never one from the `PATH`. `--board <name>` (or `--board=<name>`) runs a board command on the registered board of that name from any folder: the default view, `list`, `show`, `add`, `move`, `note`, `close`, `set`, `delete`, `phase`, `sizes`, `edit` and `where`. `init`, `link` and `unlink` act on the current folder and refuse it; `prime cards` takes the board's sizes setting from it (see Sizes below); `prime` and help otherwise ignore it. An unknown board name is refused. So is a word starting with `--board` after the command word; put it after `--` to mean the text.
 
 `kanban prime` prints the guide agents run first and keep in context: what the board is, when to use it and how to work a card. `kanban prime cards` prints the rules for adding cards and writing each field, and how to start a board; `kanban prime phases` prints the phase commands and when to use them. Each ends with where the current folder stands. Any other word after `prime` is refused. The commands in them name the launcher, or, while the store has none, this CLI (after `KANBAN_HOME=<store>` when it is set).
 
@@ -50,6 +50,14 @@ A card's deps are the cards it waits on, by id. `add --deps` and `set <id> deps`
 `show` prints the description after the title. The second and later lines of a multi-line description, check or note are indented by two spaces. `list --json` and `show --json` carry `description` (null when there is none); `list` is unchanged. A board without descriptions needs no migration.
 
 `delete <id>` removes a card for good, from whichever file holds it, and prints `<id>: deleted`. It is refused, and changes nothing, when the id is unknown, when it is missing or followed by more words, and while another card, active or archived, names the card in `deps` or `parent`: the message lists those cards and how each names it, and `kanban set` clears the reference. A card that names itself in `deps` can be deleted. A deleted card's id is kept on the board and never given to another card. A project leaves the panel's project menu when its last card is deleted; its phases stay under `projects`.
+
+## Sizes
+
+A card can carry a size, a rough estimate of the whole effort: `XS`, `S`, `M`, `L` or `XL`. `add --size <size>` and `set <id> size <size>` take exactly those five, and accept them in lower case (stored in upper case); any other value is refused with the list of sizes, and nothing changes. `set <id> size ""` clears the size, and the card then has no `size` key. A card without a size, and a board written before sizes existed, load and take every command as before. `show` prints a `size:` line after `model` when the card has one, and `list --json` and `show --json` carry `size` on each card (null when there is none).
+
+Sizes are opt-in per board. `kanban sizes` prints whether the board's sizes are `on` or `off`; `kanban sizes on` and `kanban sizes off` set it and print the new state. It is off unless turned on, and the board's active file keeps it as a top-level `sizes` flag that every write, the move to two files and `kanban edit` carry along. `list --json` carries it at the top level as `sizes`, `true` or `false`.
+
+With sizes off, the board looks as it did before sizes: `list` and the default view print id, status, model and title, `add` prints no hint about a missing size, and `kanban prime cards` says nothing about sizes. `add --size` and `set <id> size` still work, so a card can be sized by hand. With sizes on, `list` and the default view print the size after the model (`-` when unset), `add` without `--size`, or with an empty one, says on stderr that the card has no size and gives the `set` command, and `kanban prime cards` ends its list of how to write a card with the Size bullet (the text in `sizes.txt`), asking agents to size every card. `kanban prime cards` reads the setting of the board `--board` names, else of the current folder's board; with no board it counts as off. `kanban prime` itself never mentions sizes.
 
 ## Sessions
 

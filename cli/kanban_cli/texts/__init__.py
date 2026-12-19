@@ -1,6 +1,7 @@
 """The texts the CLI prints and the command line agents are told to run. Each text is a file beside
 this one, read when a command needs it: help.txt (the usage of every command), prime.txt (the guide
-for agents) and one file per part of the guide (cards.txt, phases.txt)."""
+for agents) and one file per part of the guide (cards.txt, phases.txt) and sizes.txt, the guide's
+text on sizes, added to the cards part on a board whose sizes are on."""
 
 import os
 import shlex
@@ -13,7 +14,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ENTRY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "kanban")
 # The parts of the guide an agent loads when it needs them (prime <part>), and every text's name.
 PRIME_PARTS = ("cards", "phases")
-TEXTS = ("help", "prime", *PRIME_PARTS)
+TEXTS = ("help", "prime", *PRIME_PARTS, "sizes")
 
 
 def read_text(name):

@@ -36,8 +36,11 @@ def card_json(c, done):
     }
 
 
-def line(c):
-    bits = [c["id"], c["status"], c.get("model") or "-", c.get("size") or "-", c["title"]]
+def line(c, sizes=False):
+    bits = [c["id"], c["status"], c.get("model") or "-"]
+    if sizes:
+        bits.append(c.get("size") or "-")
+    bits.append(c["title"])
     extra = " ".join(
         x
         for x in [
@@ -50,13 +53,13 @@ def line(c):
     return "  ".join(bits) + (f"  ({extra})" if extra else "")
 
 
-def print_cards(cards):
+def print_cards(cards, sizes=False):
     for p in sorted({c["project"] for c in cards}):
         print(p)
         rows = [c for c in cards if c["project"] == p]
         rows.sort(key=lambda c: STATUSES.index(c["status"]))
         for c in rows:
-            print("  " + line(c))
+            print("  " + line(c, sizes))
 
 
 def show_footer(path, cid):
@@ -82,7 +85,7 @@ def print_in_flight(board):
             and all(d in done for d in c.get("deps", []))
         ):
             nxt[c["project"]] = c
-    print_cards(live + list(nxt.values()))
+    print_cards(live + list(nxt.values()), board.data.get("sizes") is True)
     if not live and not nxt:
         print("kanban: nothing in flight or pending")
 
@@ -103,6 +106,7 @@ def print_list_json(board, cards):
     board.summary)."""
     data, done = board.data, board.done_ids()
     out = {"updated": data.get("updated"), "cards": [card_json(c, done) for c in cards]}
+    out["sizes"] = data.get("sizes") is True
     # Only projects with phases, and only when the board has any: an old board prints as before.
     phased = {
         p: phases_of(data, p) for p in (data.get("projects") or {}) if phases_of(data, p)["phases"]
