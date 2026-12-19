@@ -505,3 +505,63 @@ test(
     }
   },
 )
+
+test(
+  'a save stopped before its second write leaves every card listed: a move out of the archive, a move into it, an edit both ways',
+  { skip },
+  () => {
+    const cards = [
+      card('web-1', 'done'),
+      card('web-2', 'pending'),
+      card('web-3', 'review'),
+      card('web-4', 'archived'),
+    ]
+    /** Runs the CLI's main with the board's file writes stopped, as by a kill, at the second. */
+    const stopped = (b: ReturnType<typeof oneFile>, args: string[], env = {}) => {
+      const wrapper = join(b.dir, 'stop.py')
+      writeFileSync(
+        wrapper,
+        [
+          'import os, sys',
+          'sys.path.insert(0, sys.argv[1])',
+          'from kanban_cli import board',
+          'from kanban_cli.cli import main',
+          'real, seen = board.write_json, []',
+          'def write_json(path, data, prefix):',
+          '    seen.append(path)',
+          '    if len(seen) == 2:',
+          '        os._exit(9)',
+          '    real(path, data, prefix)',
+          'board.write_json = write_json',
+          'main(sys.argv[2:])',
+          '',
+        ].join('\n'),
+      )
+      const r = spawnSync('python3', ['-I', wrapper, dirname(realpathSync(CLI)), ...args], {
+        cwd: b.dir,
+        env: isolatedEnv({ KANBAN_FILE: b.file, ...env }),
+        encoding: 'utf8',
+      })
+      assert.equal(r.status, 9, r.stderr)
+      const listed = b.run('list', '-a', '--json')
+      assert.equal(listed.code, 0, listed.err)
+      assert.deepEqual(ids(JSON.parse(listed.out).cards).sort(), ids(cards).sort())
+    }
+    const fresh = () => {
+      const b = oneFile(cards)
+      assert.equal(b.run('list').code, 0)
+      return b
+    }
+    stopped(fresh(), ['move', 'web-1', 'review'])
+    stopped(fresh(), ['move', 'web-2', 'done'])
+    const b = fresh()
+    const editor = join(b.dir, 'editor.py')
+    writeFileSync(
+      editor,
+      '#!/usr/bin/python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\nfor c in d["cards"]:\n    c["status"] = {"web-3": "done", "web-4": "pending"}.get(c["id"], c["status"])\njson.dump(d, open(p, "w"))\n',
+    )
+    chmodSync(editor, 0o755)
+    // The edit's copy, left behind by the stop, goes in the board's own temporary folder.
+    stopped(b, ['edit'], { EDITOR: editor, TMPDIR: b.dir })
+  },
+)
