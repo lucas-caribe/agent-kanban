@@ -22,7 +22,7 @@ append, never replace.
   kanban                                 cards in flight and next up, by project
   kanban list [-p project] [-s status] [-a] every card (-a includes done and archived)
   kanban show <id>                       one card with its notes
-  kanban add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps a,b] [--check text] [--parent id] [--phase p]
+  kanban add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps id,id] [--check text] [--parent id] [--phase p]
                                          (--phase defaults to the project's current phase)
   kanban move <id> <status>              pending | progress | review | blocked | archived | done
   kanban note <id> <text>                append a dated note

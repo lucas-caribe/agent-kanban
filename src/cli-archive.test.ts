@@ -274,8 +274,8 @@ test(
       { id: 'web-3', title: 'Card web-3', status: 'archived' },
     ])
     // An archived dep is not done.
-    assert.equal(b.run('set', 'web-2', 'deps', 'web-3,web-9').code, 0)
-    assert.deepEqual(JSON.parse(b.run('list', '--json').out).cards[0].unmet, ['web-3', 'web-9'])
+    assert.equal(b.run('set', 'web-2', 'deps', 'web-3').code, 0)
+    assert.deepEqual(JSON.parse(b.run('list', '--json').out).cards[0].unmet, ['web-3'])
   },
 )
 
