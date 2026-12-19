@@ -101,10 +101,11 @@ def phase_of(data, project, value):
     )
 
 
-def phase_states(data, project):
+def phase_states(data, project, archived=()):
     """Each phase with its state, as the board's phase row shows it: the current one is current;
     another is done once it has cards and each is done or archived; the rest are not started. A card
-    without a phase counts in the one the project opens on: the current one, else the first."""
+    without a phase counts in the one the project opens on: the current one, else the first.
+    archived: the archive's counts, rows of [project, phase or None, done, archived]."""
     ph = phases_of(data, project)
     home = (
         ph["current"]
@@ -119,10 +120,17 @@ def phase_states(data, project):
             if c["project"] == project
             and (c.get("phase") if isinstance(c.get("phase"), int) else home) == p["n"]
         ]
-        finished = bool(mine) and all(c["status"] in ("done", "archived") for c in mine)
-        counted = [c for c in mine if c["status"] != "archived"]
+        rows = [
+            r
+            for r in archived
+            if r[0] == project and (r[1] if isinstance(r[1], int) else home) == p["n"]
+        ]
+        done = sum(c["status"] == "done" for c in mine) + sum(r[2] for r in rows)
+        shelved = sum(c["status"] == "archived" for c in mine) + sum(r[3] for r in rows)
+        total = len(mine) + sum(r[2] + r[3] for r in rows)
+        finished = total > 0 and all(c["status"] in ("done", "archived") for c in mine)
         state = "current" if p["n"] == ph["current"] else "done" if finished else "todo"
-        out.append((p, state, sum(c["status"] == "done" for c in counted), len(counted)))
+        out.append((p, state, done, total - shelved))
     return out
 
 
@@ -131,13 +139,6 @@ def phase_name(name):
     if not name or name.isdigit():
         sys.exit("kanban: a phase name has a letter in it, so it never reads as a number")
     return name
-
-
-def card(data, cid):
-    for c in data["cards"]:
-        if c["id"] == cid:
-            return c
-    sys.exit(f"kanban: no card {cid}")
 
 
 # A session entry's keys after kind, at and via, in the order the board file keeps them.

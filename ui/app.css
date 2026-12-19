@@ -1837,6 +1837,11 @@ button.dep:hover {
   translate: 0 1px;
 }
 
+.verdict-body {
+  min-width: 0;
+  flex: 1;
+}
+
 .verdict-label {
   color: color-mix(in srgb, var(--st-done) 78%, var(--fg));
   font-size: 12px;
@@ -1847,7 +1852,6 @@ button.dep:hover {
   margin-top: 4px;
   font-size: 12.5px;
   line-height: 1.5;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

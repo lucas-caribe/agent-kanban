@@ -4,7 +4,7 @@
 // ~/.local/share/agent-kanban, ~/.claude, ~/.gitconfig or a personal tool config. It also drops the
 // variables the CLI reads as the Orca session it runs in (SESSION_ENV), so a test run inside an Orca
 // terminal or chat records no session on a card unless the test sets them itself.
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SESSION_ENV } from './send'
@@ -41,3 +41,24 @@ export function isolatedEnv(
   }
   return env
 }
+
+/** A board file in the store and its archive beside it, read as one board: the active file's keys,
+ * with `cards` holding its cards and then the archive's, less the archive's copies of active cards
+ * (the active file decides, as in the CLI). A board still in the one-file format reads as it is. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the board's JSON, read by tests as they need
+export function readBoardFile(file: string): any {
+  const data = JSON.parse(readFileSync(file, 'utf8'))
+  if (!('format' in data)) return data
+  const archived = existsSync(`${file}.archive`)
+    ? JSON.parse(readFileSync(`${file}.archive`, 'utf8')).cards
+    : []
+  const { active, archive: _summary, format: _format, ...rest } = data
+  const held = new Set(active.map((c: { id: string }) => c.id))
+  return { ...rest, cards: [...active, ...archived.filter((c: { id: string }) => !held.has(c.id))] }
+}
+
+/** The text of a board file and of its archive, to tell whether a command changed either. */
+export const rawBoardFile = (file: string): string =>
+  [file, `${file}.archive`]
+    .map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : ''))
+    .join('\n---\n')

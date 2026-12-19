@@ -53,7 +53,7 @@ const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
 })
 
 const verdictText =
-  'Checked the Set-Cookie header in the browser: Secure, HttpOnly and SameSite=Lax.'
+  'Checked the `Set-Cookie` header in the browser:\n\n- `Secure` and `HttpOnly` are set\n- `SameSite=Lax` holds after a reload'
 // One card for each shape of ref: a ticket URL (web-4, the open card of most detail states), a
 // GitHub ref and a GitHub URL, another URL, a ticket key, and older refs that name a file.
 const REF = {
@@ -82,6 +82,32 @@ const cards = [
   card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict: verdictText }),
   card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }),
 ]
+// The board with an archived card, for the Archived column and the All tab.
+const withArchived = [
+  ...cards,
+  card('web-10', 'archived', { title: 'Magic link sign-in', ref: REF.key }),
+]
+// The board in two phases: the done cards and the sign-in page in the first, the rest in the second.
+const phaseList = [
+  { n: 1, name: 'Sign-in' },
+  { n: 2, name: 'Account settings' },
+]
+const phasedCards = cards.map((c) => ({
+  ...c,
+  phase: c.status === 'done' || c.id === 'web-1' ? 1 : 2,
+}))
+// A card whose dep and parent sit in the archive, not loaded: the detail names them from linkCards.
+const archivedDepsCard = card('web-4', 'pending', {
+  title: 'Settings page',
+  ref: REF.ticketUrl,
+  deps: ['web-11'],
+  parent: 'web-12',
+  unmet: [],
+  linkCards: [
+    { id: 'web-11', title: 'Session store', status: 'done' },
+    { id: 'web-12', title: 'Account area', status: 'archived' },
+  ],
+})
 // A board long enough to scroll in the sidebar, for the header stuck over the list.
 const longCards = Array.from({ length: 30 }, (_, i) =>
   card(`web-${i + 20}`, (['progress', 'pending', 'review', 'done'] as const)[i % 4], {
@@ -338,7 +364,7 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:r.left+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:r.width+'px',maxWidth:r.width+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:r.left+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:r.width+'px',maxWidth:r.width+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
@@ -395,7 +421,11 @@ export function builders(cssUrl: string) {
     /** The phases of the project in view, the current one and the one picked: draws the step row
      * and the phase's bar, and keeps only that phase's cards. */
     phases?: { list: Phase[]; current: number; choice: PhaseChoice }
+    /** The archive is still loading: the done and archived lists show their count from the board's
+     * summary and wait for their cards. */
+    archiveLoading?: boolean
   }
+  const finished = (s: Status) => s === 'done' || s === 'archived'
   /** The cards the picked phase shows. */
   const scoped = (all: Card[], load: Load): Card[] => {
     const choice = load.phases?.choice
@@ -492,17 +522,25 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )
     } else {
-      const shown = scoped(all, load).filter((c) => matches(c, query))
+      const inScope = scoped(all, load).filter((c) => matches(c, query))
+      // Until the archive loads, its counts come from the summary and its rows are on the way.
+      const shown = load.archiveLoading ? inScope.filter((c) => !finished(c.status)) : inScope
+      const count = (s: Status) => inScope.filter((c) => c.status === s).length
       const shownCounts = Object.fromEntries(
-        TABS.map((t) => [t.id, shown.filter((c) => t.statuses.includes(c.status)).length]),
+        TABS.map((t) => [t.id, t.statuses.reduce((n, s) => n + count(s), 0)]),
       ) as Record<Tab, number>
       h = fill(h, 'tabs', v.tabsHtml(tab, shownCounts))
-      const groups = TABS.find((t) => t.id === tab)!
-        .statuses.map((s) => [s, shown.filter((c) => c.status === s)] as const)
+      const statuses = TABS.find((t) => t.id === tab)!.statuses
+      const groups = statuses
+        .map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
         .map(([s, l]) => v.groupHtml(all, s, l, { ...opts, live: liveOn }))
       listed = groups.length > 0
-      list = listed ? groups.join('') : v.emptyHtml(all.length ? tab : null, query)
+      const waiting = !!load.archiveLoading && statuses.some((s) => finished(s) && count(s) > 0)
+      list =
+        listed || waiting
+          ? groups.join('') + (waiting ? v.skeletonHtml('rows') : '')
+          : v.emptyHtml(all.length ? tab : null, query)
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
     }
     h = fill(h, 'list', list)
@@ -548,6 +586,7 @@ export function builders(cssUrl: string) {
     focus,
     live: liveOn,
     foot = {},
+    archived: archivedOn = false,
     ...load
   }: Load & {
     /** The no-board screen's Turn on step: the skill's state, a write running, its error. */
@@ -561,9 +600,17 @@ export function builders(cssUrl: string) {
     dialog?: string
     focus?: Focus
     live?: LiveSessions
+    /** The Archived column is on. */
+    archived?: boolean
   }) => {
     const all = load.cards === undefined ? cards : load.cards
     let h = header(shell('kanban'), load)
+    if (archivedOn)
+      h = swap(
+        h,
+        '<input id="archived" type="checkbox" />',
+        '<input id="archived" type="checkbox" checked />',
+      )
     const noBoard = all !== null && load.board === false
     h = fill(h, 'updated', all && !noBoard ? 'Updated today 11:18' : '')
     if (noBoard) h = swap(h, 'id="search"', 'id="search" disabled')
@@ -580,21 +627,21 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )}</div>`
     } else {
-      const columns = (['pending', 'progress', 'review', 'blocked', 'done'] as const)
-        .map((s) =>
-          v.columnHtml(
-            all,
-            s,
-            scoped(all, load).filter((c) => c.status === s),
-            {
-              ...opts,
-              live: liveOn,
-              openId: open || null,
-              pendingId,
-              collapsed: folded.includes(s),
-            },
-          ),
-        )
+      const statuses: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
+      if (archivedOn) statuses.push('archived')
+      const columns = statuses
+        .map((s) => {
+          const list = scoped(all, load).filter((c) => c.status === s)
+          const waiting = load.archiveLoading && finished(s)
+          return v.columnHtml(all, s, waiting ? [] : list, {
+            ...opts,
+            live: liveOn,
+            openId: open || null,
+            pendingId,
+            collapsed: folded.includes(s),
+            ...(waiting ? { count: list.length, loading: !folded.includes(s) } : {}),
+          })
+        })
         .join('')
       board = `<div class="columns">${columns}</div>`
     }
@@ -1045,6 +1092,39 @@ export function renderPages(cssUrl: string): Page[] {
     ].flatMap(themed),
     // Sidebar list and search.
     page('sidebar-list', 360, 900, 'class="group', sidebar({})),
+    page('sidebar-done', 360, 700, 'data-status="done"', sidebar({ tab: 'done' })),
+    page(
+      'sidebar-phases',
+      360,
+      700,
+      'class="ph-track',
+      sidebar({
+        tab: 'all',
+        cards: phasedCards,
+        phases: { list: phaseList, current: 2, choice: 2 },
+      }),
+    ),
+    page(
+      'sidebar-done-loading',
+      360,
+      700,
+      'class="skeleton"',
+      sidebar({ tab: 'done', archiveLoading: true }),
+    ),
+    page(
+      'sidebar-all',
+      360,
+      900,
+      'data-status="archived"',
+      sidebar({ tab: 'all', cards: withArchived }),
+    ),
+    page(
+      'sidebar-search-done',
+      360,
+      700,
+      'data-status="done"',
+      sidebar({ tab: 'all', query: 'login', focus: { id: 'search', value: 'login' } }),
+    ),
     page(
       'sidebar-search-focus',
       360,
@@ -1462,6 +1542,36 @@ export function renderPages(cssUrl: string): Page[] {
           surface: 'tab',
         }),
       }),
+    ),
+    // The archive: Archived on, and the done lists while the archive loads (counts from the summary).
+    page(
+      'tab-archived',
+      1700,
+      800,
+      'data-status="archived"',
+      tab({ cards: withArchived, archived: true }),
+    ),
+    page('tab-done-loading', 1280, 800, 'class="sk-card"', tab({ archiveLoading: true })),
+    page(
+      'tab-phases',
+      1280,
+      800,
+      'class="ph-track',
+      tab({ cards: phasedCards, phases: { list: phaseList, current: 2, choice: 1 } }),
+    ),
+    page(
+      'tab-done-folded-summary',
+      1280,
+      800,
+      '2 cards hidden',
+      tab({ archiveLoading: true, folded: ['done'] }),
+    ),
+    page(
+      'tab-detail-archived-deps',
+      1280,
+      800,
+      'title="Session store"',
+      tab({ open: 'web-4', detail: d(archivedDepsCard, { surface: 'tab' }) }),
     ),
     page('tab-loading', 1280, 500, 'aria-busy="true"', tab({ cards: null, loading: true })),
     page(

@@ -22,6 +22,7 @@ import {
   type PhaseStep,
   type Status,
   type Tab,
+  type TallyRow,
 } from './model'
 import { markdownCache } from './markdown'
 import { refView, type RefKind, type RefView } from './ref'
@@ -278,6 +279,10 @@ export type ColumnOpts = {
   /** A dropped card whose write is running, shown first. */
   pendingId?: string | null
   collapsed?: boolean
+  /** The column's count when its cards are not loaded yet (a done or archived column before the
+   * archive loads), with `loading` while it is open. */
+  count?: number
+  loading?: boolean
 }
 
 /** A kanban column: a header that folds it (chevron, dot, name and count), then its cards. Folded,
@@ -291,9 +296,9 @@ export function columnHtml(
 ): string {
   const label = STATUS_LABEL[status]
   const open = !opts.collapsed
-  const head = `<h2 class="column-title"><button class="column-head" type="button" data-fold="${status}" aria-expanded="${open}" title="${open ? 'Fold' : 'Unfold'} ${label}"><span class="chev">${ICON.chevron}</span>${dot(status)}<span>${label}</span><span class="n">${list.length}</span></button></h2>`
+  const n = opts.count ?? list.length
+  const head = `<h2 class="column-title"><button class="column-head" type="button" data-fold="${status}" aria-expanded="${open}" title="${open ? 'Fold' : 'Unfold'} ${label}"><span class="chev">${ICON.chevron}</span>${dot(status)}<span>${label}</span><span class="n">${n}</span></button></h2>`
   if (!open) {
-    const n = list.length
     return `<section class="column is-collapsed" data-status="${status}" aria-label="${label}, folded">${head}<div class="column-items"><button class="column-empty column-folded" type="button" data-fold="${status}" aria-label="Unfold ${label}">${n} ${n === 1 ? 'card' : 'cards'} hidden</button></div></section>`
   }
   const lead = list.filter((c) => c.id === opts.pendingId)
@@ -321,12 +326,18 @@ export function columnHtml(
       }),
     ),
   ]
-  return `<section class="column" data-status="${status}" aria-label="${label}">${head}<div class="column-items">${items.length ? items.join('') : '<p class="column-empty">No cards</p>'}</div>${moreButton(status, hidden, list.length - lead.length, opts.showAll)}</section>`
+  const body = items.length
+    ? items.join('')
+    : opts.loading && n
+      ? SKELETON_CARD.repeat(Math.min(n, 3))
+      : '<p class="column-empty">No cards</p>'
+  return `<section class="column" data-status="${status}" aria-label="${label}"${opts.loading && n ? ' aria-busy="true"' : ''}>${head}<div class="column-items">${body}</div>${moreButton(status, hidden, list.length - lead.length, opts.showAll)}</section>`
 }
 
-/** The progress bar split by status, `N of M done · P%`, and a legend with counts. */
-export function summaryHtml(cards: readonly Card[]): string {
-  const p = progress(cards)
+/** The progress bar split by status, `N of M done · P%`, and a legend with counts: the active
+ * `cards` and the archive's `rows` in scope. */
+export function summaryHtml(cards: readonly Card[], rows: readonly TallyRow[] = []): string {
+  const p = progress(cards, rows)
   const present = BAR_ORDER.filter((s) => p.counts[s] > 0)
   const segs = present
     .map(
@@ -425,8 +436,9 @@ export function phaseBarHtml(
   choice: PhaseChoice,
   steps: readonly PhaseStep[],
   wide: boolean,
+  rows: readonly TallyRow[] = [],
 ): string {
-  const p = progressOf(cards)
+  const p = progressOf(cards, rows)
   const present = BAR_ORDER.filter((s) => p.counts[s] > 0)
   const segs = present
     .map(
@@ -456,7 +468,8 @@ export const phasesHtml = (
   steps: readonly PhaseStep[],
   choice: PhaseChoice,
   wide: boolean,
-): string => phaseStepsHtml(steps, choice, wide) + phaseBarHtml(cards, choice, steps, wide)
+  rows: readonly TallyRow[] = [],
+): string => phaseStepsHtml(steps, choice, wide) + phaseBarHtml(cards, choice, steps, wide, rows)
 
 /** Whether the no-board screen's steps stand in for the setup card: a local workspace with no board.
  * `loaded` is whether the board read has answered. */
@@ -602,14 +615,16 @@ export function errorHtml(message: string, action: 'retry' | 'dismiss'): string 
   return `<div class="error" role="alert">${ICON.warn}<span class="error-text">${esc(message)}</span>${button}</div>`
 }
 
+/** A card's place while it loads. */
+const SKELETON_CARD =
+  '<div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-line sk-mid"></span><span class="sk sk-line sk-short"></span></div>'
+
 export function skeletonHtml(kind: 'rows' | 'columns'): string {
   const row = (w: number) =>
     `<div class="sk-row"><span class="sk sk-icon"></span><span class="sk-lines"><span class="sk sk-line" data-w="${w}"></span><span class="sk sk-line sk-short"></span></span></div>`
   if (kind === 'rows')
     return `<div class="skeleton" aria-busy="true" aria-label="Loading board"><span class="sk sk-head"></span>${[92, 70, 84, 60, 88, 74].map(row).join('')}</div>`
-  const card =
-    '<div class="sk-card"><span class="sk sk-line"></span><span class="sk sk-line sk-mid"></span><span class="sk sk-line sk-short"></span></div>'
-  return `<div class="columns skeleton" aria-busy="true" aria-label="Loading board">${[3, 2, 1, 1, 3].map((n) => `<div class="column"><span class="sk sk-head"></span>${card.repeat(n)}</div>`).join('')}</div>`
+  return `<div class="columns skeleton" aria-busy="true" aria-label="Loading board">${[3, 2, 1, 1, 3].map((n) => `<div class="column"><span class="sk sk-head"></span>${SKELETON_CARD.repeat(n)}</div>`).join('')}</div>`
 }
 
 export function emptyHtml(tab: Tab | null, query: string): string {
@@ -667,8 +682,8 @@ export const DESC_FOLD_PX = 120
 
 const spinner = '<span class="spinner" aria-hidden="true"></span>'
 
-function depHtml(all: readonly Card[], id: string): string {
-  const d = byId(all, id)
+function depHtml(all: readonly Card[], id: string, c?: Card): string {
+  const d = byId(all, id) ?? c?.linkCards?.find((x) => x.id === id)
   if (!d)
     return `<span class="dep is-missing" title="Not on the board">${statusIcon('pending')}<span class="dep-id">${esc(id)}</span><span class="dep-title">Not on the board</span></span>`
   return `<button class="dep" type="button" data-open="${esc(d.id)}" title="${esc(d.title)}">${statusIcon(d.status)}<span class="dep-id">${esc(d.id)}</span><span class="dep-title">${esc(d.title)}</span></button>`
@@ -1091,7 +1106,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     })
     .join('')}</div>`
 
-  const parent = c.parent ? depHtml(all, c.parent) : ''
+  const parent = c.parent ? depHtml(all, c.parent, c) : ''
   const props = [
     prop('Project', projectTag(c.project)),
     c.phase != null
@@ -1109,7 +1124,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     c.deps.length
       ? prop(
           `Deps <span class="n">${c.deps.length - unmetDeps(all, c).length}/${c.deps.length}</span>`,
-          `<div class="deps">${c.deps.map((d) => depHtml(all, d)).join('')}</div>`,
+          `<div class="deps">${c.deps.map((d) => depHtml(all, d, c)).join('')}</div>`,
           true,
         )
       : '',
@@ -1127,7 +1142,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     : ''
   const verdict =
     c.status === 'done'
-      ? `<div class="verdict">${ICON.checkCircle}<div><div class="verdict-label">Completed</div>${c.verdict ? `<p class="verdict-text">${esc(c.verdict)}</p>` : ''}</div></div>`
+      ? `<div class="verdict">${ICON.checkCircle}<div class="verdict-body"><div class="verdict-label">Completed</div>${c.verdict ? `<div class="verdict-text md">${md('verdict', c.verdict)}</div>` : ''}</div></div>`
       : ''
 
   const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`

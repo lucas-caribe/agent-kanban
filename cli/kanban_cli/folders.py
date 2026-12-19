@@ -4,6 +4,7 @@ import os
 import sys
 
 from kanban_cli import storage
+from kanban_cli.board import archive_path, create_board
 from kanban_cli.storage import (
     board_path,
     find_file,
@@ -14,7 +15,6 @@ from kanban_cli.storage import (
     registry_path,
     remove_placeholder,
     roots_of,
-    save,
     store,
     valid_name,
     write_json,
@@ -23,6 +23,10 @@ from kanban_cli.storage import (
 
 NAME_RULE = 'letters, digits, dot, dash, underscore; not "registry"'
 TAB_LINE = "kanban: the Orca tab opens {}, kept out of git by its folder's .gitignore"
+
+
+def kept_line(path, n):
+    return f"kanban: kept its archive {archive_path(path)}, with {n} card{'' if n == 1 else 's'}"
 
 
 def split_nested(args, literal):
@@ -79,8 +83,7 @@ def init(args, literal=()):
     moved = claim_name(name, names, registry)
     path = board_path(name)
     kept = os.path.exists(path)
-    if not kept:
-        save(path, {"updated": None, "cards": []})
+    archived = None if kept else create_board(path)
     register(registry, cwd, name, moved)
     # The lock holds until the placeholder is written, so no link, unlink or init runs in between.
     placeholder = write_placeholder(cwd)
@@ -92,6 +95,8 @@ def init(args, literal=()):
         )
     if kept:
         print(f"kanban: kept the board already in the store under the name {name}")
+    if archived is not None:
+        print(kept_line(path, archived))
     print(f"kanban: registered {cwd} as {name}")
     print(TAB_LINE.format(os.path.relpath(placeholder, cwd)))
 
@@ -106,8 +111,10 @@ def repair(cwd, name, names):
     if not board and not placeholder:
         sys.exit(f"kanban: {cwd} is already registered, with the board {name}")
     if board:
-        save(path, {"updated": None, "cards": []})
+        archived = create_board(path)
         print(f"kanban: started an empty board {path}: the registered one was missing")
+        if archived is not None:
+            print(kept_line(path, archived))
     if placeholder:
         print(
             f"kanban: wrote the tab placeholder {os.path.relpath(write_placeholder(cwd), cwd)} again"

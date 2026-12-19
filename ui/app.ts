@@ -15,7 +15,9 @@ import {
   phaseSteps,
   phasesInView,
   placed,
+  placedRows,
   projectsOf,
+  rowsIn,
   rememberPhase,
   stepBeside,
   TABS,
@@ -26,6 +28,7 @@ import {
   type PhasesInView,
   type Status,
   type Tab,
+  type TallyRow,
 } from './model'
 import { copyText } from './clipboard'
 import { createFolds } from './folds'
@@ -221,23 +224,26 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         repo: w?.repo ?? null,
         folder: w?.folder ?? null,
         cards: state.cards,
+        tally: state.archive,
         board: !!state.board,
       })
     )
       save(FOLLOW_KEY, pick.value)
   }
-  const unpicked = () => pick.waiting(state.cards, !!state.board)
+  const unpicked = () => pick.waiting(state.cards, !!state.board, state.archive)
   /** The picked project, while this board has it; else everything. */
-  const project = () => pick.project(state.cards)
+  const project = () => pick.project(state.cards, state.archive)
+  /** The board's projects: those of its active cards and of its archive's counts. */
+  const projects = () => projectsOf(state.cards ?? [], state.archive)
 
   // The two menus (ui/menu.ts): each reads what it holds when it opens and after each render.
   const menus = createMenus()
   menus.define('project', () => {
-    const projects = projectsOf(state.cards ?? [])
-    if (projects.length < 2 && !unpicked()) return null
+    const all = projects()
+    if (all.length < 2 && !unpicked()) return null
     return {
       label: 'Project',
-      groups: projectMenuGroups(projects),
+      groups: projectMenuGroups(all),
       current: unpicked() ? null : project() || ALL_PROJECTS,
       pick(value) {
         pick.choose(value === ALL_PROJECTS ? '' : value)
@@ -261,24 +267,53 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   })
   /** The phases on show: those of the project in view (see phasesInView). */
   const inView = (): PhasesInView =>
-    phasesInView(state, state.board?.file ?? '', state.cards ?? [], project())
+    phasesInView(state, state.board?.file ?? '', state.cards ?? [], project(), state.archive)
   /** The phase on show: the remembered one, else the current phase; null without phases in view. */
   const phase = (): PhaseChoice | null => {
     const v = inView()
     return phaseChoice(v.phases, v.current, state.board ? ui.phases[v.key] : undefined)
   }
-  const scoped = (): Card[] => {
+  /** `cards` in the project and phase on show. */
+  const inScope = (cards: readonly Card[]): Card[] => {
     const choice = phase()
     const v = inView()
-    return inProject(state.cards ?? [], project()).filter(
+    return inProject(cards, project()).filter(
       (c) => typeof choice !== 'number' || phaseOf(c, v) === choice,
     )
   }
-  const visible = (): Card[] => scoped().filter((c) => matches(c, ui.query))
+  /** The active cards in scope: with scopedRows, what the bars count. */
+  const scoped = (): Card[] => inScope(state.cards ?? [])
+  /** The archive's counts in the project and phase on show, each placed as its cards are. */
+  const scopedRows = (): TallyRow[] => {
+    const choice = phase()
+    return placedRows(rowsIn(state.archive.counts, project()), inView()).filter(
+      (r) => typeof choice !== 'number' || r[1] === choice,
+    )
+  }
+  /** The cards the lists show: every card the page holds in scope that matches the search. */
+  const visible = (): Card[] => inScope(store.everyCard()).filter((c) => matches(c, ui.query))
+  /** Whether the done and archived lists are drawn from the loaded archive; until it loads their
+   * counts come from the board's summary. */
+  const archiveLoaded = () => state.archived !== null
+  /** The number of cards of a done or archived list: the visible ones once the archive is loaded,
+   * else the summary's count in scope (the search is empty then). */
+  const finishedCount = (status: Status, cards: readonly Card[]): number =>
+    archiveLoaded()
+      ? cards.filter((c) => c.status === status).length
+      : scopedRows().reduce((n, r) => n + (status === 'done' ? r[2] : r[3]), 0)
+  const finished = (s: Status) => s === 'done' || s === 'archived'
+  /** Whether the page shows done or archived cards: a list or an open column of them, or a search. */
+  function showsArchive(): boolean {
+    if (!state.board || !state.cards || unpicked()) return false
+    if (ui.query.trim()) return true
+    if (surface === 'sidebar') return TABS.find((t) => t.id === ui.tab)!.statuses.some(finished)
+    const shut = folded()
+    return columns().some((s) => finished(s) && !shut.has(s))
+  }
   /** Opts every list and column shares: the project tag only while more than one project is in view,
    * the phase tag only in the all-phases view. */
   const tags = () => ({
-    project: projectsOf(state.cards ?? []).length > 1 && !project(),
+    project: projects().length > 1 && !project(),
     phases: phase() === 'all' ? inView().phases : undefined,
     live: state.live,
   })
@@ -289,15 +324,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     render()
   }
 
-  function renderHeader(cards: Card[]) {
-    const projects = projectsOf(cards)
+  function renderHeader() {
+    const all = projects()
     const choice = phase()
     paint(
       $('picker'),
       state.cards
         ? titleHtml(
             state.board,
-            projects,
+            all,
             project(),
             choice === null ? undefined : { all: choice === 'all' },
             unpicked(),
@@ -313,9 +348,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       choice !== null && state.cards
         ? phasesHtml(
             scoped(),
-            phaseSteps(v.phases, v.current, placed(inProject(state.cards, v.project), v)),
+            phaseSteps(
+              v.phases,
+              v.current,
+              placed(inProject(state.cards, v.project), v),
+              placedRows(rowsIn(state.archive.counts, v.project), v),
+            ),
             choice,
             surface === 'tab',
+            scopedRows(),
           )
         : ''
     paint(
@@ -324,7 +365,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         ? ''
         : steps ||
             (state.cards
-              ? summaryHtml(scoped())
+              ? summaryHtml(scoped(), scopedRows())
               : '<div class="summary"><div class="bar"></div><div class="summary-line"><span class="sk sk-text"></span></div></div>'),
     )
     paint($('phases'), surface === 'tab' ? steps : '')
@@ -377,8 +418,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     const cards = visible()
+    const all = store.everyCard()
+    const count = (s: Status) =>
+      finished(s) ? finishedCount(s, cards) : cards.filter((c) => c.status === s).length
     const counts = Object.fromEntries(
-      TABS.map((t) => [t.id, cards.filter((c) => t.statuses.includes(c.status)).length]),
+      TABS.map((t) => [t.id, t.statuses.reduce((n, s) => n + count(s), 0)]),
     ) as Record<Tab, number>
     paint($('tabs'), tabsHtml(ui.tab, counts))
     const statuses = TABS.find((t) => t.id === ui.tab)!.statuses
@@ -386,14 +430,22 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       .map((s) => [s, cards.filter((c) => c.status === s)] as const)
       .filter(([, l]) => l.length)
       .map(([s, l]) =>
-        groupHtml(state.cards!, s, l, {
+        groupHtml(all, s, l, {
           showAll: ui.showAll.has(s),
           ...tags(),
           collapsed: folded().has(s),
         }),
       )
     listed = groups.length > 0
-    paint(list, listed ? groups.join('') : emptyHtml(state.cards.length ? ui.tab : null, ui.query))
+    // Done and archived cards still loading: their rows are on the way.
+    const loading = !archiveLoaded() && statuses.some((s) => finished(s) && count(s) > 0)
+    const empty = state.cards.length || state.archive.counts.length ? ui.tab : null
+    paint(
+      list,
+      listed || loading
+        ? groups.join('') + (loading ? skeletonHtml('rows') : '')
+        : emptyHtml(empty, ui.query),
+    )
   }
 
   function renderBoard() {
@@ -423,6 +475,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const { moving } = store
     const placed = (c: Card): Status => (moving?.id === c.id ? moving.to : c.status)
     const cards = visible()
+    const all = store.everyCard()
     const shut = folded()
     const scroll = board?.scrollLeft ?? 0
     const changed = paint(
@@ -430,7 +483,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       `<div class="columns">${columns()
         .map((s) =>
           columnHtml(
-            state.cards!,
+            all,
             s,
             cards.filter((c) => placed(c) === s),
             {
@@ -439,6 +492,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
               openId: state.openId,
               pendingId: moving?.id,
               collapsed: shut.has(s),
+              // Until the archive loads, a done or archived column counts from the summary.
+              ...(finished(s) && !archiveLoaded()
+                ? { count: finishedCount(s, cards), loading: !shut.has(s) }
+                : {}),
             },
           ),
         )
@@ -521,7 +578,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         ? detailBody()?.scrollTop
         : undefined
     const html = state.detail
-      ? detailHtml(state.cards ?? [], state.detail, {
+      ? detailHtml(store.everyCard(), state.detail, {
           busy: store.busy,
           pending: state.pending,
           noteDraft: state.noteDraft,
@@ -744,7 +801,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const pressed = focused?.closest<HTMLElement>(setupButton())?.dataset.action
     const active = pressed ? 'button' : !focused || focused === document.body ? 'body' : 'other'
     followFocus()
-    renderHeader(state.cards ?? [])
+    store.wantArchive(showsArchive())
+    renderHeader()
     if (surface === 'sidebar') renderList()
     else renderBoard()
     renderDetail()
@@ -1202,7 +1260,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       t.matches?.('#board .card[data-open]')
     ) {
       e.preventDefault()
-      const c = state.cards && byId(state.cards, t.dataset.open!)
+      const c = byId(store.everyCard(), t.dataset.open!)
       const to = c && neighbour(columns(), c.status, e.key === 'ArrowLeft' ? -1 : 1)
       if (c && to) void dropCard(c.id, to)
       return
@@ -1370,7 +1428,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     document.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || drag || store.busy || state.moving || state.closing) return
       const card = (e.target as HTMLElement).closest<HTMLElement>('#board .card[data-open]')
-      const c = card && state.cards ? byId(state.cards, card.dataset.open!) : undefined
+      const c = card ? byId(store.everyCard(), card.dataset.open!) : undefined
       if (!card || !c) return
       drag = {
         id: c.id,

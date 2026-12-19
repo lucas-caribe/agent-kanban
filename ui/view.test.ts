@@ -220,7 +220,9 @@ test('the detail offers every status as the move, deps that open their card, and
   assert.ok(html.includes('<button class="dep" type="button" data-open="web-1"'))
   assert.ok(html.includes('class="verdict"') && html.includes('held'))
   assert.ok(
-    html.includes('<div class="verdict-label">Completed</div><p class="verdict-text">held</p>'),
+    html.includes(
+      '<div class="verdict-label">Completed</div><div class="verdict-text md"><p>held</p></div>',
+    ),
   )
   // A done card has nothing left to close.
   assert.equal(html.includes('data-action="start-close"'), false)
@@ -233,7 +235,7 @@ test('a done card shows Completed with no verdict text when it has none; the ver
   assert.equal(html.includes('verdict-text'), false)
   const evil = card('web-2', 'done', { verdict: '<b>x</b>' })
   const shown = detailHtml([evil], evil, detail)
-  assert.ok(shown.includes('<p class="verdict-text">&lt;b&gt;x&lt;/b&gt;</p>'))
+  assert.ok(shown.includes('<div class="verdict-text md"><p>&lt;b&gt;x&lt;/b&gt;</p></div>'))
   assert.equal(shown.includes('<b>x</b>'), false)
   const open = card('web-3', 'review')
   assert.equal(detailHtml([open], open, detail).includes('class="verdict"'), false)
@@ -892,4 +894,19 @@ test('a long description is folded with a Show more button, and Show less once o
   const open = detailHtml([c], c, { ...detail, descLong: true, descOpen: true })
   assert.equal(open.includes('is-folded'), false)
   assert.ok(open.includes('aria-expanded="true" aria-controls="desc-body">Show less</button>'))
+})
+
+test('a done card shows the verdict as Markdown inside the Completed box', () => {
+  const done = card('web-1', 'done', {
+    verdict: 'Checked `Set-Cookie`:\n\n- `Secure` is set\n- `HttpOnly` is set',
+  })
+  const html = detailHtml([done], done, detail)
+  const box = html.slice(html.indexOf('class="verdict"'), html.indexOf('class="d-section"'))
+  assert.ok(box.includes('<code>Set-Cookie</code>'))
+  assert.ok(
+    box.includes(
+      '<ul><li><code>Secure</code> is set</li><li><code>HttpOnly</code> is set</li></ul>',
+    ),
+  )
+  assert.equal(box.includes('`'), false)
 })

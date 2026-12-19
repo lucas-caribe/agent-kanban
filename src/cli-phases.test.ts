@@ -2,12 +2,12 @@
 // show print, over a board file named by KANBAN_FILE.
 import './testenv'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv } from './testenv'
+import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -34,7 +34,7 @@ function boardOf(board: object = { updated: null, cards: [] }) {
       return { out: String(e.stdout), err: String(e.stderr), code: e.status as number }
     }
   }
-  return { file, run, read: () => JSON.parse(readFileSync(file, 'utf8')) }
+  return { file, run, read: () => readBoardFile(file) }
 }
 
 test(
@@ -70,13 +70,13 @@ test(
   () => {
     const b = boardOf()
     b.run('phase', 'web', 'add', 'One')
-    const before = readFileSync(b.file, 'utf8')
+    const before = rawBoardFile(b.file)
     assert.match(b.run('phase', 'web', 'add', 'one').err, /already has a phase one/)
     assert.match(b.run('phase', 'web', 'add', '12').err, /a phase name has a letter/)
     assert.match(b.run('phase', 'web', 'current', '3').err, /no phase 3; its phases: 1 One/)
     assert.match(b.run('phase', 'web', 'drop', '1').err, /usage: kanban phase/)
     assert.match(b.run('phase').err, /usage: kanban phase/)
-    assert.equal(readFileSync(b.file, 'utf8'), before)
+    assert.equal(rawBoardFile(b.file), before)
   },
 )
 
@@ -230,20 +230,20 @@ test(
 )
 
 test(
-  'a board from before phases loads unchanged: no projects key in its JSON, its file untouched by reads',
+  'a board from before phases loads unchanged: no projects key in its JSON, its files untouched by reads',
   { skip },
   () => {
     const b = boardOf({
       updated: 'u',
       cards: [{ id: 'web-1', project: 'web', title: 'T', status: 'pending' }],
     })
-    const before = readFileSync(b.file, 'utf8')
     const json = JSON.parse(b.run('list', '--json', '-a').out)
-    assert.deepEqual(Object.keys(json), ['updated', 'cards'])
+    const before = rawBoardFile(b.file)
+    assert.deepEqual(Object.keys(json), ['updated', 'cards', 'archive'])
     assert.equal('phase' in json.cards[0], false)
     b.run('phase', 'web')
     b.run('show', 'web-1')
-    assert.equal(readFileSync(b.file, 'utf8'), before)
+    assert.equal(rawBoardFile(b.file), before)
     assert.equal(b.run('move', 'web-1', 'progress').code, 0)
     assert.equal('projects' in b.read(), false)
   },

@@ -136,13 +136,12 @@ test("the worker lists a kanban board's project phases and each card's phase thr
     },
   })
   assert.equal(list.phases, undefined)
+  // The list holds the active cards; the done one is counted in the archive's summary.
   assert.deepEqual(
     list.cards.map((c: Card) => [c.id, c.phase]),
-    [
-      ['web-1', 1],
-      ['orca-1', undefined],
-    ],
+    [['orca-1', undefined]],
   )
+  assert.deepEqual(list.archive.counts, [['web', 1, 1, 0]])
   assert.equal(((await worker.request('kanban.show', { id: 'web-1' })) as any).card.phase, 1)
   await worker.deactivate()
 })
