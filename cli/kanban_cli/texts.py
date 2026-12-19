@@ -24,7 +24,8 @@ append, never replace.
   kanban show <id>                       one card with its notes
   kanban add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps id,id] [--check text] [--parent id] [--phase p]
                                          (--phase defaults to the project's current phase)
-  kanban move <id> <status>              pending | progress | review | blocked | archived | done
+  kanban move <id> <status> [<text>]     pending | progress | review | blocked | archived | done
+                                         (a text is appended as a dated note "<status>: <text>", in the same write)
   kanban note <id> <text>                append a dated note
   kanban close <id> [<verdict>]          append the verdict, if any, and move to done
   kanban set <id> <field> <value>        title, description, model, ref, repo, deps, check, parent, project, phase
@@ -145,8 +146,8 @@ Working a card:
      open, checks passing, its merge left to the user). When you report that, {L} note <id> what
      you did and how you tested it against the card's check, then {L} move <id> review.
    - blocked: the work cannot go on without something outside you and this conversation (a
-     decision the user will make later, a login, another card): {L} move <id> blocked, and
-     note what it waits on.
+     decision the user will make later, a login, another card):
+     {L} move <id> blocked "<what it waits on>" (the move saves the reason as a note).
    Never go from progress straight to done.
 4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.
 Who does the work, from the card's model:
@@ -168,7 +169,7 @@ Commands:
   {L} add <project> "<title>" [--description "<what and why>"] [--check "<how to tell it is done>"] [--deps <id>,<id>]
                                          [--repo <repo>] [--ref <ref>] [--model <model>]
                                          [--parent <id>]
-  {L} move <id> <status>                 pending, progress, review, blocked, archived or done
+  {L} move <id> <status> ["<note>"]      pending, progress, review, blocked, archived or done, with an optional note
   {L} note <id> "<text>"                 append a dated note
   {L} close <id> "<verdict>"             append the verdict and move the card to done
   {L} set <id> <field> <value>           title, description, check, deps, repo, ref, model, parent, project, phase
