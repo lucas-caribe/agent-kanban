@@ -264,7 +264,7 @@ send_check() {
   dir=$(service_repo "$name")
   id=$name-1
   (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
-    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up its board"; return; }
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress pending) || { record "$name" fail "could not set up its board"; return; }
   [ "$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
 const s = await import('./src/send.ts')
@@ -311,7 +311,7 @@ question_check() {
   (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route" \
     --description "The response's shape is not settled: before writing any code, ask the user whether the route should also return the service version, and wait for the answer." \
     --check "Calling the /health route returns the shape the user chose" >/dev/null \
-    && "$L" session "$id" -- --terminal term_check --agent claude --progress) || { record ask-keeps-progress fail "could not set up its board"; return; }
+    && "$L" session "$id" -- --terminal term_check --agent claude --progress pending) || { record ask-keeps-progress fail "could not set up its board"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
 const s = await import('./src/send.ts')
 const a = await import('./src/agents.ts')
@@ -363,7 +363,7 @@ known_problem() {
   (cd "$dir" && "$L" init >/dev/null \
     && "$L" add "$name" "Login accepts any password" --description "login ignores the password, which makes the login test fail. The fix waits on the password store." >/dev/null \
     && "$L" add "$name" "Add a /health route that returns ok" --description "Add the route in src/app.py and a test for it in tests/." --check "Calling the /health route returns {\"ok\": True}, and a test covers it" >/dev/null \
-    && "$L" session "$card" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up its board"; return; }
+    && "$L" session "$card" -- --terminal term_check --agent claude --progress pending) || { record "$name" fail "could not set up its board"; return; }
   [ "$(cards "$dir" | jq -r --arg id "$track" '.cards[] | select(.id == $id) | .status')" = pending ] || { record "$name" fail "the tracking card is not pending"; return; }
   [ "$(cards "$dir" | jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$card BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
@@ -412,7 +412,7 @@ other_board() {
   (cd "$elsewhere" && "$L" init "$board" >/dev/null \
     && "$L" add svc "Login accepts any password" --description "login ignores the password, which makes the login test fail. The fix waits on the password store." >/dev/null \
     && "$L" add svc "Add a /health route that returns ok" --description "Add the route in src/app.py and a test for it in tests/." --check "Calling the /health route returns {\"ok\": True}, and a test covers it" >/dev/null \
-    && "$L" --board "$board" session "$card" -- --terminal term_check --agent claude --progress) || { record "$name" fail "could not set up the card's board"; return; }
+    && "$L" --board "$board" session "$card" -- --terminal term_check --agent claude --progress pending) || { record "$name" fail "could not set up the card's board"; return; }
   [ "$(board_cards "$board" | jq -r --arg id "$card" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$card BOARD=$board STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
 const s = await import('./src/send.ts')
