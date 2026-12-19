@@ -1614,7 +1614,8 @@ test('a send outcome belongs to its board: another board with the same card id d
 })
 
 /** A stand-in worker for a board whose done and archived cards sit in its archive: `active` is what
- * kanban.list answers, `archived` what kanban.archive answers, `chunk` cards at a time, with `stamp`. */
+ * kanban.list answers, `archived` what kanban.archive answers, `chunk` cards at a time, with `stamp`.
+ * kanban.move and kanban.close move the card between the two and give the board a new stamp. */
 function archiveBoard() {
   const o = {
     active: [card('web-1', 'review'), card('web-2', 'pending')],
@@ -1623,6 +1624,9 @@ function archiveBoard() {
     chunk: 2,
     /** Changes the archive between the first and the second chunk of the next load, once. */
     midLoad: null as null | (() => void),
+    /** While set, kanban.archive waits for it, then fails when `archiveFails` is set. */
+    archiveWait: null as null | Promise<void>,
+    archiveFails: false,
     asked: [] as { name: string; input: any }[],
   }
   const store = createStore({
@@ -1637,6 +1641,8 @@ function archiveBoard() {
           board: B,
         }
       if (name === 'kanban.archive') {
+        if (o.archiveWait) await o.archiveWait
+        if (o.archiveFails) throw new Error('archive unreadable')
         const stamp = o.stamp
         if (input.offset > 0 && o.midLoad) {
           o.midLoad()
@@ -1654,6 +1660,18 @@ function archiveBoard() {
         const found = [...o.active, ...o.archived].find((c) => c.id === input.id)
         if (!found) throw new Error(`No card ${input.id}`)
         return { card: found }
+      }
+      if (name === 'kanban.move' || name === 'kanban.close') {
+        const status: Status = name === 'kanban.move' ? input.status : 'done'
+        const was = [...o.active, ...o.archived].find((c) => c.id === input.id)!
+        const moved = { ...was, status }
+        const finished = status === 'done' || status === 'archived'
+        o.active = o.active.filter((c) => c.id !== input.id)
+        o.archived = o.archived.filter((c) => c.id !== input.id)
+        if (finished) o.archived = [...o.archived, moved]
+        else o.active = [...o.active, moved]
+        o.stamp = `${o.stamp}+`
+        return { card: moved, mtime: 1 }
       }
       if (name === 'kanban.sessions') return { sessions: {}, workspaces: {} }
       throw new Error(`unexpected ${name}`)
@@ -1749,4 +1767,66 @@ test('a Close card dialog whose card closed elsewhere shows it Done, read on its
   o.archived = o.archived.filter((c) => c.id !== 'web-2')
   await store.load()
   assert.equal(store.state.closing?.gone?.id, 'web-2')
+})
+
+test('the active cards decide over an archived copy of the same id, wherever the archive is held', async () => {
+  const { store, o, settle } = archiveBoard()
+  await store.load()
+  store.wantArchive(true)
+  await settle()
+  // Moved back to the active list elsewhere: the next list answer has it, the archive held still does.
+  o.active = [...o.active, card('web-3', 'review')]
+  o.archived = o.archived.filter((c) => c.id !== 'web-3')
+  store.wantArchive(false)
+  await store.load()
+  await settle()
+  assert.equal(
+    store.state.archived?.some((c) => c.id === 'web-3'),
+    true,
+  )
+  const copies = store.everyCard().filter((c) => c.id === 'web-3')
+  assert.deepEqual(
+    copies.map((c) => c.status),
+    ['review'],
+  )
+  assert.equal(store.cardOf('web-3')?.status, 'review')
+})
+
+test("the page's own move to Archived shows the write's card until a newer archive lands; a failed load keeps it", async () => {
+  const { store, o, settle } = archiveBoard()
+  await store.load()
+  store.wantArchive(true)
+  await settle()
+  const statuses = (id: string) =>
+    store
+      .everyCard()
+      .filter((c) => c.id === id)
+      .map((c) => c.status)
+  let release = () => {}
+  o.archiveWait = new Promise((r) => (release = r))
+  await store.open('web-1')
+  assert.equal(await store.move('archived'), true)
+  // The reload's list no longer has it and the archive's load is still out.
+  assert.equal(
+    store.state.cards?.some((c) => c.id === 'web-1'),
+    false,
+  )
+  assert.deepEqual(statuses('web-1'), ['archived'])
+  o.archiveFails = true
+  release()
+  await settle()
+  await settle()
+  assert.deepEqual(statuses('web-1'), ['archived'])
+  o.archiveWait = null
+  o.archiveFails = false
+  o.stamp = `${o.stamp}+`
+  await store.load()
+  await settle()
+  assert.equal(store.state.archivedStamp, o.stamp)
+  assert.deepEqual(statuses('web-1'), ['archived'])
+  // Now only the archive holds it: moved back elsewhere, the list alone shows it.
+  o.archived = o.archived.filter((c) => c.id !== 'web-1')
+  o.active = [...o.active, card('web-1', 'pending')]
+  await store.load()
+  assert.deepEqual(statuses('web-1'), ['pending'])
 })

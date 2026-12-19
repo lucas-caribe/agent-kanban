@@ -317,11 +317,22 @@ export function createStore(
   /** The stamp of the archive load out now, if any. */
   let archiveOut: string | null = null
   let archiveSeq = 0
+  /** Cards this page closed or moved to done or archived, as its write answered them, with the
+   * archive load they wait for: they show in their new column until a load started after the
+   * write lands, so the card never drops out of every list while the archive catches up. A move
+   * made elsewhere has no answer here: its card is missing from the lists until that load lands. */
+  let wrote: { card: Card; after: number }[] = []
   function dropArchive(): void {
     state.archived = null
     state.archivedStamp = ''
     archiveOut = null
     archiveSeq++
+    wrote = []
+  }
+  /** Keeps a done or archived card the page's own write answered; any other status lets it go. */
+  function remember(c: Card): void {
+    wrote = wrote.filter((w) => w.card.id !== c.id)
+    if (c.status === 'done' || c.status === 'archived') wrote.push({ card: c, after: archiveSeq })
   }
   /** Loads the archive while the page wants it and what is held is not the archive as it is now. */
   function syncArchive(): void {
@@ -356,6 +367,7 @@ export function createStore(
         if (offset !== null || stamp === null) continue
         state.archived = cards
         state.archivedStamp = stamp
+        wrote = wrote.filter((w) => w.after >= seq)
         emit()
         void loadLive()
         return
@@ -365,13 +377,24 @@ export function createStore(
     }
   }
 
+  /** The done and archived cards the page holds once the archive is loaded: those its own writes
+   * answered, then the loaded ones. The active cards decide, as the CLI's do: a card they hold
+   * (moved back here or elsewhere) is never also listed from the archive. */
+  function archivedCards(): Card[] {
+    if (!state.archived) return []
+    const held = new Set((state.cards ?? []).map((c) => c.id))
+    const mine = wrote.map((w) => w.card).filter((c) => !held.has(c.id))
+    for (const c of mine) held.add(c.id)
+    return [...mine, ...state.archived.filter((c) => !held.has(c.id))]
+  }
+
   /** Every card the page holds: the active ones, then the done and archived ones once loaded. */
-  const everyCard = (): Card[] => [...(state.cards ?? []), ...(state.archived ?? [])]
+  const everyCard = (): Card[] => [...(state.cards ?? []), ...archivedCards()]
 
   /** The archived cards whose sessions the page shows: those loaded while the page shows them, and
    * the open card when it is one of them. */
   function archivedIds(): string[] {
-    const ids = wanted ? (state.archived ?? []).filter((c) => c.sessions?.length) : []
+    const ids = wanted ? archivedCards().filter((c) => c.sessions?.length) : []
     const open = state.detail
     const out = ids.map((c) => c.id)
     if (open && (open.status === 'done' || open.status === 'archived') && open.sessions?.length)
@@ -516,6 +539,7 @@ export function createStore(
         }
         // A null card means only the read-back failed: the reload below fills it in. A card from a
         // board no longer shown is dropped.
+        if (answer.card && state.board?.file === input.board) remember(answer.card)
         if (answer.card && state.openId === answer.card.id && state.board?.file === input.board) {
           reads++ // a full read still out predates this card: its reply is dropped
           state.detail = answer.card
