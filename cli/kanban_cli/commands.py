@@ -97,10 +97,12 @@ def cmd_show(c):
 
 
 def next_number(board, project):
-    """The number after the highest <project>-<n> id on the board, in either file. Every card
-    counts, whatever its project now is: a card moved to another project keeps its id."""
+    """The number after the highest <project>-<n> id on the board, in either file or among the
+    deleted cards' ids. Every card counts, whatever its project now is: a card moved to another
+    project keeps its id, and an id is never given to a second card."""
     taken = re.compile(re.escape(project) + r"-(\d+)")
     ids = [str(x.get("id", "")) for x in board.data["cards"]] + sorted(board.archived_ids())
+    ids += [x for x in board.data.get("deleted", []) if isinstance(x, str)]
     nums = [int(m.group(1)) for x in ids if (m := taken.fullmatch(x))]
     return 1 + max(nums, default=0)
 
@@ -270,8 +272,8 @@ def set_plain(target, cid, field_name, value):
 
 def cmd_delete(c):
     """Removes the card from whichever file holds it. A card that another card names in deps or
-    parent, in either file, is refused; a card naming itself does not count. The project's phases
-    stay."""
+    parent, in either file, is refused; a card naming itself does not count. The id goes on the
+    active file's "deleted" list, so no later card is given it. The project's phases stay."""
     if len(c.rest) != 1:
         sys.exit(usage("delete"))
     target = c.board.card(c.rest[0])
@@ -295,6 +297,7 @@ def cmd_delete(c):
         sys.exit(f"kanban: {cid} is named by {', '.join(named)}; clear it with kanban set first")
     for held in (cards, archived):
         held[:] = [x for x in held if x is not target]
+    c.data.setdefault("deleted", []).append(cid)
     save_board(c.board)
     print(f"{cid}: deleted")
 

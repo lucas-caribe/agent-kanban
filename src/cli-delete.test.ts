@@ -193,3 +193,13 @@ test('the project keeps its phases when its last card is deleted', { skip }, () 
   assert.deepEqual(b.active().projects, PHASES)
   assert.deepEqual(b.active().archive.counts, [])
 })
+
+test('a deleted card id is never given to a new card', { skip }, () => {
+  for (const status of ['pending', 'done']) {
+    const b = boardOf([card('web-1', 'pending'), card('web-3', status)])
+    assert.equal(b.run('delete', 'web-3').out, 'web-3: deleted\n')
+    assert.deepEqual(b.active().deleted, ['web-3'])
+    assert.equal(b.run('add', 'web', 'Next').out, 'web-4\n', status)
+    assert.deepEqual(b.active().deleted, ['web-3'])
+  }
+})

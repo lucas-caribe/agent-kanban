@@ -1,7 +1,8 @@
 """A board's two files. The active file (<name>.json) holds the pending, progress, review and
-blocked cards, the projects' phases and a summary of the archive; the archive beside it
-(<name>.json.archive) holds the done and archived cards. Both carry a format number. A board in
-the one-file format moves to two files on its first use, its old file kept as <name>.json.migrated.
+blocked cards, the projects' phases, the ids of deleted cards and a summary of the archive; the
+archive beside it (<name>.json.archive) holds the done and archived cards. Both carry a format
+number. A board in the one-file format moves to two files on its first use, its old file kept as
+<name>.json.migrated.
 
 In memory the active file's cards sit under "cards"; on disk they sit under "active", so a CLI that
 knows only the one-file format fails on the file instead of reading part of the board."""
