@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.9.0...v0.9.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* Drop sending cards to running terminal agents ([#76](https://github.com/lucas-caribe/agent-kanban/issues/76)) ([caf56ad](https://github.com/lucas-caribe/agent-kanban/commit/caf56ad33bf33a99e1e602404549a28c21bee29a))
+
 ## [0.9.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.8.0...v0.9.0) (2026-12-18)
 
 
