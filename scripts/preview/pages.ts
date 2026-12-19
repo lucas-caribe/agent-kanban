@@ -29,12 +29,12 @@ export type Page = {
 
 const ui = (file: string) => readFileSync(new URL(`../../ui/${file}`, import.meta.url), 'utf8')
 
-// Orca's dark theme variables. Orca passes these to a plugin's frames; the stand-in values are
-// the `.dark` block of Orca's renderer stylesheet (--background, --foreground,
+// Orca's theme variables. Orca passes these to a plugin's frames; the stand-in values are the
+// `:root` (light) and `.dark` blocks of Orca's renderer stylesheet (--background, --foreground,
 // --muted-foreground, --border, --ring, --primary, --primary-foreground). Compare them with
-// that block when Orca's theme changes.
+// those blocks when Orca's theme changes. The CSS fallbacks (--fb-*) apply only outside Orca.
 const THEME =
-  '<style>html.dark{--orca-background:#0a0a0a;--orca-foreground:#f0f0f0;--orca-muted-foreground:#acacac;--orca-border:#ffffff12;--orca-ring:#737373;--orca-primary:#e5e5e5;--orca-primary-foreground:#171717}</style>'
+  '<style>html.dark{--orca-background:#0a0a0a;--orca-foreground:#f0f0f0;--orca-muted-foreground:#acacac;--orca-border:#ffffff12;--orca-ring:#737373;--orca-primary:#e5e5e5;--orca-primary-foreground:#171717}html.light{--orca-background:#fff;--orca-foreground:#0a0a0a;--orca-muted-foreground:#696969;--orca-border:#e5e5e5;--orca-ring:#a1a1a1;--orca-primary:#171717;--orca-primary-foreground:#fafafa}</style>'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
@@ -376,15 +376,28 @@ function finish(html: string, f?: Focus): string {
   return swap(html, body[0], body[0] + attrs).replace('</body>', () => `${FOCUS_SCRIPT}</body>`)
 }
 
-/** Opens the page's dialog with `inner` in its box, as ui/app.ts draws it. */
+/** Opens the page's dialog with `inner` in its box, as ui/app.ts draws it: what lies under the
+ * dialog (the sidebar's app, the tab's card modal) is inert. */
 function withDialog(html: string, inner: string): string {
-  const h = swap(
+  let h = swap(
     html,
     '\n      hidden\n    >\n      <div class="dialog-backdrop"',
     '\n    >\n      <div class="dialog-backdrop"',
   )
+  h = h.includes('id="detail-modal"')
+    ? swap(h, 'id="detail-modal"', 'id="detail-modal" inert')
+    : swap(h, '<main class="app">', '<main class="app" inert>')
   return fill(h, 'dialog-box', inner)
 }
+
+/** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts):
+ * each opening tag, up to its closing bracket. */
+const UNDER_MODAL = [
+  '<header class="head"',
+  '<div id="phases" class="ph-row"',
+  '<div id="error-slot" class="error-slot"',
+  '<div id="board-frame" class="board-frame"',
+]
 
 /** The page builders the previews and the store images share: a surface drawn from cards. */
 export function builders(cssUrl: string) {
@@ -567,6 +580,7 @@ export function builders(cssUrl: string) {
   const tab = ({
     folded = [] as Status[],
     open = '',
+    pendingId = null,
     detail = '',
     dialog = '',
     focus,
@@ -579,6 +593,8 @@ export function builders(cssUrl: string) {
     foot?: { agents?: AgentsState; busy?: boolean; error?: string }
     folded?: Status[]
     open?: string
+    /** A dropped card whose move is being saved. */
+    pendingId?: string | null
     detail?: string
     /** The open dialog's content (sendDialogHtml, closeDialogHtml). */
     dialog?: string
@@ -621,6 +637,7 @@ export function builders(cssUrl: string) {
             ...opts,
             live: liveOn,
             openId: open || null,
+            pendingId,
             collapsed: folded.includes(s),
             ...(waiting ? { count: list.length, loading: !folded.includes(s) } : {}),
           })
@@ -635,6 +652,7 @@ export function builders(cssUrl: string) {
         '\n      hidden\n    >\n      <div class="modal-backdrop"',
         '\n    >\n      <div class="modal-backdrop"',
       )
+      for (const tag of UNDER_MODAL) h = swap(h, `${tag}>`, `${tag} inert>`)
       h = fill(h, 'detail-alert', load.error ? v.errorHtml(load.error, 'dismiss') : '')
       h = h.replace(
         /(<aside\s+id="detail-view"[^>]*>)(<\/aside>)/,
@@ -1451,6 +1469,8 @@ export function renderPages(cssUrl: string): Page[] {
     // Kanban tab.
     page('tab-board', 1280, 800, 'class="columns"', tab({})),
     page('tab-folded', 1280, 800, 'class="columns"', tab({ folded: ['review', 'done'] })),
+    // A card dropped in its new column while its move is saved.
+    ...themed(page('tab-pending', 1280, 800, 'is-pending', tab({ pendingId: 'web-3' }))),
     page(
       'tab-detail-focus',
       1280,

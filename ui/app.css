@@ -47,16 +47,19 @@
 :root {
   --fb-bg: #ffffff;
   --fb-fg: #1c1d22;
-  --fb-muted: #676b76;
+  --fb-muted: #61656f;
   --fb-border: #e7e7eb;
-  --fb-ring: rgba(76, 110, 230, 0.4);
+  --fb-ring: #4c6ee6;
   --fb-primary: #1c1d22;
   --fb-primary-fg: #ffffff;
 
   --bg: var(--orca-background, var(--fb-bg));
   --fg: var(--orca-foreground, var(--fb-fg));
   --fg-2: var(--orca-muted-foreground, var(--fb-muted));
-  --fg-3: color-mix(in srgb, var(--fg-2) 74%, var(--bg));
+  /* Text takes --fg or --fg-2, a placeholder --placeholder. --fg-3 is for icons and marks only. */
+  --fg-3: color-mix(in srgb, var(--fg-2) 82%, var(--bg));
+  /* A field's placeholder: lighter than typed text so it does not read as typed, and at 3:1. */
+  --placeholder: color-mix(in srgb, var(--fg-2) 74%, var(--bg));
   --border: var(--orca-border, var(--fb-border));
   --border-strong: color-mix(in srgb, var(--fg) 15%, var(--bg));
   --hover: color-mix(in srgb, var(--fg) 5%, transparent);
@@ -72,7 +75,8 @@
   --float-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 4px 14px rgb(0 0 0 / 16%);
   --menu: var(--bg);
   --menu-border: color-mix(in srgb, var(--fg) 14%, var(--bg));
-  --ring: var(--orca-ring, var(--fb-ring));
+  /* The focus ring, pulled toward the text so it reaches 3:1 even where the theme's ring is pale. */
+  --ring: color-mix(in srgb, var(--orca-ring, var(--fb-ring)) 70%, var(--fg));
   --primary: var(--orca-primary, var(--fb-primary));
   --primary-fg: var(--orca-primary-foreground, var(--fb-primary-fg));
   --radius: 6px;
@@ -81,13 +85,15 @@
 
   /* One status palette for every surface. */
   --st-pending: #74809a;
-  --st-progress: #c48900;
+  --st-progress: #b07a00;
   --st-review: #7b5bd6;
   --st-blocked: #d2443a;
   --st-done: #2e8a55;
-  --st-archived: #a2a5ae;
+  --st-archived: #868991;
   --you: #3c6fe0;
   --danger: var(--st-blocked);
+  /* A solid green button: dark enough for white text. */
+  --success: color-mix(in srgb, var(--st-done) 88%, #000);
 
   /* Find in the open card: every match, and the current one. Amber reads on both themes. */
   --find-match: color-mix(in srgb, var(--st-progress) 36%, transparent);
@@ -114,13 +120,13 @@
 html.dark {
   --fb-bg: #18191d;
   --fb-fg: #e6e7ea;
-  --fb-muted: #9a9daa;
+  --fb-muted: #9ea1ae;
   --fb-border: rgba(255, 255, 255, 0.08);
-  --fb-ring: rgba(124, 150, 255, 0.45);
+  --fb-ring: #7c96ff;
   --fb-primary: #e6e7ea;
   --fb-primary-fg: #18191d;
 
-  --fg-3: color-mix(in srgb, var(--fg-2) 68%, var(--bg));
+  --placeholder: color-mix(in srgb, var(--fg-2) 68%, var(--bg));
   --border-strong: color-mix(in srgb, var(--fg) 14%, var(--bg));
   --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
   --active: color-mix(in srgb, var(--fg) 9%, transparent);
@@ -143,6 +149,7 @@ html.dark {
   --st-done: #4fb57d;
   --st-archived: #646873;
   --you: #7ea3ff;
+  --success: color-mix(in srgb, var(--st-done) 70%, #000);
   color-scheme: dark;
 }
 
@@ -311,12 +318,12 @@ kbd {
   padding: 0 4px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font: 500 10.5px/1 var(--font);
 }
 
 .n {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -431,7 +438,7 @@ kbd {
 
 .crumb-sep {
   flex: none;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 14px;
 }
 
@@ -574,7 +581,7 @@ kbd {
   justify-content: space-between;
   gap: 4px 12px;
   margin-top: 8px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -589,7 +596,7 @@ kbd {
 }
 
 .sep {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .legend {
@@ -649,7 +656,7 @@ kbd {
 }
 
 .search input::placeholder {
-  color: var(--fg-3);
+  color: var(--placeholder);
 }
 
 .search input::-webkit-search-cancel-button {
@@ -686,7 +693,7 @@ kbd {
 
 .find-count {
   flex: none;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -880,7 +887,7 @@ kbd {
 
 .row.is-done .row-title,
 .card.is-done .card-title {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-weight: 400;
 }
 
@@ -933,7 +940,7 @@ kbd {
 
 .m-model {
   flex: none;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .m-item svg.i {
@@ -1077,7 +1084,7 @@ html:has(.surface-sidebar) {
   margin-top: 16px;
   padding: 8px 8px 0;
   border-top: 1px solid var(--border);
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
   line-height: 16px;
 }
@@ -1167,7 +1174,7 @@ html:has(.surface-sidebar) {
 .setup-problem {
   flex: 1;
   min-width: 0;
-  color: var(--fg-3);
+  color: var(--fg-2);
   overflow-wrap: anywhere;
 }
 
@@ -1224,7 +1231,7 @@ html:has(.surface-sidebar) {
   justify-items: center;
   gap: 8px;
   padding: 40px 16px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   text-align: center;
 }
 
@@ -1328,7 +1335,7 @@ html:has(.surface-sidebar) {
 }
 
 .step-problem {
-  color: var(--fg-3);
+  color: var(--fg-2);
   overflow-wrap: anywhere;
 }
 
@@ -1556,7 +1563,7 @@ html:has(.surface-sidebar) {
 }
 
 .d-id {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font: 11.5px/1 var(--mono);
   letter-spacing: 0;
 }
@@ -1668,7 +1675,7 @@ html:has(.surface-sidebar) {
 }
 
 .prop dt {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 12px;
 }
 
@@ -1762,7 +1769,7 @@ button.dep:hover {
 }
 
 .dep.is-missing .dep-title {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .d-section {
@@ -1878,7 +1885,7 @@ button.dep:hover {
 }
 
 .input::placeholder {
-  color: var(--fg-3);
+  color: var(--placeholder);
 }
 
 /* A verdict kept for copying once its card cannot be closed. */
@@ -1901,7 +1908,7 @@ button.dep:hover {
   align-items: center;
   gap: 4px;
   margin-right: auto;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
 }
 
@@ -1947,12 +1954,12 @@ button.dep:hover {
 }
 
 .btn.success {
-  background: var(--st-done);
+  background: var(--success);
   color: #fff;
 }
 
 .btn.success:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--st-done) 88%, #000);
+  background: color-mix(in srgb, var(--success) 88%, #000);
 }
 
 .btn.ghost {
@@ -2087,7 +2094,7 @@ button.dep:hover {
 }
 
 .send-target-place {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
 }
 
@@ -2122,7 +2129,7 @@ button.dep:hover {
 
 .menu-head {
   padding: 8px 8px 4px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -2190,7 +2197,7 @@ button.dep:hover {
 }
 
 .menu-detail {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
 }
 
@@ -2228,7 +2235,7 @@ button.dep:hover {
 }
 
 .menu-foot-label {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
 }
 
@@ -2236,7 +2243,7 @@ button.dep:hover {
 .menu-note {
   padding: 8px;
   border-top: 1px solid var(--border);
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -2316,7 +2323,7 @@ div.send-prompt {
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .send-surface svg.i {
@@ -2351,7 +2358,7 @@ div.send-prompt {
 }
 
 .sent-place {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .sent.is-warn > svg.i {
@@ -2360,7 +2367,7 @@ div.send-prompt {
 
 .sent-why {
   display: block;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 /* Notes timeline: newest first, a quiet line down the left. */
@@ -2412,7 +2419,7 @@ div.send-prompt {
 
 .note-at {
   display: block;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
@@ -2427,7 +2434,7 @@ div.send-prompt {
 
 .muted-line {
   margin-top: 12px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 12px;
 }
 
@@ -2475,7 +2482,7 @@ div.send-prompt {
 }
 
 .updated {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11.5px;
   white-space: nowrap;
 }
@@ -2834,7 +2841,7 @@ body.is-dragging .edge-btn {
   padding: 16px 0;
   border: 1px dashed var(--border-strong);
   border-radius: 8px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 12px;
   text-align: center;
 }
@@ -2881,8 +2888,11 @@ body.is-dragging .edge-btn {
   opacity: 0.35;
 }
 
+/* A card whose move is being saved: a dashed border half way between the text and the background,
+   which reaches 3:1 on any theme, and its text at full contrast. */
 .card.is-pending {
-  opacity: 0.6;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--fg) 50%, var(--bg));
   cursor: progress;
 }
 
@@ -2993,8 +3003,10 @@ html.dark .modal-backdrop {
   background: color-mix(in srgb, #000 55%, transparent);
 }
 
-/* An error raised while the modal is open: under the box, which gives up height for it. */
+/* An error raised while the modal is open: under the box, which gives up height for it. Positioned
+   over the backdrop like the box. */
 .modal-alert {
+  position: relative;
   flex: none;
   width: min(560px, 100%);
 }
@@ -3032,7 +3044,9 @@ html.dark .dialog-backdrop {
   background: color-mix(in srgb, #000 50%, transparent);
 }
 
+/* Positioned, like the backdrop under it, so the preview's contrast check (axe) stacks them right. */
 .dialog-box {
+  position: relative;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -3129,7 +3143,9 @@ html.dark .dialog-backdrop {
   margin-left: auto;
 }
 
+/* Positioned over the modal's backdrop, for the same reason as the dialog box. */
 .pane {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   box-sizing: border-box;
@@ -3324,7 +3340,7 @@ html.dark .dialog-backdrop {
   align-items: center;
   gap: 12px;
   margin-bottom: 8px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
@@ -3448,7 +3464,7 @@ html.dark .dialog-backdrop {
 }
 
 .md li::marker {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .md blockquote {
@@ -3527,7 +3543,7 @@ html.dark .dialog-backdrop {
 }
 
 .md .md-hint {
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
 }
 
@@ -3566,7 +3582,8 @@ html.dark .dialog-backdrop {
   padding: 0 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg) 7%, transparent);
-  color: var(--fg-2);
+  line-height: 18px;
+  color: color-mix(in srgb, var(--fg-2) 80%, var(--fg));
   font-weight: 550;
   white-space: nowrap;
 }
@@ -3675,7 +3692,7 @@ html.dark .dialog-backdrop {
 }
 
 .agent-since {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 /* The state is the block's second row; where the session runs comes last and gives way when the row is full. */
@@ -3712,7 +3729,7 @@ html.dark .dialog-backdrop {
 .agent-more {
   grid-column: 1;
   margin-left: -8px;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .agent-reply {
@@ -3722,7 +3739,7 @@ html.dark .dialog-backdrop {
   margin: 0 0 4px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 12px;
   line-height: 18px;
 }
@@ -3732,7 +3749,7 @@ html.dark .dialog-backdrop {
 .agent-hist.is-closed svg.i,
 .prop .agent-hist.is-closed .m-item,
 .prop .agent-cur.is-closed .m-item {
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 /* A session's name and what follows it, on one line: the name (Orca's title, which can be long)
@@ -3771,7 +3788,7 @@ html.dark .dialog-backdrop {
   margin: -2px;
   padding: 2px;
   border-radius: 3px;
-  color: var(--fg-3);
+  color: var(--fg-2);
 }
 
 .agent-val .agent-copy svg.i {
@@ -3851,7 +3868,7 @@ html.dark .dialog-backdrop {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--fg-3);
+  color: var(--fg-2);
   font-size: 11px;
   line-height: 18px;
   white-space: nowrap;

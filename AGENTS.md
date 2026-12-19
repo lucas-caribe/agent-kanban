@@ -13,7 +13,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted and layout-checked (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, with `layout.test.ts` beside it); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, with `layout.test.ts` beside it; `contrast.ts` does the same for contrast, with `contrast.test.ts` beside it); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
@@ -31,7 +31,7 @@ npm run format           # Prettier and ruff format, in place
 npm run lint:fix         # ESLint and ruff, with fixes
 orca plugin test .       # the tests alone
 scripts/agent-checks.sh  # live check, see below
-npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout problems
+npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout and contrast problems
 npm run store-images [name]  # redraws images/*.webp, see below
 ```
 
@@ -47,9 +47,21 @@ driven by Playwright core (`PREVIEW_CHROME`, then Playwright's headless shell, t
 prints each shot's path and, indented below it, the layout problems found in that page: the page or an element
 scrolling sideways (apart from the scrollers by design listed in `scripts/preview/layout.ts`), an element reaching past
 the window's left or right edge, and a vertical scroller whose content sits unevenly between its left edge and its
-scrollbar (again apart from the scrollers by design, which scroll both ways). The last line counts the shots and those
-with problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains
-it.
+scrollbar (again apart from the scrollers by design, which scroll both ways). Below them come the contrast problems
+(`scripts/preview/contrast.ts`), in every state, the `-light` ones included. axe-core's `color-contrast` rule checks
+the text against WCAG AA (4.5:1, or 3:1 for large text): a failing element prints its ratio, the ratio it needs, its
+colours and its font, and text axe cannot measure prints `needs review` with axe's reason. Each review is settled by
+making the text measurable or by listing it with its reason in `CONTRAST_BY_DESIGN` (text checked by hand) or `COVERS`
+(elements that lie over text on purpose, such as the sidebar's sticky header and the open send menu). Icons, status
+marks, switch knobs, the dashed border of a card whose move is being saved, and the focus ring need 3:1 against what
+they sit on (WCAG 1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border` or `ring
+contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the ones left out. Text field borders are not measured:
+each field is known by its label, placeholder, icon or button, so under WCAG 1.4.11 its border is decoration.
+Placeholders, which axe does not measure, need 3:1 against their field and print `placeholder contrast` when they fall
+short: they are the one text left lighter than 4.5:1, so that they do not read as typed text. Disabled controls are
+exempt. The light states use Orca's light theme variables, the dark ones its dark theme (`THEME` in
+`scripts/preview/pages.ts`). The last line counts the shots and those with layout or contrast
+problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains it.
 
 `npm run store-images` redraws the store images listed in `orca-plugin.json` (`images/<name>.webp`, 1600x1000) from the
 current pages and CLI. Run it after a change to the pages or the CLI's output that the images show, and commit the
@@ -76,8 +88,12 @@ secret, made with `claude setup-token`; when the token expires the review fails 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
 - Tests never touch `~/.claude/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
+- Text meets WCAG 2.2 AA contrast in both themes (4.5:1, or 3:1 for large text), and icons that carry meaning, marks
+  that show a state and focus rings reach 3:1. Two exceptions: placeholders stay lighter than typed text, at 3:1 or
+  more, so an empty field never reads as filled in; and a text field's border stays at the theme's border, since each
+  field is identified by its label, placeholder, icon or button.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
-  explain each layout problem it prints, then delete `.preview/`.
+  explain each layout or contrast problem it prints, then delete `.preview/`.
 - The Claude review on the pull request is the review. Only text typed into a terminal or sent to an agent as a
   prompt, and file deletion, also get a second, independent review before they merge.
 
