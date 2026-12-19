@@ -119,12 +119,23 @@ access to Contents and Pull requests. When it expires the workflow fails and the
 
 ## Loading the plugin in Orca
 
+Orca loads the plugin from a second clone of the repository, `agent-kanban-live` beside the main checkout, kept on
+`main`. Orca restarts a development plugin's worker on file changes under the folder it loads, and the `kanban`
+launcher that agents run points at that folder's `cli/kanban`. Branches, worktrees and edits stay in the main checkout,
+where they leave the running plugin and the agents' CLI alone. Below, `<live>` is the live clone's path.
+
 ```sh
-orca plugin dev watch .              # load this folder; prints logs and reloads
-orca plugin dev reload .             # after a code edit; the approval stays
-orca plugin dev reload . --approve   # when the manifest asks for new access
+git clone "$(git remote get-url origin)" <live>   # once
+orca plugin dev load <live>                       # once; prints the --approve command with its fingerprint
+git -C <live> pull --ff-only                      # after a merge to main
+orca plugin dev reload <live>                     # after each change in the live clone; the approval stays
+orca plugin dev reload <live> --approve           # when the manifest asks for new access
 orca plugin validate . && orca plugin check .
 ```
+
+To try a branch in Orca before it merges, check its head out in the live clone (`git -C <live> fetch origin <branch>`,
+then `git -C <live> switch --detach FETCH_HEAD`) and reload; agents then run that branch's CLI too. Afterwards,
+`git -C <live> switch main` and reload again.
 
 Orca asks the user to approve the access first (fingerprints look like `ap1-...`). The manifest
 (`orca-plugin.json`) holds six grants:
