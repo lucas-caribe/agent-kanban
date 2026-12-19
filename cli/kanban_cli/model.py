@@ -57,6 +57,15 @@ def checked_title(title, cmd, cid=None):
     return title
 
 
+def checked_model(model):
+    """The model stripped, or an exit when it is not one of MODELS. An empty model is returned
+    empty (it clears the model)."""
+    model = model.strip()
+    if model and model not in MODELS:
+        sys.exit(f"kanban: model is one of {', '.join(MODELS)}")
+    return model
+
+
 REF_SHAPES = re.compile(
     r"[A-Z][A-Z0-9_]+-\d+|(?i:https?)://\S+|[A-Za-z0-9-]+/[A-Za-z0-9._-]+#\d+",
 )
