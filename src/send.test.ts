@@ -1837,10 +1837,6 @@ test("withExtra appends the person's text after the prompt on one line, and refu
   assert.throws(() => withExtra('p', ' '.repeat(EXTRA_MAX + 1)), /longer than 2000/)
   // Other line breaks and control characters become spaces.
   assert.equal(withExtra('p', 'a\rb\u001bc\u2029d\u0085e'), 'p a b c d e')
-  // Tag characters (a hidden ASCII message) and bidi overrides are removed, not spaced.
-  const hidden = [...'secret'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')
-  assert.equal(withExtra('p', `ok${hidden}\u202Efine\u2066!\u2069`), 'p okfine!')
-  assert.equal(withExtra('p', `${hidden}\u202A\u202E \u2067`), 'p')
   for (const bad of [5, {}, null, ['x'], true])
     assert.throws(() => withExtra('p', bad), /Nothing was sent/)
 })

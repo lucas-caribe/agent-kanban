@@ -22,9 +22,8 @@ export const EXTRA_MAX = 2000
  * the prompt" field. It is flattened to one line because a terminal takes a newline as Enter. The
  * base prompt carries no card text, so `extra` is the only text from the page. Nothing, or text
  * that is empty once flattened, leaves `prompt` as it is; a value that is not a string, or a string
- * over `EXTRA_MAX` characters, throws. Tag characters and bidi embedding, override and isolate
- * controls are removed first: the first can carry a hidden message the field does not show, the
- * second make the text display differently from how an agent reads it. */
+ * over `EXTRA_MAX` characters, throws. The text goes as the person typed or pasted it, as it would
+ * in the agent's own input, only flattened to one line. */
 export function withExtra(prompt: string, extra: unknown): string {
   if (extra === undefined) return prompt
   if (typeof extra !== 'string')
@@ -33,7 +32,7 @@ export function withExtra(prompt: string, extra: unknown): string {
     throw new Error(
       `The text added to the prompt is longer than ${EXTRA_MAX} characters. Nothing was sent.`,
     )
-  const line = oneLine(extra.replace(/[\u{E0000}-\u{E007F}\u202A-\u202E\u2066-\u2069]/gu, ''))
+  const line = oneLine(extra)
   return line ? `${prompt} ${line}` : prompt
 }
 
