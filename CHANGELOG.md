@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.10.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.9.1...v0.10.0) (2026-12-19)
+
+
+### Features
+
+* Add kanban delete to remove a card ([#84](https://github.com/lucas-caribe/agent-kanban/issues/84)) ([8d739a9](https://github.com/lucas-caribe/agent-kanban/commit/8d739a9f6fa67d05e21fab250d7c7cabdebd1c0d))
+* Add text to the prompt in Send to agent ([#85](https://github.com/lucas-caribe/agent-kanban/issues/85)) ([bff7df3](https://github.com/lucas-caribe/agent-kanban/commit/bff7df3c5796ab1d78925fb54730dba1aef9e8ab))
+* Save a note in the same write as a move ([#93](https://github.com/lucas-caribe/agent-kanban/issues/93)) ([5ec7439](https://github.com/lucas-caribe/agent-kanban/commit/5ec74396371efabfc8d91043c59659cc7c476fd9))
+* Split finished cards into an archive file ([#80](https://github.com/lucas-caribe/agent-kanban/issues/80)) ([ef84bc9](https://github.com/lucas-caribe/agent-kanban/commit/ef84bc9a9a3b9f0fcd616b0d5ef5e61aa54726ec))
+* Start the All tab with every group folded ([#95](https://github.com/lucas-caribe/agent-kanban/issues/95)) ([b06dccb](https://github.com/lucas-caribe/agent-kanban/commit/b06dccbd2e9467f7ab8c1cca61e2ae1a94439832))
+
+
+### Bug Fixes
+
+* Clear a stale error after a successful retry ([#88](https://github.com/lucas-caribe/agent-kanban/issues/88)) ([5026a1f](https://github.com/lucas-caribe/agent-kanban/commit/5026a1f153e9e040911a92b2d6562c16286fe0aa))
+* Drop the agent's last reply under Needs you ([#83](https://github.com/lucas-caribe/agent-kanban/issues/83)) ([dc242fd](https://github.com/lucas-caribe/agent-kanban/commit/dc242fd46be92a7b0ba7c2bf50d6f54c0c7e9a94))
+* Find python3 on PATH ([#96](https://github.com/lucas-caribe/agent-kanban/issues/96)) ([004df5e](https://github.com/lucas-caribe/agent-kanban/commit/004df5e994b767debbe626b463d05d0e2af7d1e2))
+* Follow the repo when the folder's project has no open work ([#89](https://github.com/lucas-caribe/agent-kanban/issues/89)) ([0df428b](https://github.com/lucas-caribe/agent-kanban/commit/0df428beda10fb78728709781a8aacfa757dc558))
+* Keep an agent's status when a send records it ([#90](https://github.com/lucas-caribe/agent-kanban/issues/90)) ([3f21c10](https://github.com/lucas-caribe/agent-kanban/commit/3f21c1036ff4e7eaa47cf71b80b51b41557176ef))
+* Raise text contrast to WCAG AA ([#81](https://github.com/lucas-caribe/agent-kanban/issues/81)) ([7213f5b](https://github.com/lucas-caribe/agent-kanban/commit/7213f5b500de613a26d04a52b67a60f5159120cf))
+* Refuse deps that are not card ids ([#92](https://github.com/lucas-caribe/agent-kanban/issues/92)) ([3215d48](https://github.com/lucas-caribe/agent-kanban/commit/3215d4840bdef7d09efc10e91381475401e98cbc))
+* Render Markdown in the card's verdict ([#78](https://github.com/lucas-caribe/agent-kanban/issues/78)) ([68c8e7c](https://github.com/lucas-caribe/agent-kanban/commit/68c8e7c8df038f7cb9bf48f3da1749f077caa10e))
+* Say how Orca gives a new terminal its prompt ([#87](https://github.com/lucas-caribe/agent-kanban/issues/87)) ([0f93a29](https://github.com/lucas-caribe/agent-kanban/commit/0f93a29a030ce68a629a0a7f4074a64a919b0ebc))
+* Say who does the work, not the model ([#94](https://github.com/lucas-caribe/agent-kanban/issues/94)) ([665695d](https://github.com/lucas-caribe/agent-kanban/commit/665695d6d73c07904d56bb6ab1f87975b43d5fa5))
+* Set the card detail's sections apart ([#86](https://github.com/lucas-caribe/agent-kanban/issues/86)) ([f3d2704](https://github.com/lucas-caribe/agent-kanban/commit/f3d2704b5c685fc23564f7a3f271500d783fdbea))
+
 ## [0.9.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.9.0...v0.9.1) (2026-12-19)
 
 
