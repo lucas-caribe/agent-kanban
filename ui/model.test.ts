@@ -307,6 +307,41 @@ test("signal 1, the folder below the board's root: pantry/pantry-workspace picks
   })
 })
 
+test("signal 1 passes over a folder's project with no open cards: the repo or its family picks, and with neither the folder still does", () => {
+  // shop's cards are all finished; web holds the open work in the shop-api and market-api repos.
+  const board = [
+    card('shop-1', 'done', { project: 'shop', repo: 'shop-api' }),
+    card('shop-2', 'archived', { project: 'shop' }),
+    card('web-1', 'progress', { repo: 'shop-api' }),
+    card('web-2', 'pending', { repo: 'shop-api,market-api' }),
+  ]
+  assert.deepEqual(projectForWorkspace(board, { folder: 'shop', repo: 'shop-api' }), {
+    project: 'web',
+    tied: [],
+    by: 'repo',
+  })
+  assert.deepEqual(projectForWorkspace(board, { folder: 'shop', repo: 'market-workspace' }), {
+    project: 'web',
+    tied: [],
+    by: 'family',
+  })
+  for (const repo of ['notes', null])
+    assert.deepEqual(projectForWorkspace(board, { folder: 'shop', repo }), {
+      project: 'shop',
+      tied: [],
+      by: 'folder',
+    })
+  // An open card puts the folder's project first again, whatever the repo picks.
+  for (const status of ['pending', 'progress', 'review', 'blocked'] as const)
+    assert.deepEqual(
+      projectForWorkspace([...board, card('shop-3', status, { project: 'shop' })], {
+        folder: 'shop',
+        repo: 'shop-api',
+      }),
+      { project: 'shop', tied: [], by: 'folder' },
+    )
+})
+
 test('signal 2, the repo: a site-backend worktree picks web, the agent-kanban folder picks orca', () => {
   assert.deepEqual(projectForWorkspace(BOARD, { folder: null, repo: 'site-backend' }), {
     project: 'web',
