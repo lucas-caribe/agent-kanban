@@ -480,11 +480,14 @@ export function createStore(
     emit()
   }
 
-  /** Runs a read and shows its error; a failed read leaves what is on screen. */
+  /** Runs a read and shows its error; a failed read leaves what is on screen. A success takes an
+   * earlier error off screen at once, and renders nothing when there was none. */
   async function guard(fn: () => Promise<void>): Promise<void> {
+    const shown = state.error !== ''
     state.error = ''
     try {
       await fn()
+      if (shown) emit()
     } catch (e) {
       state.error = message(e)
       emit()

@@ -1306,6 +1306,38 @@ test('reopening with a failing read keeps the detail and shows the error', async
   assert.equal(store.state.error, 'busy')
 })
 
+test("a Show that succeeds after a failed one takes the failure's error off screen at once", async () => {
+  let fail = true
+  let renders = 0
+  const store = createStore(
+    {
+      request: async (name) => {
+        if (name === 'kanban.list')
+          return { updated: 'u', mtime: 1, cards: [card('web-1', 'review')], board: B }
+        if (name === 'kanban.show') return { card: full('web-1', 'one') }
+        if (name === 'kanban.showAgent') {
+          if (fail) throw new Error('No such terminal')
+          return { focused: true }
+        }
+        throw new Error(`unexpected ${name}`)
+      },
+    },
+    () => renders++,
+  )
+  await store.load()
+  await store.open('web-1')
+  await store.showSession('t1')
+  assert.equal(store.state.error, 'No such terminal')
+  fail = false
+  const before = renders
+  await store.showSession('t1')
+  assert.equal(store.state.error, '')
+  assert.equal(renders, before + 1)
+  // A success with no error on screen renders nothing.
+  await store.showSession('t1')
+  assert.equal(renders, before + 1)
+})
+
 test('closing the card or opening another cancels a pending retry', async () => {
   const { store, shows } = readStore()
   await store.load()
