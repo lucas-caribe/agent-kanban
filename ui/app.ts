@@ -31,7 +31,7 @@ import {
   type TallyRow,
 } from './model'
 import { copyText } from './clipboard'
-import { createFolds } from './folds'
+import { createAllFolds, createFolds } from './folds'
 import { createMenus } from './menu'
 import {
   backdropCloses,
@@ -134,10 +134,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     head && document.documentElement.style.setProperty('--head-h', `${head.offsetHeight}px`)
   if (head) new ResizeObserver(syncHead).observe(head)
   const folds = createFolds(orca.storage, surface)
-  const folded = () => folds.of(state.board?.file)
+  // The All tab's folds live only for the visit and are never stored.
+  const allFolds = createAllFolds(TABS.find((t) => t.id === 'all')!.statuses)
+  const inAll = () => surface === 'sidebar' && ui.tab === 'all'
+  const folded = () => (inAll() ? allFolds.folded(!!ui.query.trim()) : folds.of(state.board?.file))
   function toggleFold(status: Status) {
     if (!state.board) return
-    folds.toggle(state.board.file, status)
+    if (inAll()) allFolds.toggle(status, !!ui.query.trim())
+    else folds.toggle(state.board.file, status)
     render()
   }
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
@@ -157,6 +161,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     // Another board is in focus: what was open or expanded belonged to the last one.
     () => {
       ui.showAll.clear()
+      allFolds.reset()
       save(openKey, null)
     },
     bound,
@@ -1034,6 +1039,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const fold = t.dataset.group ?? t.dataset.fold
     if (fold) return toggleFold(fold as Status)
     if (t.dataset.tab && isTab(t.dataset.tab)) {
+      if (ui.tab !== t.dataset.tab) allFolds.reset()
       ui.tab = t.dataset.tab
       save(`${surface}.tab`, ui.tab)
       return render()
