@@ -111,7 +111,7 @@ orca plugin validate . && orca plugin check .
 ```
 
 Orca asks the user to approve the access first (fingerprints look like `ap1-...`). The manifest
-(`orca-plugin.json`) holds seven grants:
+(`orca-plugin.json`) holds six grants:
 
 | Grant | Used for |
 |---|---|
@@ -120,8 +120,7 @@ Orca asks the user to approve the access first (fingerprints look like `ap1-...`
 | `workspace:read` | `workspace.list` and `workspace.readContext`: the focused workspace and its folder, to find its board. |
 | `workspace:write` | `editor.open` (opening the kanban tab on the board's placeholder file) and `terminal.focus` (showing an agent's terminal, or a terminal session recorded on a card). |
 | `agent:launch` | `agent.launch`: Send to agent starting a new agent with the card's prompt; `agent.resume`: Resume on a closed terminal session of a card. |
-| `agent:read` | `agents.list`: the terminal agents and their states, as Send to agent's targets and as the live state of a card's sessions; `agent.status.changed` on the pages. |
-| `terminal:send` | `terminal.sendText`: typing the prompt into an idle agent's terminal. |
+| `agent:read` | `agents.list`: the live state of a card's sessions, and whether the target picker's note about agents running in a terminal shows; `agent.status.changed` on the pages. |
 
 The sidebar panel and the kanban tab show the board of the focused workspace. The tab opens on
 `.agent-kanban/Agent Kanban` in the focused workspace's own folder, a self-ignoring placeholder that

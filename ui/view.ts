@@ -749,12 +749,13 @@ export function targetDetail(t: SendTarget, surface: Surface = 'chat'): string {
     return t.state === 'idle'
       ? `Idle chat, ${placeOf(t)}`
       : `Working chat, the prompt queues, ${placeOf(t)}`
-  return t.kind === 'agent'
-    ? `Terminal agent at its prompt, ${placeOf(t)}`
-    : `${surfaceName(surface)}, ${placeOf(t)}`
+  return `${surfaceName(surface)}, ${placeOf(t)}`
 }
-const targetIcon = (t: SendTarget): string =>
-  t.kind === 'chat' ? ICON.chat : t.kind === 'agent' ? ICON.agent : ICON.plus
+const targetIcon = (t: SendTarget): string => (t.kind === 'chat' ? ICON.chat : ICON.plus)
+
+/** The last line of the send menu when the workspace has terminal agents running. */
+export const TERMINALS_NOTE =
+  "Agents already running in a terminal can't take a card. Start a new one."
 
 /** Show for a terminal session. `id` is unique on the page and stable across redraws (built from
  * the session key), so focus stays on it. */

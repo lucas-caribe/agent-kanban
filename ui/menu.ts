@@ -37,6 +37,9 @@ export type MenuSpec = {
   current: string | null
   pick(value: string): void
   footer?: MenuFooter
+  /** A muted line at the very bottom of the popover, below the footer: not an option, never reached
+   * by the keyboard. */
+  note?: string
 }
 
 const esc = (s: string) =>
@@ -97,6 +100,10 @@ export function menuFooterHtml(f: MenuFooter): string {
     `<button class="menu-seg-opt" type="button" tabindex="-1" data-foot="${esc(o.value)}" aria-pressed="${o.value === f.value}"${o.title ? ` title="${esc(o.title)}"` : ''}${o.disabled ? ' disabled' : ''}>${o.icon ?? ''}${esc(o.label)}</button>`
   return `<div class="menu-foot" role="group" aria-label="${esc(f.label)}"><span class="menu-foot-label" aria-hidden="true">${esc(f.label)}</span><div class="menu-seg">${f.options.map(opt).join('')}</div></div>`
 }
+
+/** The note under the list and footer: plain text, outside the listbox; '' without a note. */
+export const menuNoteHtml = (note?: string): string =>
+  note ? `<div class="menu-note">${esc(note)}</div>` : ''
 
 /** Chooses a footer option: calls `set` for a known option, never for another, and answers what to
  * announce (null for an unknown value). The menu stays open and no list item is picked. */
@@ -211,6 +218,8 @@ export function createMenus(doc: Document = document) {
     }
     open.pop.querySelector('.menu-foot')?.remove()
     if (open.spec.footer) open.pop.insertAdjacentHTML('beforeend', menuFooterHtml(open.spec.footer))
+    open.pop.querySelector('.menu-note')?.remove()
+    open.pop.insertAdjacentHTML('beforeend', menuNoteHtml(open.spec.note))
     reveal()
   }
   /** Scrolls the list (only the list, never the page) so the active option shows in full. */
@@ -231,7 +240,9 @@ export function createMenus(doc: Document = document) {
     if (!t) return close(false)
     const l = list()!
     l.style.maxHeight = ''
-    const foot = open.pop.querySelector<HTMLElement>('.menu-foot')?.offsetHeight ?? 0
+    const foot =
+      (open.pop.querySelector<HTMLElement>('.menu-foot')?.offsetHeight ?? 0) +
+      (open.pop.querySelector<HTMLElement>('.menu-note')?.offsetHeight ?? 0)
     const p = placeMenu(
       t.getBoundingClientRect(),
       { width: open.pop.offsetWidth, height: l.scrollHeight + 2 + foot },
@@ -303,9 +314,10 @@ export function createMenus(doc: Document = document) {
     const opt = (e.target as Element).closest?.<HTMLElement>('.menu-pop [role="option"]')
     if (opt) pick(Number(opt.dataset.index))
   })
-  // A press on the footer keeps focus on the list, so the keyboard goes on working.
+  // A press on the footer or the note keeps focus on the list, so the keyboard goes on working.
   doc.addEventListener('mousedown', (e) => {
-    if ((e.target as Element).closest?.('.menu-pop .menu-foot')) e.preventDefault()
+    if ((e.target as Element).closest?.('.menu-pop .menu-foot, .menu-pop .menu-note'))
+      e.preventDefault()
   })
   doc.addEventListener(
     'keydown',

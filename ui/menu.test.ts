@@ -7,6 +7,7 @@ import {
   itemsOf,
   menuFooterHtml,
   menuKey,
+  menuNoteHtml,
   menuListHtml,
   placeMenu,
   startIndex,
@@ -227,4 +228,15 @@ test('a disabled footer option cannot be chosen or reached with the arrow keys',
   assert.deepEqual(set, [])
   assert.equal(footerKey(f, 'n', 'ArrowLeft'), 'terminal')
   assert.match(menuFooterHtml(f), /data-foot="chat" aria-pressed="false" disabled>/)
+})
+
+test('the note is one muted line outside the listbox, drawn only when there is one', () => {
+  assert.equal(menuNoteHtml(), '')
+  assert.equal(menuNoteHtml(''), '')
+  const note = menuNoteHtml("Can't <b> take it")
+  assert.equal(note, '<div class="menu-note">Can&#39;t &lt;b&gt; take it</div>')
+  // Not an option, and never part of the list the arrow keys walk.
+  assert.ok(!note.includes('role='))
+  const list = menuListHtml('m', { label: 'L', groups, current: null }, 0)
+  assert.ok(!list.includes('menu-note'))
 })

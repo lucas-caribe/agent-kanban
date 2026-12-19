@@ -24,7 +24,7 @@ const later = (f: string, s: number) =>
 
 const hostAt = (dir: string, results: Record<string, (p: any) => unknown> = {}) =>
   mockHost({
-    capabilities: ['storage:own', 'workspace:read', 'agent:read', 'terminal:send', 'agent:launch'],
+    capabilities: ['storage:own', 'workspace:read', 'agent:read', 'agent:launch'],
     results: {
       'workspace.readContext': () => ({
         workspaceId: 'w',

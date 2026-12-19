@@ -598,8 +598,8 @@ export default function activate(
 
   // Send to agent. The page names a card, a board this worker resolved and a target; the worker reads
   // the card itself, builds the prompt, and sends only to a target in the focused workspace that Orca
-  // lists now: an agent there at its prompt (agent:read lists it, terminal:send types the prompt) or a
-  // new agent there (agent:launch). terminal.sendText is called here only, with that prompt only.
+  // lists now: a chat there (agent:read lists it) or a new agent there (agent:launch). Terminal agents
+  // already running are never typed into: they only decide whether the picker shows its note.
   // A new agent starts as the page's surface (the Chat | CLI switch it showed, remembered in storage
   // for the next preview). CLI is the host's agent.launch, which answers the terminal for Show. Chat
   // is Orca's CLI (`orca agent launch --surface chat`, the host API has no chat launch): its answer
@@ -691,19 +691,25 @@ export default function activate(
     }
   }
 
-  /** The targets in the workspace focused now, a local one: read from Orca on every call. Chats come
-   * with the same grants as terminal agents; `chatError` says why none could be read. `agents` and
-   * `chats` are the rows they came from. */
+  /** The targets in the workspace focused now, a local one: read from Orca on every call.
+   * Chats need agent:read; `chatError` says why none could be read. `chats` are the rows they came from;
+   * `terminalsRunning` says a terminal agent, in any state, runs in the workspace. */
   async function targets(): Promise<{
     targets: SendTarget[]
     workspace: string | null
     chatError: string | null
-    agents: Running[]
     chats: CliAgent[]
+    terminalsRunning: boolean
   }> {
-    const none = { targets: [], workspace: null, chatError: null, agents: [], chats: [] }
+    const none = {
+      targets: [],
+      workspace: null,
+      chatError: null,
+      chats: [],
+      terminalsRunning: false,
+    }
     const launch = granted('agent:launch')
-    const running = granted('agent:read', 'terminal:send')
+    const running = granted('agent:read')
     const ctx = await orca.host.call('workspace.readContext')
     if (!ctx?.workspaceId || (!launch && !running)) return none
     const { workspaces } = await orca.host.call('workspace.list')
@@ -721,8 +727,6 @@ export default function activate(
         chatError = String(e?.message ?? e)
         orca.log(`chats: ${chatError}`)
       }
-      // The terminal agents are listed after the chats, which may take seconds: their states are
-      // the last read before a send types into one.
       try {
         agents = (await orca.host.call('agents.list', { workspaceId: ws.id })).agents.map((a) => ({
           ws,
@@ -734,19 +738,21 @@ export default function activate(
       }
     }
     return {
-      targets: targetsIn(ws, agents, launch, chats),
+      targets: targetsIn(ws, launch, chats),
       workspace: wsLabel(ws),
       chatError,
-      agents,
       chats,
+      terminalsRunning: agents.some((a) => !!a.terminalId),
     }
   }
 
   orca.panels.handle('kanban.sendPreview', async ({ id, board: b }) => {
     const { prompt } = await sendable(id, b)
+    const now = await targets()
     return {
       prompt,
-      targets: (await targets()).targets,
+      targets: now.targets,
+      terminalsRunning: now.terminalsRunning,
       surface: await surfaceNow(),
       canChat: !!orcaBin(),
     }
@@ -767,11 +773,9 @@ export default function activate(
     const key =
       choice?.kind === 'chat'
         ? `chat:${choice.sessionId}`
-        : choice?.kind === 'agent'
-          ? `agent:${choice.terminalId}`
-          : choice?.kind === 'new'
-            ? `new:${choice.workspaceId}`
-            : ''
+        : choice?.kind === 'new'
+          ? `new:${choice.workspaceId}`
+          : ''
     const now = await targets()
     const t = now.targets.find((x) => x.key === key)
     if (!t) {
@@ -781,11 +785,9 @@ export default function activate(
           ? now.chatError
             ? `The chats ${where} could not be read: ${now.chatError}.`
             : `That chat is not one ${where} that is idle or working now.`
-          : choice?.kind === 'agent'
-            ? `That session is not an agent waiting at its prompt ${where} now.`
-            : choice?.kind === 'new'
-              ? `That workspace is not the one in focus in Orca now.`
-              : `That target is not one Orca lists ${where}.`
+          : choice?.kind === 'new'
+            ? `That workspace is not the one in focus in Orca now.`
+            : `That target is not one Orca lists ${where}.`
       throw new Error(`${why} Nothing was sent: pick again from the refreshed list.`)
     }
     const surface = parseSurface(sf)
@@ -828,21 +830,6 @@ export default function activate(
           terminalId = null
           const row = now.chats.find((a) => a.orcaSessionId === t.sessionId)
           link = { chat: t.sessionId, workspace: t.workspaceId, agent: row?.agent }
-        } else if (t.kind === 'agent') {
-          const { accepted } = await orca.host.call('terminal.sendText', {
-            terminalId: t.terminalId,
-            text: prompt,
-            enter: true,
-          })
-          if (!accepted) throw new Error(`${t.label} in ${t.workspace} did not take the prompt`)
-          terminalId = t.terminalId
-          const row = now.agents.find((a) => a.terminalId === t.terminalId)
-          link = {
-            terminal: t.terminalId,
-            workspace: t.workspaceId,
-            resume: row?.sessionId,
-            agent: row?.agent,
-          }
         } else if (surface === 'chat') {
           // The terminal handle of a fallback is Orca's CLI handle, not a host terminal id: no Show.
           const launched = parseLaunch(

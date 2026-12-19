@@ -2228,6 +2228,15 @@ button.dep:hover {
   font-size: 11px;
 }
 
+/* The last line of a menu: muted, not an option. */
+.menu-note {
+  padding: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--fg-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .menu-seg {
   display: inline-flex;
   gap: 2px;

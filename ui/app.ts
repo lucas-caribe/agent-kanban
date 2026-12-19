@@ -66,6 +66,7 @@ import {
   sendDialogHtml,
   sentWarns,
   sendMenuFooter,
+  TERMINALS_NOTE,
   sendMenuGroups,
   ALL_PROJECTS,
   phasesHtml,
@@ -255,6 +256,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       current: s.choice,
       pick: (value) => store.pickTarget(value),
       footer: sendMenuFooter(s.targets, s.surface, (v) => store.pickSurface(v), s.canChat),
+      ...(s.terminalsRunning ? { note: TERMINALS_NOTE } : {}),
     }
   })
   /** The phases on show: those of the project in view (see phasesInView). */
