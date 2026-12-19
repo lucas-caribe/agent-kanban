@@ -1772,8 +1772,15 @@ button.dep:hover {
   color: var(--fg-2);
 }
 
+/* The props block's lower rule opens the sections, a hairline parts each from the next, and the
+   foot's rule closes them: each block sits 16px from the rule on either side. */
 .d-section {
   margin-top: 16px;
+}
+
+.d-section + .d-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 
 .d-label {
@@ -1786,6 +1793,13 @@ button.dep:hover {
   font-weight: 500;
 }
 
+/* A section's heading ranks above the props' labels and the notes' dates; its count stays quiet. */
+.d-section > .d-label {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .d-desc {
   color: var(--fg);
   font-size: 12.5px;
@@ -1793,12 +1807,13 @@ button.dep:hover {
   overflow-wrap: anywhere;
 }
 
-/* A long description folds to 120px with a 12px fade; its button sits 4px under the text, its label
-   on the text's left edge (the margin cancels the button's own padding). */
+/* A long description folds to 120px, its last 40px (about two lines) fading out so the cut shows;
+   its button sits 4px under the text, its label on the text's left edge (the margin cancels the
+   button's own padding). */
 .d-desc-body.is-folded {
   max-height: 120px;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
 }
 
 .d-desc .link-btn {
@@ -2370,57 +2385,60 @@ div.send-prompt {
   color: var(--fg-2);
 }
 
-/* Notes timeline: newest first, a quiet line down the left. */
+/* Notes timeline: newest first. A solid dot sits on each date's line, and one line runs from the
+   first dot down beside every note's text to the end of the last, broken at each dot by the dot's
+   halo in the page background. Dates and text share one edge 20px in; notes sit 20px apart, 16px
+   under the composer. */
 
 .timeline {
-  position: relative;
-  margin-top: 12px;
+  margin-top: 16px;
   list-style: none;
 }
 
 .note {
   position: relative;
-  padding: 0 0 12px 16px;
-}
-
-.note::before {
-  content: '';
-  position: absolute;
-  top: 6px;
-  left: 2px;
-  width: 7px;
-  height: 7px;
-  border: 1.5px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--bg);
-}
-
-.note:first-child::before {
-  border-color: var(--fg-2);
-}
-
-.note::after {
-  content: '';
-  position: absolute;
-  top: 17px;
-  bottom: 1px;
-  left: 5px;
-  width: 1px;
-  background: var(--border);
+  padding: 0 0 20px 20px;
 }
 
 .note:last-child {
   padding-bottom: 0;
 }
 
+.note::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 5.5px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--fg-3);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+/* From this dot's centre to the next one's, 9px into the next note; the last note's runs to the
+   end of its text. */
+.note::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: -9px;
+  left: 3px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
 .note:last-child::after {
-  display: none;
+  bottom: 0;
 }
 
 .note-at {
   display: block;
+  margin-bottom: 4px;
   color: var(--fg-2);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -3461,6 +3479,15 @@ html.dark .dialog-backdrop {
 .md li > ul,
 .md li > ol {
   margin-top: 4px;
+}
+
+/* Bullets by depth, the same in a note as in the check (a note's list sits inside the timeline's). */
+.md > ul {
+  list-style-type: disc;
+}
+
+.md ul ul {
+  list-style-type: circle;
 }
 
 .md li::marker {
