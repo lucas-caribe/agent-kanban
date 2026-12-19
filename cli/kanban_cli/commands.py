@@ -144,12 +144,18 @@ def cmd_add(c):
 
 
 def cmd_move(c):
-    if c.rest[1] not in STATUSES:
+    status, note = c.rest[1], " ".join(c.rest[2:])
+    if status not in STATUSES:
         sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
+    if c.rest[2:] and not note.strip():
+        sys.exit("kanban: the note after the status is blank; give a text or leave it out")
     target = c.board.card(c.rest[0])
-    target["status"] = c.rest[1]
+    if note:
+        # Saved in the same write as the status, so a move never lands without its reason.
+        add_dated(target, f"{status}: {note}")
+    target["status"] = status
     save_board(c.board)
-    print(f"{target['id']}: {c.rest[1]}")
+    print(f"{target['id']}: {status}")
 
 
 def append_note(c, cmd, prefix):

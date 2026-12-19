@@ -295,7 +295,10 @@ test(
         /^ {2}kanban add <project> <title> \[--description text\] \[--model m\].*\n +\(--phase defaults/,
       ],
       [['add', 'orca', 'Two', '--help'], /^ {2}kanban add <project>/],
-      [['move', 'orca-1', 'done', '-h'], /^ {2}kanban move <id> <status> +pending/],
+      [
+        ['move', 'orca-1', 'done', '-h'],
+        /^ {2}kanban move <id> <status> \[<text>\] +pending.*\n +\(a text is appended as a dated note/,
+      ],
       [
         ['note', 'orca-1', 'text', '--help'],
         /^ {2}kanban note <id> <text> +append a dated note\n$/,
@@ -692,7 +695,7 @@ test(
       'move <id> progress',
       'note <id>',
       'move <id> review',
-      'move <id> blocked',
+      'move <id> blocked "<what it waits on>"',
       'close <id>',
       'list',
       'show <id>',
@@ -1143,6 +1146,71 @@ test(
       const r = kanban(home, root, args)
       assert.notEqual(r.code, 0)
       assert.equal(r.out, '')
+    }
+  },
+)
+
+test(
+  'move with a text saves the status and one dated note "<status>: <text>" in one write',
+  { skip },
+  () => {
+    const { home, root } = tree()
+    const board = join(home, 'projects.json')
+    assert.equal(kanban(home, root, ['init']).code, 0)
+    for (const t of ['One', 'Two', 'Three', 'Four']) kanban(home, root, ['add', 'orca', t])
+    const dated = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} /
+    const card = (id: string) => readBoardFile(board).cards.find((c: any) => c.id === id)
+
+    // The words are joined; status and note land together; the one line is printed.
+    const r = kanban(home, root, ['move', 'orca-1', 'blocked', 'waits', 'on', "the user's pick"])
+    assert.equal(r.out, 'orca-1: blocked\n')
+    assert.equal(card('orca-1').status, 'blocked')
+    assert.equal(card('orca-1').notes.length, 1)
+    assert.match(card('orca-1').notes[0], dated)
+    assert.equal(card('orca-1').notes[0].replace(dated, ''), "blocked: waits on the user's pick")
+
+    // Words after -- count too, even one that starts with a dash.
+    assert.equal(
+      kanban(home, root, ['move', 'orca-2', 'blocked', '--', '--flag', 'needed']).code,
+      0,
+    )
+    assert.equal(card('orca-2').notes[0].replace(dated, ''), 'blocked: --flag needed')
+    assert.equal(kanban(home, root, ['move', 'orca-2', 'review', '--', '-x']).code, 0)
+    assert.equal(card('orca-2').notes[1].replace(dated, ''), 'review: -x')
+
+    // Plain move adds no note.
+    assert.equal(kanban(home, root, ['move', 'orca-3', 'review']).out, 'orca-3: review\n')
+    assert.equal(card('orca-3').status, 'review')
+    assert.deepEqual(card('orca-3').notes ?? [], [])
+
+    // Blank text and an unknown status are refused, changing nothing.
+    const before = rawBoardFile(board)
+    for (const args of [
+      ['move', 'orca-4', 'blocked', ''],
+      ['move', 'orca-4', 'blocked', '   '],
+      ['move', 'orca-4', 'blocked', '', ' '],
+      ['move', 'orca-4', 'nope', 'some text'],
+      ['move', 'orca-9', 'blocked', 'some text'],
+    ]) {
+      const f = kanban(home, root, args)
+      assert.notEqual(f.code, 0, args.join(' '))
+      assert.equal(f.out, '')
+      assert.match(f.err, /^kanban: /)
+      assert.equal(rawBoardFile(board), before, args.join(' '))
+    }
+
+    // A move to done or archived with a text takes the note into the archive.
+    for (const [id, status] of [
+      ['orca-4', 'done'],
+      ['orca-3', 'archived'],
+    ]) {
+      assert.equal(kanban(home, root, ['move', id, status, 'shipped', 'it']).code, 0)
+      const archive = JSON.parse(readFileSync(`${board}.archive`, 'utf8')).cards
+      const held = archive.find((c: any) => c.id === id)
+      assert.equal(held.status, status)
+      assert.equal(held.notes.at(-1).replace(dated, ''), `${status}: shipped it`)
+      const active = JSON.parse(readFileSync(board, 'utf8')).active
+      assert.ok(!active.some((c: any) => c.id === id))
     }
   },
 )

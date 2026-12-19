@@ -41,6 +41,8 @@ A card's ref names where the work comes from outside the board: the link to its 
 
 A card's deps are the cards it waits on, by id. `add --deps` and `set <id> deps` take a comma separated list of ids of cards on the board, active or archived, of any project; spaces around an id and repeats are dropped. Any other value (a ticket key, free text, an id no card has) is refused and changes nothing, and so is a card naming itself; the message says where a ticket goes instead. An empty value clears the deps. Deps already on a board are left as they are, and their cards take every other command; a dep that names no card counts as not done.
 
+`move <id> <status> [<text>]` saves the words after the status as a dated note, prefixed `<status>: `, in the same write as the status; blank text and an unknown status are refused and change nothing.
+
 `show` prints the description after the title. The second and later lines of a multi-line description, check or note are indented by two spaces. `list --json` and `show --json` carry `description` (null when there is none); `list` is unchanged. A board without descriptions needs no migration.
 
 `delete <id>` removes a card for good, from whichever file holds it, and prints `<id>: deleted`. It is refused, and changes nothing, when the id is unknown, when it is missing or followed by more words, and while another card, active or archived, names the card in `deps` or `parent`: the message lists those cards and how each names it, and `kanban set` clears the reference. A card that names itself in `deps` can be deleted. A deleted card's id is kept on the board and never given to another card. A project leaves the panel's project menu when its last card is deleted; its phases stay under `projects`.
