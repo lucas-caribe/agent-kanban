@@ -230,7 +230,14 @@ test(
       assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1').code, 0)
       kept[status] = b.read().cards[0].status
       const c = boardOf([card('web-1', status)])
-      const args = ['--terminal', 't-1', '--workspace', 'identity:wt2:local:x', '--progress']
+      const args = [
+        '--terminal',
+        't-1',
+        '--workspace',
+        'identity:wt2:local:x',
+        '--progress',
+        status,
+      ]
       assert.equal(c.run(OUTSIDE, 'session', 'web-1', '--', ...args).code, 0)
       moved[status] = c.read().cards[0].status
       assert.deepEqual(undated(c.sessions()), [
@@ -279,7 +286,7 @@ test(
       },
     ])
     // The same chat sent again, and a later pick-up by it, add no entry.
-    b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1', '--progress')
+    b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1', '--progress', 'pending')
     b.run({ ORCA_AGENT_SESSION_ID: 'c-1' }, 'move', 'web-1', 'progress')
     assert.equal(b.sessions().length, 1)
     assert.equal(b.sessions()[0].via, 'sent')
@@ -293,7 +300,7 @@ test(
   () => {
     const b = boardOf()
     const sent = ['--terminal', 'term_1', '--pane', 'p-1', '--resume', 'r-1', '--agent', 'claude']
-    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent, '--progress').code, 0)
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent, '--progress', 'pending').code, 0)
     const at = b.sessions()[0].at
     // The agent's own write from another terminal with no pane key: same entry, new terminal, no pane.
     const elsewhere = { ORCA_TERMINAL_HANDLE: 'term_2', CLAUDE_CODE_SESSION_ID: 'r-1' }
@@ -341,7 +348,17 @@ test(
     const b = boardOf()
     const sent = ['--workspace', 'ws-a', '--resume', 'r-1', '--agent', 'claude']
     assert.equal(
-      b.run(OUTSIDE, 'session', 'web-1', '--', '--terminal', 'term_1', ...sent, '--progress').code,
+      b.run(
+        OUTSIDE,
+        'session',
+        'web-1',
+        '--',
+        '--terminal',
+        'term_1',
+        ...sent,
+        '--progress',
+        'pending',
+      ).code,
       0,
     )
     const at = b.sessions()[0].at
@@ -481,7 +498,16 @@ test(
       const at = b.sessions()[0].at
       const picked = { kind: 'chat', at, via: 'picked-up', agent: 'claude', chat: 'c-1' }
       assert.deepEqual(b.sessions(), [{ ...picked, resume: 'A' }])
-      const sent = ['--chat', 'c-1', '--workspace', 'w-1', '--agent', 'claude', '--progress']
+      const sent = [
+        '--chat',
+        'c-1',
+        '--workspace',
+        'w-1',
+        '--agent',
+        'claude',
+        '--progress',
+        'pending',
+      ]
       assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent).code, 0)
       assert.deepEqual(b.sessions(), [{ ...picked, workspace: 'w-1' }], next)
       assert.equal(b.run(inChat(next), 'note', 'web-1', 'on it').code, 0)
@@ -503,7 +529,16 @@ test(
     const at = b.sessions()[0].at
     const picked = { kind: 'terminal', at, via: 'picked-up', agent: 'claude', terminal: 't1' }
     // A send whose agents.list row named no conversation.
-    const sent = ['--terminal', 't1', '--workspace', 'w-1', '--agent', 'claude', '--progress']
+    const sent = [
+      '--terminal',
+      't1',
+      '--workspace',
+      'w-1',
+      '--agent',
+      'claude',
+      '--progress',
+      'pending',
+    ]
     assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...sent).code, 0)
     const a = { ...picked, workspace: 'w-1', resume: 'A' }
     assert.deepEqual(b.sessions(), [a])
@@ -561,7 +596,7 @@ test('kanban session --progress alone moves the card and records no session', { 
   const now: Record<string, string> = {}
   for (const status of statuses) {
     const b = boardOf([card('web-1', status)])
-    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--progress').code, 0)
+    assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--progress', status).code, 0)
     now[status] = b.read().cards[0].status
     assert.ok(!b.raw().includes('"sessions"'))
   }
@@ -577,13 +612,53 @@ test('kanban session --progress alone moves the card and records no session', { 
   const b = boardOf()
   const before = b.raw()
   for (const args of [
-    ['--pane', 'p', '--progress'],
-    ['--workspace', 'w', '--progress'],
-    ['--progress', '--progress'],
+    ['--pane', 'p', '--progress', 'pending'],
+    ['--workspace', 'w', '--progress', 'pending'],
+    ['--progress', 'pending', '--progress', 'pending'],
+    ['--progress'],
+    ['--progress', 'sideways'],
+    ['--chat', 'c-1', '--progress'],
+    ['--chat', 'c-1', '--progress', 'sideways'],
   ])
     assert.notEqual(b.run(OUTSIDE, 'session', 'web-1', '--', ...args).code, 0, args.join(' '))
   assert.equal(b.raw(), before)
 })
+
+test(
+  'kanban session --progress moves only a card still in the status the send saw',
+  { skip },
+  () => {
+    const run = (now: string, seen: string, extra: string[]) => {
+      const b = boardOf([card('web-1', now)])
+      assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', ...extra, '--progress', seen).code, 0)
+      return b
+    }
+    const chat = ['--chat', 'c-1']
+    for (const [now, seen] of [
+      ['blocked', 'review'],
+      ['review', 'pending'],
+      ['review', 'blocked'],
+      ['done', 'review'],
+      ['progress', 'review'],
+      ['review', 'progress'],
+      ['review', 'done'],
+    ]) {
+      // The session is recorded and the status stays.
+      const b = run(now, seen, chat)
+      assert.equal(b.read().cards[0].status, now, `${seen} then ${now}`)
+      assert.equal(b.sessions().length, 1)
+      // Alone, nothing moves and no session is recorded.
+      const c = run(now, seen, [])
+      assert.equal(c.read().cards[0].status, now, `${seen} then ${now}, alone`)
+      assert.ok(!c.raw().includes('"sessions"'))
+    }
+    for (const seen of ['pending', 'blocked', 'review']) {
+      const b = run(seen, seen, chat)
+      assert.equal(b.read().cards[0].status, 'progress')
+      assert.equal(b.sessions().length, 1)
+    }
+  },
+)
 
 test('kanban session refuses what does not name one session, and changes nothing', { skip }, () => {
   const b = boardOf()

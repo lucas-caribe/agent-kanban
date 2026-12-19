@@ -963,9 +963,10 @@ export default function activate(
       if (terminalId) sentTo.add(terminalId)
       orca.log(`sent ${card.id} to ${t.label} in ${t.workspace}`)
       // The card moves to progress only when the prompt is known to be going: a send Orca accepted,
-      // or a host launch that hands it to the new terminal. Either way the session is recorded.
+      // or a host launch that hands it to the new terminal. Either way the session is recorded. The
+      // move names the status the send saw, so a card the agent has since moved keeps its status.
       const going = !started || started.delivery === 'delivered' || started.delivery === 'pending'
-      cardError = await recordSession(b, card.id, link, going, 'Sent')
+      cardError = await recordSession(b, card.id, link, going ? card.status : null, 'Sent')
     } finally {
       // The gate stays shut for the cooldown whatever happened, a timeout included.
       busyUntil.set(t.key, SEND_COOLDOWN.now() + SEND_COOLDOWN.ms)
@@ -1019,17 +1020,18 @@ export default function activate(
     }
   }
 
-  /** Records a session on the card (a send's, or a resumed one's new terminal), and with `progress`
-   * moves the card to progress, in one CLI write; answers why it failed, or null. What `done` names
-   * (`Sent`, `Resumed`) has happened whatever this answers. */
+  /** Records a session on the card (a send's, or a resumed one's new terminal), and with `seen`, the
+   * status the send saw, moves the card to progress if it still has that status, in one CLI write;
+   * answers why it failed, or null. What `done` names (`Sent`, `Resumed`) has happened whatever this
+   * answers. */
   async function recordSession(
     b: unknown,
     id: string,
     link: Link,
-    progress: boolean,
+    seen: string | null,
     done: string,
   ): Promise<string | null> {
-    const args = sessionArgs(id, link, progress)
+    const args = sessionArgs(id, link, seen)
     if (!args) return null
     try {
       const board = trusted(b)
@@ -1142,7 +1144,7 @@ export default function activate(
       b,
       card.id,
       { terminal: terminalId, resume: s.resume },
-      false,
+      null,
       'Resumed',
     )
     return { terminalId, started, ...(cardError ? { cardError } : {}) }

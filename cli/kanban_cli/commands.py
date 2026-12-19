@@ -202,19 +202,19 @@ SESSION_FLAGS = {
 }
 SESSION_USAGE = (
     "usage: kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] "
-    "[--workspace <id>] [--resume <id>] [--agent <name>] [--progress]"
+    "[--workspace <id>] [--resume <id>] [--agent <name>] [--progress <status>]"
 )
 
 
 def session_args(words):
-    """(the session the flags name, whether --progress was given), or an exit with the usage. Each
-    flag at most once, and exactly one of --terminal and --chat, which sets the kind; --progress
-    alone names no session (None)."""
-    found, progress, i = {}, False, 0
+    """(the session the flags name, the status --progress saw or None), or an exit with the usage.
+    Each flag at most once, and exactly one of --terminal and --chat, which sets the kind;
+    --progress takes a status; alone it names no session (None)."""
+    found, seen, i = {}, None, 0
     while i < len(words):
         w = words[i]
-        if w == "--progress" and not progress:
-            progress, i = True, i + 1
+        if w == "--progress" and seen is None and i + 1 < len(words) and words[i + 1] in STATUSES:
+            seen, i = words[i + 1], i + 2
         elif w in SESSION_FLAGS and i + 1 < len(words) and SESSION_FLAGS[w] not in found:
             found[SESSION_FLAGS[w]], i = words[i + 1], i + 2
         else:
@@ -223,8 +223,8 @@ def session_args(words):
         sys.exit(f"kanban: session takes one of --terminal and --chat\n{SESSION_USAGE}")
     if "terminal" not in found and "chat" not in found:
         # --progress alone moves the card and records no session: Orca named none.
-        if progress and not found:
-            return None, progress
+        if seen is not None and not found:
+            return None, seen
         sys.exit(f"kanban: session takes one of --terminal and --chat\n{SESSION_USAGE}")
     for k, v in found.items():
         if not v or len(v) > SESSION_VALUE_MAX or not v.isprintable():
@@ -232,20 +232,20 @@ def session_args(words):
                 f"kanban: a session's {k} is one line of 1 to {SESSION_VALUE_MAX} printable characters"
             )
     found["kind"] = "terminal" if "terminal" in found else "chat"
-    return found, progress
+    return found, seen
 
 
 def cmd_session(c):
-    """Records an Orca session the panel sent the card to, in the same write as --progress, which
-    moves a pending, blocked or review card to progress (a done or archived one stays). --progress
-    alone only moves the card."""
+    """Records an Orca session the panel sent the card to, in the same write as --progress <status>,
+    which moves the card to progress only while it still has that status and the status is pending,
+    blocked or review (any other card stays). --progress alone only moves the card."""
     if not c.rest:
         sys.exit(f"kanban: session needs a card id\n{SESSION_USAGE}")
     target = c.board.card(c.rest[0])
-    session, progress = session_args(c.rest[1:])
+    session, seen = session_args(c.rest[1:])
     if session:
         link_session(target, session, "sent", True)
-    if progress and target["status"] in ("pending", "blocked", "review"):
+    if seen in ("pending", "blocked", "review") and target["status"] == seen:
         target["status"] = "progress"
     save_board(c.board)
 

@@ -639,7 +639,7 @@ test('Resume starts the recorded session in its workspace and records the new te
       { workspaceId: 'w-web', agent: 'claude', sessionId: 'r1' },
       { workspaceId: 'uuid::/w/api', agent: 'codex', sessionId: 'r2' },
     ])
-    // No --progress: Resume sends no prompt and moves nothing.
+    // No --progress <status>: Resume sends no prompt and moves nothing.
     assert.deepEqual(writes(), [
       ['session', 'web-1', '--', '--terminal', 't-new-r1', '--resume', 'r1'],
       ['session', 'web-1', '--', '--terminal', 't-new-r2', '--resume', 'r2'],

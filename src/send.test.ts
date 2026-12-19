@@ -1459,6 +1459,7 @@ test('each kind of send records the session it reached and moves the card, in on
         '--agent',
         'claude',
         '--progress',
+        'review',
       ],
       [
         'session',
@@ -1471,6 +1472,7 @@ test('each kind of send records the session it reached and moves the card, in on
         '--agent',
         'claude',
         '--progress',
+        'review',
       ],
     ])
     // Each write is followed by kanban.changed, so the pages show the moved card.
@@ -1502,7 +1504,7 @@ test('a prompt Orca could not confirm, or did not deliver, records the session a
       FID,
       '--agent',
       'claude',
-      ...(progress ? ['--progress'] : []),
+      ...(progress ? ['--progress', 'review'] : []),
     ]
     assert.deepEqual(await run(''), [link('--chat s-1', true)])
     assert.deepEqual(await run('launch-unconfirmed'), [link('--chat s-1', false)])
@@ -1511,7 +1513,9 @@ test('a prompt Orca could not confirm, or did not deliver, records the session a
     assert.deepEqual(await run('launch-terminal'), [link('--terminal term_1', false)])
     // An answer that names no session still moves the card when the prompt is going, and records
     // nothing; unconfirmed, it writes nothing at all.
-    assert.deepEqual(await run('launch-noid'), [['session', 'web-96', '--', '--progress']])
+    assert.deepEqual(await run('launch-noid'), [
+      ['session', 'web-96', '--', '--progress', 'review'],
+    ])
     assert.deepEqual(await run('launch-noid-unconfirmed'), [])
   } finally {
     main.SEND_COOLDOWN.ms = before
@@ -1587,13 +1591,25 @@ test('the CLI never gets the Orca session variables of the process the worker ru
     await w.deactivate()
   }
   assert.deepEqual(withoutSession({ ...given, PATH: '/bin' }), { PATH: '/bin' })
-  assert.deepEqual(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, true), [
+  assert.deepEqual(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, 'review'), [
     'session',
     'web-96',
     '--',
     '--progress',
+    'review',
   ])
-  assert.equal(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, false), null)
+  assert.deepEqual(sessionArgs('web-96', { chat: 'c', pane: 'p' }, 'blocked'), [
+    'session',
+    'web-96',
+    '--',
+    '--chat',
+    'c',
+    '--pane',
+    'p',
+    '--progress',
+    'blocked',
+  ])
+  assert.equal(sessionArgs('web-96', { pane: 'p', workspace: 'w' }, null), null)
 })
 
 // The tab Orca names after the start of the prompt takes the card's id and title instead.
@@ -1735,6 +1751,7 @@ test('a rename that fails or times out still answers sent, records the session, 
           '--agent',
           'claude',
           '--progress',
+          'review',
         ],
       ])
       const fresh = w.logs.slice(logged)
