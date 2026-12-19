@@ -12,6 +12,7 @@ import {
   PHASE_STATE_LABEL,
   progress as progressOf,
   projectHue,
+  SEND_EXTRA_MAX,
   STATUS_LABEL,
   STATUS_SHORT,
   TABS,
@@ -916,8 +917,9 @@ export type SendDialog = {
 }
 
 /** Send to agent, as a dialog. The preview: the card's live session (sendGuardHtml), the target
- * picker, the prompt exactly as it goes (it scrolls in its own box), Cancel and Send. After a send,
- * the receipt (sentHtml) and a button that shuts the dialog. */
+ * picker, the worker's prompt (it scrolls in its own box), the optional field whose text goes after
+ * the prompt on the same line (drawn while loading too, off while loading or sending), Cancel and
+ * Send. After a send, the receipt (sentHtml) and a button that shuts the dialog. */
 export function sendDialogHtml(c: Card, d: SendDialog): string {
   const error = d.error ? errorHtml(d.error, 'dismiss') : ''
   const s = d.sending
@@ -944,11 +946,12 @@ export function sendDialogHtml(c: Card, d: SendDialog): string {
     ? '<div class="send-prompt"><span class="sk sk-line"></span><span class="sk sk-line sk-short"></span></div>'
     : `<p class="send-prompt" id="send-prompt">${esc(s.prompt)}</p>`
   const ready = !s.loading && !s.pending && !!t
+  const extra = `<label class="d-label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="send-extra" rows="2" maxlength="${SEND_EXTRA_MAX}" placeholder="More for the agent, sent after the prompt"${s.loading || s.pending ? ' disabled' : ''}>${esc(s.extra)}</textarea></div>`
   const guard = sendGuardHtml(liveSession(c, d.live), d.live)
   return dialogHtml(
     'Send to agent',
     c,
-    `${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}${error}`,
+    `${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}${extra}${error}`,
     `<kbd>${esc(d.mod)}</kbd><kbd>Enter</kbd> to send`,
     `<button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button>`,
   )

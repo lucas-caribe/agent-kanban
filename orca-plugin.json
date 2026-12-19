@@ -27,7 +27,7 @@
     },
     {
       "path": "images/send-to-agent.webp",
-      "alt": "Card web-6 as a modal over the kanban tab with Send to agent open: an idle Claude chat as the target and the prompt naming the card, board and kanban command",
+      "alt": "Card web-6 as a modal over the kanban tab with Send to agent open: an idle Claude chat as the target, the prompt naming the card, board and kanban command, and an empty field to add to the prompt",
       "caption": "Delegate a card without writing a prompt"
     },
     {

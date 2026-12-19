@@ -195,6 +195,7 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
         choice: chat.key,
         surface: 'chat',
         canChat: true,
+        extra: '',
       },
     })
     const page = tab({
@@ -212,7 +213,7 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
         f,
         page,
         { left: 560, top: 70, width: 1000, height: 960 },
-        { vw: 625, vh: 760, scale: 1.6 },
+        { vw: 714, vh: 740, scale: 1.4 },
       )
     )
   }),

@@ -268,7 +268,9 @@ declare module 'orca' {
     /** Remembers what a new agent starts as, for the next preview; anything but a surface is refused. */
     'kanban.setSurface': { input: { surface: Surface }; output: { surface: Surface } }
     /** Sends card `id` to `target`. The worker builds the prompt again and sends it only when it is the
-     * `prompt` the page previewed; the page's text itself never reaches a terminal.
+     * `prompt` the page previewed. The page's only text is `extra`, the person's own words from the
+     * dialog's "Add to the prompt" field: the worker flattens it to one line and appends it after the
+     * prompt, and refuses one that is not a string or is over 2000 characters.
      * `surface` is what a `new` target starts as (the one the page showed; required for `new`, ignored
      * otherwise). `terminalId` names the terminal it went to; null for a chat, which has none.
      * `started` says what a `new` target became: `terminal` also when a chat was asked for and Orca
@@ -281,7 +283,14 @@ declare module 'orca' {
      * A `new` agent's tab is then named `<id> <title>` through Orca's CLI; the answer does not wait
      * for the rename, and a rename that fails goes to the worker's log. */
     'kanban.send': {
-      input: { id: string; board: string; target: SendChoice; prompt: string; surface?: Surface }
+      input: {
+        id: string
+        board: string
+        target: SendChoice
+        prompt: string
+        extra?: string
+        surface?: Surface
+      }
       output: {
         target: SendTarget
         terminalId: string | null

@@ -29,6 +29,10 @@ export const CONTRAST_BY_DESIGN: readonly { selector: string; why: string }[] = 
     selector: '.surface-sidebar .list-head .summary-text',
     why: 'the summary sits on the sticky header’s opaque fill, but axe compares what lies under each piece of its text and finds different rows scrolled under the header; the unscrolled states measure it',
   },
+  {
+    selector: '.menu-pop .menu-note',
+    why: 'the open send menu’s last line sits over the dialog’s text field, whose box axe counts as another element behind it; its text is --fg-2 on the menu’s --menu fill, which passes AA when the field is not behind it',
+  },
 ]
 
 /** Elements drawn over other text on purpose. Text they cover is hidden, so axe's review of it is
