@@ -1,0 +1,10 @@
+Agent Kanban: phases
+
+A project's cards can sit in ordered phases, for users who keep roadmaps. Create phases only when
+the user asks for phases or a roadmap. When a plan clearly has stages, you may ask once whether to
+set them up as phases; never create them unasked.
+  {L} phase <project>                    the project's phases in order, with each one's state
+  {L} phase <project> add "<name>"       append a phase; it takes the next number
+  {L} phase <project> current <p>        the phase the project is in now (its number or name)
+  {L} set <id> phase <p>                 move a card to phase p
+  {L} add <project> "<title>" --phase <p>   a card in phase p (without it: the current phase)

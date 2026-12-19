@@ -40,7 +40,7 @@ from kanban_cli.model import (
     phases_of,
 )
 from kanban_cli.storage import read_registry, registered_at, valid_name, write_json
-from kanban_cli.texts import DOC, PRIME, agent_cli, shown, usage
+from kanban_cli.texts import PRIME_PARTS, agent_cli, board_cli, read_text, shown, usage
 from kanban_cli.views import (
     listed,
     print_card,
@@ -60,9 +60,12 @@ class Call:
         self.o, self.as_json = o or {}, as_json
 
 
-def prime():
-    cli = agent_cli()
-    print(PRIME.replace("{L}", cli))
+def prime(words):
+    """The guide (no word) or one of its parts (cards, phases), then where this folder stands."""
+    if len(words) > 1 or (words and words[0] not in PRIME_PARTS):
+        sys.exit(f"kanban: prime takes one of its parts, {' or '.join(PRIME_PARTS)}, or nothing")
+    text = read_text(words[0] if words else "prime")
+    print(text.replace("{L}", agent_cli()))
     cwd = os.path.realpath(os.getcwd())
     root, name = registered_at(cwd, read_registry())
     print()
@@ -141,6 +144,12 @@ def cmd_add(c):
     data["cards"].append({k: v for k, v in new.items() if v not in (None, "")})
     save_board(c.board)
     print(new["id"])
+    if not new["model"]:
+        print(
+            f"kanban: {new['id']} has no model; set one with {board_cli(c.path)} set {new['id']} "
+            f"model <model> ({agent_cli()} prime cards says who each model is for)",
+            file=sys.stderr,
+        )
 
 
 def cmd_move(c):
@@ -458,7 +467,7 @@ def snapshot(path):
 
 
 def cmd_unknown(c):
-    sys.exit(DOC.strip())
+    sys.exit(read_text("help"))
 
 
 COMMANDS = {

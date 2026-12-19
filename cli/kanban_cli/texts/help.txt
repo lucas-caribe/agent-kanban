@@ -1,0 +1,56 @@
+A personal task board kept in a central store (~/.local/share/agent-kanban, or $KANBAN_HOME).
+
+The store holds registry.json (each registered folder and its board's name) and, per board,
+<name>.json with its pending, progress, review and blocked cards and <name>.json.archive with its
+done and archived cards; a board may have several registered folders (kanban link). The board is the one named by --board, else $KANBAN_FILE, else the one registered for
+the nearest folder at or above the current directory. Every edit goes through this command; notes
+append, never replace.
+
+  kanban --board <name> <command> ...    a board command on the registered board <name>, from any folder
+                                         (--board <name> or --board=<name>, before the command only)
+
+  kanban                                 cards in flight and next up, by project
+  kanban list [-p project] [-s status] [-a] every card (-a includes done and archived)
+  kanban show <id>                       one card with its notes
+  kanban add <project> <title> [--description text] [--model m] [--ref r] [--repo r] [--deps id,id] [--check text] [--parent id] [--phase p]
+                                         (--phase defaults to the project's current phase)
+                                         (how to write each field: kanban prime cards)
+  kanban move <id> <status> [<text>]     pending | progress | review | blocked | archived | done
+                                         (a text is appended as a dated note "<status>: <text>", in the same write)
+  kanban note <id> <text>                append a dated note
+  kanban close <id> [<verdict>]          append the verdict, if any, and move to done
+  kanban set <id> <field> <value>        title, description, model, ref, repo, deps, check, parent, project, phase
+                                         (an empty value clears the field)
+                                         (how to write each field: kanban prime cards)
+  kanban delete <id>                     remove the card for good; refused while another card names it in deps or parent
+  kanban phase <project>                 the project's phases in order, with each one's state
+  kanban phase <project> add <name>      append a phase; it takes the next number
+  kanban phase <project> rename <p> <name>
+  kanban phase <project> current <p>     the phase the project is in now
+                                         (p: a phase's number or its name)
+  kanban session <id> (--terminal <handle> | --chat <id>) [--pane <key>] [--workspace <id>] [--resume <id>] [--agent <name>] [--progress <status>]
+                                         what the Orca panel runs after Send to agent: records the
+                                         Orca session on the card; --progress <status> also moves the
+                                         card to progress while it still has that status, one of
+                                         pending, blocked or review (alone, it only moves it)
+  kanban edit                            open the whole board, both files as one, in $EDITOR
+  kanban where                           the registered folder, the board's name and its file
+  kanban prime [cards|phases]            the guide for agents: what the board is, when to use it and
+                                         how to work a card. Its parts, each printed alone: cards (how
+                                         to add and write cards, and start a board) and phases (the
+                                         phase commands, and when to use them)
+  kanban init [name] [--nested]          register this folder with a new board (name: the folder's
+                                         name; --nested: inside another registered folder)
+  kanban link <name> [--nested]          register this folder as another root of the board <name>
+                                         (--nested: inside another registered folder)
+  kanban unlink                          take this folder out of the registry, with its tab
+                                         placeholder; never the board, nor its only root
+
+Inside Orca, move <id> progress records the agent session that runs it on the card (a terminal's
+ORCA_TERMINAL_HANDLE, else a chat's ORCA_AGENT_SESSION_ID), once per conversation (the same agent
+session id, or the same terminal or chat while its conversation is unknown); move, note, close and
+set from a session already on the card fill in what its entry lacks, and from its terminal or chat
+in another conversation add an entry for that conversation. show lists them.
+
+-h or --help anywhere in the arguments prints the command's usage and changes nothing. Words after
+-- are taken as they are: kanban add orca -- -h adds a card titled -h.

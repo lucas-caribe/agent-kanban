@@ -1,10 +1,11 @@
 // The bundled kanban CLI (cli/kanban) over a temporary store: how it finds a board from the
 // registry, `kanban where`, `kanban init` (registry, board, placeholder, refusals), help and `--`.
 import './testenv'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -668,8 +669,26 @@ test(
 /** A path as the CLI shows it to agents: the home folder as ~. */
 const tilde = (p: string) => (p.startsWith(`${homedir()}/`) ? `~${p.slice(homedir().length)}` : p)
 
+/** Runs the CLI like kanban(), and keeps its stderr when it succeeds too. */
+function kanbanBoth(
+  home: string,
+  cwd: string,
+  args: string[],
+  file?: string,
+): { out: string; err: string; code: number } {
+  const r = spawnSync(CLI, args, {
+    cwd,
+    env: isolatedEnv({ KANBAN_HOME: home, KANBAN_FILE: file }),
+    encoding: 'utf8',
+  })
+  return { out: r.stdout, err: r.stderr, code: r.status ?? -1 }
+}
+
+/** The text with its line breaks and runs of spaces as single spaces, to find wrapped phrases. */
+const flat = (text: string) => text.replace(/\s+/g, ' ')
+
 test(
-  'prime prints the agent guide with the launcher in every command, and where the folder stands, without a board',
+  'prime prints the guide for working a card with the launcher in every command, and where the folder stands, without a board',
   { skip },
   () => {
     const { home, root } = tree()
@@ -678,8 +697,8 @@ test(
     assert.equal(out.code, 0, out.err)
     const own = `KANBAN_HOME=${home} ${tilde(realpathSync(CLI))}`
     assert.match(out.out, /^Agent Kanban: how to keep the user's task board\n/)
-    assert.ok(out.out.includes(`${own} init`))
-    assert.match(out.out, /\nHere \(.+\): no board yet\.\n$/)
+    assert.ok(out.out.includes(`${own} show <id>`))
+    assert.match(out.out, /\n\nHere \(.+\): no board yet\.\n$/)
     assert.ok(!existsSync(join(home, 'registry.json')), 'prime registers nothing')
     // With the launcher in the store, every command names it, and only it.
     mkdirSync(join(home, 'bin'), { recursive: true })
@@ -687,64 +706,225 @@ test(
     assert.equal(kanban(home, root, ['init']).code, 0)
     out = kanban(home, root, ['prime'])
     const launcher = join(home, 'bin', 'kanban')
-    const lines = out.out.trimEnd().split('\n')
-    assert.ok(lines.length >= 30 && lines.length <= 116, `${lines.length} lines`)
+    const text = flat(out.out)
     for (const cmd of [
       'where',
-      'init',
+      'show <id>',
       'move <id> progress',
-      'note <id>',
+      'note <id> "<text>"',
       'move <id> review',
       'move <id> blocked "<what it waits on>"',
-      'close <id>',
+      'close <id> "<verdict>"',
       'list',
-      'show <id>',
-      'add <project>',
-      'phase <project> add',
-      'phase <project> current <p>',
-      'add <project> "<title>" --phase <p>',
+      '--board <name> ..., list and add included.',
+      '--board <name> <command> runs a command on the board <name> from any folder',
+      'prime cards',
+      'prime phases',
       '-h lists every command',
     ]) {
-      assert.ok(out.out.includes(`${launcher} ${cmd}`), cmd)
+      assert.ok(text.includes(`${launcher} ${cmd}`), cmd)
     }
     assert.ok(!out.out.includes(realpathSync(CLI)) && !out.out.includes('KANBAN_HOME='))
-    const addLine = out.out
-      .split('\n')
-      .findIndex((l) => l.includes(`${launcher} add <project> "<title>" [`))
-    assert.ok(addLine >= 0, 'the add line of the command list')
-    const addText = out.out
-      .split('\n')
-      .slice(addLine, addLine + 2)
-      .join('\n')
-    for (const flag of ['--repo <repo>', '--ref <ref>', '--model <model>']) {
-      assert.ok(addText.includes(flag), flag)
-    }
     for (const words of [
       'Agent Kanban panel',
+      'a message starts "Board card <id>:"',
       '"track this"',
       'make cards for',
-      "repo's folder name",
-      "only when the card's check holds",
-      'No board here and the user asked for tracking',
-      'a message starts "Board card <id>:"',
-      'create no cards and no board',
       'Planning, notes to yourself and listing files are not tracking',
-      'ask once:\n  "Want a card for X?"',
-      'add a card for each new piece of later work\n  without asking',
-      'No: offer no more cards in this conversation',
-      'Create phases\nonly when the user asks for phases or a roadmap',
-      'never create them unasked',
-      'Never go from progress straight to done',
-      'Never move, note or close a card that was not named to you or added by you in this conversation',
+      'create no cards and no board',
       'A card named to you with --board <name> lives on that board, whatever board this folder has',
+      'each loaded when its moment comes, unless its text is still in your context',
+      'before you add the first card',
+      'when the user asks for phases or a roadmap',
+      'Work for later',
+      'Problems in your way',
+      'look for a card on it before you investigate',
+      'Never go from progress straight to done',
+      "only when the card's check holds",
+      "Who does the work, from the card's model",
+      'hand it to one subagent on that model',
+      'Never move, note or close a card that was not named to you or added by you in this conversation',
+      "leave other people's and agents' cards alone",
+      'alone shows the cards in flight, and move also takes pending and archived',
+    ]) {
+      assert.ok(text.includes(words), words)
+    }
+    // Work for later, as written, line breaks included.
+    for (const words of [
+      'ask once:\n  "Want a card for X?" Add nothing until they answer.',
+      'Yes: add it (prime cards first).',
+      'add a card for each new\n  piece of later work without asking',
+      'No: offer no more cards in this conversation',
     ]) {
       assert.ok(out.out.includes(words), words)
     }
-    assert.ok(out.out.includes(`${launcher} --board <name> ..., list and add included.`))
+    // How to write a card and the phase commands are in the parts, not in the guide.
+    for (const words of [
+      `${launcher} add`,
+      `${launcher} set`,
+      `${launcher} init`,
+      `${launcher} phase`,
+      '--repo',
+      '--model',
+      '--phase',
+      "repo's folder name",
+      "Title: the work's name",
+      'Ref (--ref)',
+      'never create them unasked',
+    ]) {
+      assert.ok(!text.includes(words), words)
+    }
+    const lines = out.out.trimEnd().split('\n')
+    assert.equal(lines.at(-2), '')
     assert.equal(lines.at(-1), `Here (${root}): board projects, registered at ${root}.`)
+    // Every agent keeps it in context: it stays short, measured with the real launcher's path.
+    const real = out.out
+      .split(launcher)
+      .join('~/.local/share/agent-kanban/bin/kanban')
+      .split(root)
+      .join('~/Documents/x')
+    assert.ok(real.length < 5600, `${real.length} characters`)
     // --board is not needed and changes nothing; -h prints its usage line.
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime']).code, 0)
-    assert.match(kanban(home, root, ['prime', '-h']).out, /^ {2}kanban prime +the guide for agents/)
+    assert.equal(kanban(home, '/', ['--board', 'projects', 'prime', 'cards']).code, 0)
+    assert.match(
+      kanban(home, root, ['prime', '-h']).out,
+      /^ {2}kanban prime \[cards\|phases\] +the guide for agents/,
+    )
+  },
+)
+
+test(
+  'prime cards and prime phases print their part of the guide, and any other word is refused',
+  { skip },
+  () => {
+    const { home, root } = tree()
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
+    assert.equal(kanban(home, root, ['init']).code, 0)
+    const launcher = join(home, 'bin', 'kanban')
+    const here = `Here (${root}): board projects, registered at ${root}.`
+
+    const cards = kanban(home, root, ['prime', 'cards'])
+    assert.equal(cards.code, 0, cards.err)
+    assert.match(cards.out, /^Agent Kanban: adding cards\n/)
+    const addLine = cards.out.split('\n').findIndex((l) => l.includes(`${launcher} add <project>`))
+    assert.ok(addLine >= 0, 'the add line')
+    const addText = cards.out
+      .split('\n')
+      .slice(addLine, addLine + 2)
+      .join('\n')
+    for (const flag of [
+      '--description "<what and why>"',
+      '--check "<how to tell it is done>"',
+      '--model <model>',
+      '[--repo <repo>]',
+      '[--ref <ref>]',
+    ]) {
+      assert.ok(addText.includes(flag), flag)
+    }
+    let text = flat(cards.out)
+    for (const words of [
+      `${launcher} set <id> <field> <value>`,
+      `No board here (the last line below says so), and no board named to you with --board: run ${launcher} init in the root of the repo or workspace`,
+      "Project: the repo's folder name",
+      "Title: the work's name in a few words",
+      'add refuses titles over 60',
+      'Description: what the work is and why',
+      'Check: how to tell it is done',
+      'Repo (--repo): the folder name of the git repo',
+      "Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's link",
+      'Model (--model): who should do the work',
+      'Set it on every card',
+    ]) {
+      assert.ok(text.includes(words), words)
+    }
+    assert.ok(!text.includes('Working a card') && !text.includes(`${launcher} phase`))
+    let lines = cards.out.trimEnd().split('\n')
+    assert.deepEqual(lines.slice(-2), ['', here])
+
+    const phases = kanban(home, root, ['prime', 'phases'])
+    assert.equal(phases.code, 0, phases.err)
+    assert.match(phases.out, /^Agent Kanban: phases\n/)
+    text = flat(phases.out)
+    for (const words of [
+      `${launcher} phase <project> `,
+      `${launcher} phase <project> add "<name>"`,
+      `${launcher} phase <project> current <p>`,
+      `${launcher} set <id> phase <p> move a card to phase p`,
+      `${launcher} add <project> "<title>" --phase <p>`,
+      'Create phases only when the user asks for phases or a roadmap',
+      'never create them unasked',
+    ]) {
+      assert.ok(text.includes(words), words)
+    }
+    assert.ok(!text.includes('Working a card') && !text.includes('Model (--model)'))
+    lines = phases.out.trimEnd().split('\n')
+    assert.deepEqual(lines.slice(-2), ['', here])
+
+    // Without a board, the parts end the way the guide does.
+    const elsewhere = join(tree().top, 'elsewhere')
+    mkdirSync(elsewhere)
+    assert.match(
+      kanban(home, elsewhere, ['prime', 'cards']).out,
+      /\n\nHere \(.+\): no board yet\.\n$/,
+    )
+
+    for (const args of [
+      ['prime', 'phase'],
+      ['prime', 'all'],
+      ['prime', 'cards', 'phases'],
+      ['prime', 'cards', 'cards'],
+    ]) {
+      const r = kanbanBoth(home, root, args)
+      assert.notEqual(r.code, 0, args.join(' '))
+      assert.equal(r.out, '', args.join(' '))
+      assert.match(r.err, /^kanban: prime .*cards.*phases/, args.join(' '))
+    }
+    // add and set send agents to the rules for writing each field.
+    assert.match(kanban(home, root, ['add', '-h']).out, /kanban prime cards/)
+    assert.match(kanban(home, root, ['set', '-h']).out, /kanban prime cards/)
+  },
+)
+
+test(
+  'add without a model adds the card and says on stderr how to set one, through the launcher and the board name',
+  { skip },
+  () => {
+    const { home, root, top } = tree()
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
+    assert.equal(kanban(home, root, ['init']).code, 0)
+    const launcher = join(home, 'bin', 'kanban')
+    const warning = (id: string, cli: string) =>
+      `kanban: ${id} has no model; set one with ${cli} set ${id} model <model> (${launcher} prime cards says who each model is for)\n`
+
+    let r = kanbanBoth(home, root, ['add', 'orca', 'One'])
+    assert.equal(r.code, 0, r.err)
+    assert.equal(r.out, 'orca-1\n')
+    assert.equal(r.err, warning('orca-1', `${launcher} --board projects`))
+    r = kanbanBoth(home, top, ['--board', 'projects', 'add', 'orca', 'Two', '--model', ''])
+    assert.equal(r.out, 'orca-2\n')
+    assert.equal(r.err, warning('orca-2', `${launcher} --board projects`))
+    // A model: nothing on stderr.
+    r = kanbanBoth(home, top, ['--board', 'projects', 'add', 'orca', 'Three', '--model', 'sonnet'])
+    assert.equal(r.out, 'orca-3\n')
+    assert.equal(r.err, '')
+    // A board file named by KANBAN_FILE outside the store has no name to give.
+    const loose = join(top, 'loose.json')
+    writeFileSync(loose, readFileSync(join(home, 'projects.json')))
+    writeFileSync(`${loose}.archive`, readFileSync(join(home, 'projects.json.archive')))
+    r = kanbanBoth(home, top, ['add', 'orca', 'Four'], loose)
+    assert.equal(r.out, 'orca-4\n')
+    assert.equal(r.err, warning('orca-4', launcher))
+    assert.deepEqual(
+      readBoardFile(join(home, 'projects.json')).cards.map((c: any) => [c.id, c.model ?? null]),
+      [
+        ['orca-1', null],
+        ['orca-2', null],
+        ['orca-3', 'sonnet'],
+      ],
+    )
   },
 )
 
@@ -820,6 +1000,15 @@ test(
       ]) {
         writeFileSync(join(dir, 'kanban_cli', `${name}.py`), mark + 'raise SystemExit(99)\n')
       }
+      // The texts package, with texts of its own that must never be printed.
+      mkdirSync(join(dir, 'kanban_cli', 'texts'))
+      writeFileSync(
+        join(dir, 'kanban_cli', 'texts', '__init__.py'),
+        mark + 'raise SystemExit(99)\n',
+      )
+      for (const name of ['help', 'prime']) {
+        writeFileSync(join(dir, 'kanban_cli', 'texts', `${name}.txt`), 'PLANTED TEXT\n')
+      }
     }
     const env = isolatedEnv({ KANBAN_HOME: home, PYTHONPATH: path })
     const b = ['--board', 'projects']
@@ -832,6 +1021,7 @@ test(
     ]) {
       const out = execFileSync(CLI, args, { cwd: here, env, encoding: 'utf8', stdio: 'pipe' })
       assert.ok(out.length > 0)
+      assert.ok(!out.includes('PLANTED TEXT'), args.join(' '))
     }
     // From the folder the board is registered for, the output is the real one.
     assert.equal(
@@ -916,6 +1106,46 @@ test('a plugin folder without the kanban_cli package says so and exits 1', { ski
 })
 
 test(
+  'a missing text file stops only the commands that print it, with a message naming the file',
+  { skip },
+  () => {
+    const { top, home, root } = tree()
+    const copy = join(top, 'plugin copy', 'cli')
+    cpSync(dirname(CLI), copy, {
+      recursive: true,
+      filter: (src) => !src.split('/').includes('__pycache__'),
+    })
+    const texts = join(realpathSync(copy), 'kanban_cli', 'texts')
+    const run = (...args: string[]) => {
+      const r = spawnSync(join(copy, 'kanban'), args, {
+        cwd: root,
+        env: isolatedEnv({ KANBAN_HOME: home }),
+        encoding: 'utf8',
+      })
+      return { out: r.stdout, err: r.stderr, code: r.status ?? -1 }
+    }
+    assert.equal(run('init').code, 0)
+    const missing = (name: string) =>
+      `kanban: cannot read ${join(texts, `${name}.txt`)} (No such file or directory); reinstall the plugin\n`
+
+    rmSync(join(texts, 'cards.txt'))
+    let r = run('prime', 'cards')
+    assert.deepEqual(r, { out: '', err: missing('cards'), code: 1 })
+    assert.equal(run('prime').code, 0)
+    assert.equal(run('prime', 'phases').code, 0)
+
+    rmSync(join(texts, 'help.txt'))
+    for (const args of [['-h'], ['add', '-h'], ['nonsense']]) {
+      r = run(...args)
+      assert.deepEqual(r, { out: '', err: missing('help'), code: 1 }, args.join(' '))
+    }
+    r = run('add', 'orca', 'One', '--model', 'main')
+    assert.deepEqual(r, { out: 'orca-1\n', err: '', code: 0 })
+    assert.equal(run('prime').code, 0)
+  },
+)
+
+test(
   'add numbers a card after every id of that project on the board, including cards moved to another project and ids that are not numbers',
   { skip },
   () => {
@@ -980,7 +1210,7 @@ test(
     // While the editor is open an agent adds a card, as kanban add does.
     const editor = editorScript(
       top,
-      `sed -i 's/Original/Edited/' "$last"\n'${cli}' add orca Agent > /dev/null`,
+      `sed -i 's/Original/Edited/' "$last"\n'${cli}' add orca Agent --model main > /dev/null`,
     )
     const r = kanban(home, root, ['edit'], undefined, { EDITOR: editor })
     assert.equal(r.code, 1)
@@ -1036,18 +1266,20 @@ test(
     mkdirSync(join(spaced, 'bin'), { recursive: true })
     writeFileSync(join(spaced, 'bin', 'kanban'), '#!/bin/sh\n')
     out = kanban(spaced, root, ['prime'])
-    assert.ok(out.out.includes(`'${join(spaced, 'bin', 'kanban')}' init`), out.out)
+    assert.ok(out.out.includes(`'${join(spaced, 'bin', 'kanban')}' show <id>`), out.out)
     // Under the home folder the ~ stays outside the quotes.
     const inHome = join(TEST_HOME, 'my store')
     mkdirSync(join(inHome, 'bin'), { recursive: true })
     writeFileSync(join(inHome, 'bin', 'kanban'), '#!/bin/sh\n')
     out = kanban(inHome, root, ['prime'])
-    assert.ok(out.out.includes("~/'my store/bin/kanban' init"), out.out)
+    assert.ok(out.out.includes("~/'my store/bin/kanban' show <id>"), out.out)
     // A path with nothing to quote is printed as it was.
     const plain = join(top, 'plain')
     mkdirSync(join(plain, 'bin'), { recursive: true })
     writeFileSync(join(plain, 'bin', 'kanban'), '#!/bin/sh\n')
-    assert.ok(kanban(plain, root, ['prime']).out.includes(`${join(plain, 'bin', 'kanban')} init`))
+    assert.ok(
+      kanban(plain, root, ['prime']).out.includes(`${join(plain, 'bin', 'kanban')} show <id>`),
+    )
   },
 )
 
