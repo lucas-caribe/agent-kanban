@@ -596,7 +596,7 @@ test('the sent line says what a new agent started as, and warns when the prompt 
   const pending = sent(started({ surface: 'terminal', delivery: 'pending' }), 't-new')
   assert.match(
     pending,
-    /<div class="sent" role="status">.*Started a new Claude agent in a terminal <span class="sent-place">in projects<\/span><span class="sent-why">Orca types the prompt once it is ready\.<\/span>/,
+    /<div class="sent" role="status">.*Started a new Claude agent in a terminal <span class="sent-place">in projects<\/span><span class="sent-why">Orca hands it the prompt as it starts\.<\/span>/,
   )
   assert.ok(pending.includes('data-action="show-agent"') && !pending.includes('is-warn'))
   // Orca's own warning shows on a delivered launch as a second muted line.

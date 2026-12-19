@@ -212,7 +212,7 @@ test('the new-agent states show the surface on the closed field and the Open in 
   assert.ok(html('dialog-sent-new-fallback').includes('Orca opened a terminal instead of a chat'))
   assert.ok(html('dialog-sent-new-unconfirmed').includes('could not confirm the prompt arrived'))
   assert.ok(html('dialog-sent-new-unconfirmed').includes('class="sent is-warn"'))
-  assert.ok(html('dialog-sent-new-terminal').includes('Orca types the prompt once it is ready.'))
+  assert.ok(html('dialog-sent-new-terminal').includes('Orca hands it the prompt as it starts.'))
   assert.ok(!html('dialog-sent-new-terminal').includes('is-warn'))
   assert.ok(html('dialog-sent-new-warning').includes('Setup scripts are still running.'))
   assert.ok(html('dialog-sent-new-not-delivered').includes('The prompt did not reach it'))

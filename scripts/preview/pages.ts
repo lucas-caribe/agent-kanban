@@ -985,7 +985,7 @@ export function renderPages(cssUrl: string): Page[] {
     ),
     side(
       'sent-new-terminal',
-      'Orca types the prompt once it is ready.',
+      'Orca hands it the prompt as it starts.',
       toNew({ surface: 'terminal', delivery: 'pending' }, 't1'),
     ),
     side(

@@ -914,7 +914,10 @@ export default function activate(
               prompt: text,
             })
           ).terminalId
-          // The host answers when the terminal exists; Orca types the prompt later, and never confirms it.
+          // The host answers when the terminal exists. Orca puts the prompt on the command line that
+          // starts Claude, quoted for the terminal's shell, and never confirms that Claude took it; it
+          // logs "agent.launch: the prompt did not reach <terminal>" to this plugin's log when its
+          // hand-off fails.
           started = { surface: 'terminal', why: null, delivery: 'pending', warning: null }
           link = { terminal: terminalId, workspace: t.workspaceId, agent: NEW_AGENT.id }
           named = { terminal: terminalId }
@@ -960,7 +963,7 @@ export default function activate(
       if (terminalId) sentTo.add(terminalId)
       orca.log(`sent ${card.id} to ${t.label} in ${t.workspace}`)
       // The card moves to progress only when the prompt is known to be going: a send Orca accepted,
-      // or a host launch that types it once the agent is ready. Either way the session is recorded.
+      // or a host launch that hands it to the new terminal. Either way the session is recorded.
       const going = !started || started.delivery === 'delivered' || started.delivery === 'pending'
       cardError = await recordSession(b, card.id, link, going, 'Sent')
     } finally {
