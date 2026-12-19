@@ -1,6 +1,7 @@
 // The preview's contrast check. Text contrast (WCAG 1.4.3) comes from axe-core's `color-contrast`
 // rule, run in the page by `runAxe`; non-text contrast (WCAG 1.4.11: icons, status marks, switches,
-// field borders, focus rings), which axe does not check, is measured by `collectMarks`. Both run
+// field borders, focus rings) and placeholders, which axe does not check, are measured by
+// `collectMarks`. Both run
 // inside a page and return plain data; `contrastProblems` and `markProblems` turn it into one text
 // line per problem, so the rules are tested on hand-made data (contrast.test.ts).
 
@@ -198,12 +199,13 @@ export function contrastProblems(s: AxeSummary): string[] {
 /** A colour as the browser computes it, and its alpha after the opacity of it and its ancestors. */
 export type Paint = { color: string; opacity: number }
 
-/** One non-text mark: an icon, a status mark, a switch's knob, a field's border, or a focus ring. */
+/** One mark: an icon, a status mark, a switch's knob, a field's border, a focus ring, or a
+ * placeholder. */
 export type Mark = {
-  kind: 'icon' | 'status' | 'switch' | 'border' | 'ring'
+  kind: 'icon' | 'status' | 'switch' | 'border' | 'ring' | 'placeholder'
   /** A short selector: the tag, then the id or the classes, and the nearest named ancestor. */
   name: string
-  /** The icon's stroke, the status colour, the knob, the border, or the ring. */
+  /** The icon's stroke, the status colour, the knob, the border, the ring, or the placeholder. */
   paint: Paint
   /** A field's own fill, which can mark it out instead of its border. */
   fill?: Paint
@@ -211,7 +213,7 @@ export type Mark = {
   behind: Paint[]
 }
 
-/** Measures the page's icons, status marks, switches, field borders and focus ring. Runs in the page: it must
+/** Measures the page's icons, status marks, switches, field borders, focus ring and placeholders. Runs in the page: it must
  * not use anything outside its body. */
 export function collectMarks({
   fields,
@@ -305,6 +307,18 @@ export function collectMarks({
       paint: { color: cs.borderTopColor, opacity: opacity(el) },
       fill: { color: cs.backgroundColor, opacity: opacity(el) },
       behind: behind(el.parentElement),
+    })
+  }
+  // A placeholder, which shows while its field is empty, against the field's own background.
+  for (const el of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    'input[placeholder], textarea[placeholder]',
+  )) {
+    if (!el.placeholder || el.value !== '' || !shown(el) || exempt(el)) continue
+    marks.push({
+      kind: 'placeholder',
+      name: nameOf(el),
+      paint: { color: getComputedStyle(el, '::placeholder').color, opacity: opacity(el) },
+      behind: behind(el),
     })
   }
   // The focus ring: drawn by the focused element, or by the field box around a focused text field.
@@ -401,8 +415,9 @@ const hex = (c: Rgba) =>
     .map((v) => Math.round(v).toString(16).padStart(2, '0'))
     .join('')
 
-/** Non-text contrast WCAG 1.4.11 asks for. */
-const NON_TEXT = 3
+/** The ratio every mark needs: WCAG 1.4.11's for non-text, and the floor placeholders keep (the one
+ * text left lighter than 4.5:1, so it does not read as typed). */
+const MIN_RATIO = 3
 
 const fmt = (r: number) => `${Math.floor(r * 100) / 100}:1`
 
@@ -421,9 +436,9 @@ export function markProblems(marks: readonly Mark[]): string[] {
     const fg = over(paint, under)
     const r = ratio(fg, bg)
     // A field whose own fill stands out from what surrounds it is marked out by the fill.
-    if (r >= NON_TEXT || (fill && ratio(under, bg) >= NON_TEXT)) continue
+    if (r >= MIN_RATIO || (fill && ratio(under, bg) >= MIN_RATIO)) continue
     out.push(
-      `${m.name}: ${m.kind} contrast ${fmt(r)}, needs ${NON_TEXT}:1 (${hex(fg)} on ${hex(bg)})`,
+      `${m.name}: ${m.kind} contrast ${fmt(r)}, needs ${MIN_RATIO}:1 (${hex(fg)} on ${hex(bg)})`,
     )
   }
   return out

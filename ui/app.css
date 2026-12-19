@@ -56,8 +56,10 @@
   --bg: var(--orca-background, var(--fb-bg));
   --fg: var(--orca-foreground, var(--fb-fg));
   --fg-2: var(--orca-muted-foreground, var(--fb-muted));
-  /* Text takes --fg or --fg-2. --fg-3 is for icons and marks only, which need 3:1, not 4.5:1. */
+  /* Text takes --fg or --fg-2, a placeholder --placeholder. --fg-3 is for icons and marks only. */
   --fg-3: color-mix(in srgb, var(--fg-2) 82%, var(--bg));
+  /* A field's placeholder: lighter than typed text so it does not read as typed, and at 3:1. */
+  --placeholder: color-mix(in srgb, var(--fg-2) 74%, var(--bg));
   --border: var(--orca-border, var(--fb-border));
   /* A text field's edge: half way between the text and the background, so it reaches 3:1 on any
      theme. */
@@ -127,6 +129,7 @@ html.dark {
   --fb-primary: #e6e7ea;
   --fb-primary-fg: #18191d;
 
+  --placeholder: color-mix(in srgb, var(--fg-2) 68%, var(--bg));
   --border-strong: color-mix(in srgb, var(--fg) 14%, var(--bg));
   --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
   --active: color-mix(in srgb, var(--fg) 9%, transparent);
@@ -656,7 +659,7 @@ kbd {
 }
 
 .search input::placeholder {
-  color: var(--fg-2);
+  color: var(--placeholder);
 }
 
 .search input::-webkit-search-cancel-button {
@@ -1881,7 +1884,7 @@ button.dep:hover {
 }
 
 .input::placeholder {
-  color: var(--fg-2);
+  color: var(--placeholder);
 }
 
 /* A verdict kept for copying once its card cannot be closed. */

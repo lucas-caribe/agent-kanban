@@ -139,3 +139,12 @@ test('a colour that cannot be parsed is reported as unmeasured', () => {
     'button.btn: ring contrast unmeasured, colour not parsed (oklab(0.5 0 0))',
   ])
 })
+
+test('a placeholder needs 3:1 against its field, not the 4.5:1 of other text', () => {
+  const placeholder = (color: string) =>
+    mark({ kind: 'placeholder', name: 'textarea#note-draft', paint: { color, opacity: 1 } })
+  assert.deepEqual(markProblems([placeholder('rgb(144, 144, 144)')]), [])
+  assert.deepEqual(markProblems([placeholder('rgb(170, 170, 170)')]), [
+    'textarea#note-draft: placeholder contrast 2.32:1, needs 3:1 (#aaaaaa on #ffffff)',
+  ])
+})

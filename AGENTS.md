@@ -55,7 +55,9 @@ text measurable or by listing it with its reason in `CONTRAST_BY_DESIGN` (text c
 that lie over text on purpose, such as the sidebar's sticky header and the open send menu). Icons, status marks, switch
 knobs, the borders of text fields and of a card whose move is being saved, and the focus ring need 3:1 against what
 they sit on (WCAG 1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border` or `ring
-contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the ones left out. Disabled controls are exempt. The light states use Orca's light theme variables, the dark ones its dark
+contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the ones left out. Placeholders, which axe does not
+measure, need 3:1 against their field and print `placeholder contrast` when they fall short: they are the one text left
+lighter than 4.5:1, so that they do not read as typed text. Disabled controls are exempt. The light states use Orca's light theme variables, the dark ones its dark
 theme (`THEME` in `scripts/preview/pages.ts`). The last line counts the shots and those with layout or contrast
 problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains it.
 
