@@ -2,18 +2,18 @@
 // anything else by `add --ref` and `set <id> ref`, and old refs on a board left alone.
 import './testenv'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv } from './testenv'
+import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
 const skip = !existsSync(CLI)
 
-/** A board file with `cards` on it, and the CLI run against it. */
+/** A board file with `cards` on it (moved to two files by a first read), and the CLI run against it. */
 function boardOf(cards: object[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'kanban-ref-'))
   const file = join(dir, 'b.json')
@@ -34,10 +34,11 @@ function boardOf(cards: object[] = []) {
       return { out: String(e.stdout), err: String(e.stderr), code: e.status as number }
     }
   }
+  assert.equal(run('list').code, 0)
   return {
     run,
-    raw: () => readFileSync(file, 'utf8'),
-    read: () => JSON.parse(readFileSync(file, 'utf8')),
+    raw: () => rawBoardFile(file),
+    read: () => readBoardFile(file),
   }
 }
 

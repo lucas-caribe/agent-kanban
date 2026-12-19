@@ -3,12 +3,12 @@
 // one entry per agent conversation, filled in by its later writes; show and its JSON carry them.
 import './testenv'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv } from './testenv'
+import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -23,7 +23,7 @@ const card = (id: string, status = 'pending', extra: object = {}) => ({
   ...extra,
 })
 
-/** A board file with `cards` on it, and the CLI run against it, with `env` as the Orca session. */
+/** A board file with `cards` on it (moved to two files by a first read), and the CLI run against it, with `env` as the Orca session. */
 function boardOf(cards: object[] = [card('web-1')]) {
   const dir = mkdtempSync(join(tmpdir(), 'kanban-sessions-'))
   const file = join(dir, 'b.json')
@@ -47,9 +47,10 @@ function boardOf(cards: object[] = [card('web-1')]) {
       return { out: String(e.stdout), err: String(e.stderr), code: e.status as number }
     }
   }
-  const raw = () => readFileSync(file, 'utf8')
-  const read = () => JSON.parse(raw())
-  return { run, raw, sessions: (i = 0) => read().cards[i].sessions }
+  assert.equal(run({}, 'list').code, 0)
+  const raw = () => rawBoardFile(file)
+  const read = () => readBoardFile(file)
+  return { run, raw, read, sessions: (i = 0) => read().cards[i].sessions }
 }
 
 const OUTSIDE = {}
@@ -227,11 +228,11 @@ test(
     for (const status of statuses) {
       const b = boardOf([card('web-1', status)])
       assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--chat', 'c-1').code, 0)
-      kept[status] = JSON.parse(b.raw()).cards[0].status
+      kept[status] = b.read().cards[0].status
       const c = boardOf([card('web-1', status)])
       const args = ['--terminal', 't-1', '--workspace', 'identity:wt2:local:x', '--progress']
       assert.equal(c.run(OUTSIDE, 'session', 'web-1', '--', ...args).code, 0)
-      moved[status] = JSON.parse(c.raw()).cards[0].status
+      moved[status] = c.read().cards[0].status
       assert.deepEqual(undated(c.sessions()), [
         { kind: 'terminal', via: 'sent', workspace: 'identity:wt2:local:x', terminal: 't-1' },
       ])
@@ -561,7 +562,7 @@ test('kanban session --progress alone moves the card and records no session', { 
   for (const status of statuses) {
     const b = boardOf([card('web-1', status)])
     assert.equal(b.run(OUTSIDE, 'session', 'web-1', '--', '--progress').code, 0)
-    now[status] = JSON.parse(b.raw()).cards[0].status
+    now[status] = b.read().cards[0].status
     assert.ok(!b.raw().includes('"sessions"'))
   }
   assert.deepEqual(now, {

@@ -171,7 +171,8 @@ const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync
 calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
 const card = { id: 'a-1', project: 'a', title: 't', status: 'pending', model: null, ref: null, repo: null, deps: [], check: null, parent: null, notes: [], verdict: null }
 if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards: [card] }))
-else if (a[0] === 'show') console.log(JSON.stringify(card))
+else if (a[0] === 'show' && a[1] === card.id) console.log(JSON.stringify(card))
+else if (a[0] === 'show') { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
   )
   chmodSync(bin, 0o755)
@@ -239,7 +240,8 @@ seen.push(Object.keys(process.env).filter((k) => /^(ORCA_TERMINAL_HANDLE|ORCA_PA
 fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(seen))
 const card = { id: 'a-1', project: 'a', title: 't', status: 'pending', model: null, ref: null, repo: null, deps: [], check: null, parent: null, notes: [], verdict: null }
 if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', cards: [card] }))
-else if (a[0] === 'show') console.log(JSON.stringify(card))
+else if (a[0] === 'show' && a[1] === card.id) console.log(JSON.stringify(card))
+else if (a[0] === 'show') { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
   )
   chmodSync(CLI, 0o755)
@@ -371,7 +373,11 @@ if (a[0] === 'init') {
 const b = JSON.parse(fs.readFileSync(file))
 const full = (c) => ({ model: null, ref: null, repo: null, deps: [], check: null, parent: null, verdict: null, ...c })
 if (a[0] === 'list') console.log(JSON.stringify({ updated: b.updated, cards: b.cards.map(full) }))
-else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.id === a[1]))))
+else if (a[0] === 'show') {
+  const found = b.cards.find((c) => c.id === a[1])
+  if (!found) { console.error('kanban: no card ' + a[1]); process.exit(1) }
+  console.log(JSON.stringify(full(found)))
+}
 `,
   )
   chmodSync(bin, 0o755)
@@ -725,7 +731,11 @@ test('a tab bound to a root keeps that board when the focus moves; any root not 
 const fs = require('fs'); const a = process.argv.slice(2); const b = JSON.parse(fs.readFileSync(process.env.KANBAN_FILE))
 const full = (c) => ({ model: null, ref: null, repo: null, deps: [], check: null, parent: null, verdict: null, ...c })
 if (a[0] === 'list') console.log(JSON.stringify({ updated: b.updated, cards: b.cards.map(full) }))
-else if (a[0] === 'show') console.log(JSON.stringify(full(b.cards.find((c) => c.id === a[1]))))
+else if (a[0] === 'show') {
+  const found = b.cards.find((c) => c.id === a[1])
+  if (!found) { console.error('kanban: no card ' + a[1]); process.exit(1) }
+  console.log(JSON.stringify(full(found)))
+}
 `,
   )
   chmodSync(CLI, 0o755)

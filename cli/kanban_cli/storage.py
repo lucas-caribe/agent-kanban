@@ -9,7 +9,6 @@ import stat
 import sys
 import tempfile
 import time
-from datetime import datetime
 
 LOCK_WAIT = 30
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -106,11 +105,6 @@ def load(path):
         return json.load(f)
 
 
-def save(path, data):
-    data["updated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    write_json(path, data, ".kanban.")
-
-
 def write_json(path, data, prefix):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=prefix)
     with os.fdopen(fd, "w") as f:
@@ -119,14 +113,15 @@ def write_json(path, data, prefix):
     os.replace(tmp, path)
 
 
-def lock_file(path):
-    # Held until the process exits, so load through save is one critical section. Waits up to
+def lock_file(path, shared=False):
+    # Held until the process exits (or the returned file is closed), so load through save is one
+    # critical section. A shared lock lets other readers in and keeps writers out. Waits up to
     # LOCK_WAIT seconds for another writer, then gives up instead of hanging.
     lock = open(path + ".lock", "a")
     deadline = time.monotonic() + LOCK_WAIT
     while True:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
             return lock
         except BlockingIOError:
             if time.monotonic() >= deadline:

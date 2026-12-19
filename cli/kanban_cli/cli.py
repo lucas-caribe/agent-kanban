@@ -1,10 +1,12 @@
 """The command line: splits the arguments, picks the board and runs the command."""
 
+import io
 import sys
 
+from kanban_cli.board import lock_board, open_board, release_board
 from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
 from kanban_cli.folders import init, link, unlink, where
-from kanban_cli.storage import find_file, load, lock_file, select_board
+from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
 
 WRITES = ("add", "move", "note", "close", "set", "phase", "session")
@@ -61,14 +63,14 @@ def refuse_board_flag(argv, head, board):
 
 
 def board_call(path, cmd, args, tail):
-    data = load(path)
+    board = open_board(path)
     as_json = cmd in ("list", "show") and "--json" in args
     if as_json:
         args = [a for a in args if a != "--json"]
     # Only list and add read flags; every other command takes its words as they are, so a note or
     # verdict may start with a dash or be exactly --json, -a, -p or -s.
     o, rest = opts(args) if cmd in ("list", "add") else ({}, args)
-    return Call(path, data, rest + tail, o, as_json)
+    return Call(path, board, rest + tail, o, as_json)
 
 
 def main(argv):
@@ -92,10 +94,19 @@ def main(argv):
         return where()
     path = find_file()
     cmd, args = (head[0], head[1:]) if head else ("", [])
-    if cmd in WRITES:
-        # Bound to a name so the lock is held until the process exits.
-        _lock = lock_file(path)
-    call = board_call(path, cmd, args, tail)
-    if cmd in CARD_WRITES:
-        note_caller(call, cmd)
-    COMMANDS.get(cmd, cmd_unknown)(call)
+    # A write holds the board's lock until the process exits. A read shares it, so it never sees a
+    # card halfway between the two files, and lets go before printing: a reader of its output that
+    # stalls never holds up a write. edit handles its own lock.
+    lock_board(path, cmd in WRITES)
+    if cmd in WRITES or cmd == "edit":
+        call = board_call(path, cmd, args, tail)
+        if cmd in CARD_WRITES:
+            note_caller(call, cmd)
+        return COMMANDS[cmd](call)
+    out, sys.stdout = sys.stdout, io.StringIO()
+    try:
+        COMMANDS.get(cmd, cmd_unknown)(board_call(path, cmd, args, tail))
+    finally:
+        printed, sys.stdout = sys.stdout.getvalue(), out
+        release_board(path)
+        out.write(printed)

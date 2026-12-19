@@ -79,6 +79,11 @@ export interface Card {
   ref: string | null
   repo: string | null
   deps: string[]
+  /** The deps not done yet: a dep on a card that is not on the board counts as not done. */
+  unmet?: string[]
+  /** Each card this one names (its deps and its parent) that the board holds, in either of its
+   * files, as `kanban show --json` prints them; only on a card read on its own. */
+  linkCards?: LinkCard[]
   check: string | null
   parent: string | null
   notes: Note[]
@@ -88,6 +93,23 @@ export interface Card {
   phase?: number
   /** The Orca sessions that worked it, oldest first; absent when none did. */
   sessions?: Session[]
+}
+
+/** A card another card names (a dep or its parent), as `kanban show --json` gives it. */
+export interface LinkCard {
+  id: string
+  title: string
+  status: Status
+}
+
+/** What the board's active file keeps about its archive (the done and archived cards), for the
+ * counts and project picks that take every card. `counts`: rows of project, phase (null for a card
+ * without one), done and archived. `repos`: each project's repos (lower case), with how many archived
+ * cards name each. `stamp`: the archive file's change stamp, which `kanban.archive` answers with. */
+export interface ArchiveSummary {
+  counts: [string, number | null, number, number][]
+  repos: Record<string, Record<string, number>>
+  stamp: string
 }
 
 /** One phase of a project on the board, in order. A project without phases has none. */
@@ -189,20 +211,30 @@ declare module 'orca' {
   interface PluginRequests {
     /** The board of `root` (a bound tab), else of the focused workspace, without reading it. */
     'kanban.where': { input: Bound | undefined; output: Where }
-    /** Every card of the board of `root` or of the focused workspace, archived included (`kanban list
-     * --json -a`), with the board file's mtime; no cards and `board: null` when the workspace has no board.
-     * `projects` holds the phases of each project that has them. */
+    /** The active cards (pending, progress, review and blocked) of the board of `root` or of the
+     * focused workspace (`kanban list --json`), with the board file's mtime and what it keeps about
+     * its archive; no cards and `board: null` when the workspace has no board. `projects` holds the
+     * phases of each project that has them. */
     'kanban.list': {
       input: Bound | undefined
       output: {
         updated: string
         projects?: Record<string, ProjectPhases>
         cards: Card[]
+        archive: ArchiveSummary
         mtime: number
         board: BoardRef | null
         workspace: Where['workspace']
         statuses: Status[]
       }
+    }
+    /** The done and archived cards of `board` from `offset` on, as many as one answer carries:
+     * without description or check, and with only their newest note. `next` is the offset of the
+     * rest, null after the last; `stamp` is the archive's (see `ArchiveSummary`): a load whose
+     * answers name different stamps starts over. */
+    'kanban.archive': {
+      input: { board: string; offset: number }
+      output: { stamp: string; cards: Card[]; total: number; next: number | null }
     }
     /** One card (`kanban show <id> --json`) of `board`, or of the focused workspace's board. */
     'kanban.show': { input: { id: string; board?: string }; output: { card: Card } }
@@ -265,10 +297,10 @@ declare module 'orca' {
       input: { terminalId: string; board?: string; id?: string }
       output: { focused: boolean }
     }
-    /** The live state of the sessions on the cards of `board` (a kanban board the worker resolved):
-     * chats from one `orca agent list --json` run, terminals from host `agents.list` for each
-     * workspace they name. */
-    'kanban.sessions': { input: { board: string }; output: LiveSessions }
+    /** The live state of the sessions on the active cards of `board` (a kanban board the worker
+     * resolved) and on its archived cards named in `ids`: chats from one `orca agent list --json`
+     * run, terminals from host `agents.list` for each workspace they name. */
+    'kanban.sessions': { input: { board: string; ids?: string[] }; output: LiveSessions }
     /** Resumes the terminal session of card `id` whose agent session id is `resume`, in its own
      * workspace (host `agent.resume`), then records the new terminal on that same entry
      * (`kanban session`) and posts `kanban.changed`. `started` is false when an Orca terminal

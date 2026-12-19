@@ -1,6 +1,6 @@
 // What both surfaces compute from the cards: filters, tabs, groups, the done cap, dependencies and
 // progress. Pure functions, so the tests run them in Node.
-import type { Card, Phase, ProjectPhases, Status } from '../src/protocol'
+import type { ArchiveSummary, Card, Phase, ProjectPhases, Status } from '../src/protocol'
 import { refView } from './ref'
 
 export type { Card, Note, Phase, ProjectPhases, Status } from '../src/protocol'
@@ -65,9 +65,21 @@ export function capped(
 export const byId = (all: readonly Card[], id: string): Card | undefined =>
   all.find((c) => c.id === id)
 
-/** Dependencies not done yet; an id the board does not know counts as not done. */
+/** Dependencies not done yet, as the CLI tells (`unmet`), else as `all` shows them; an id the
+ * board does not know counts as not done. */
 export const unmetDeps = (all: readonly Card[], c: Card): string[] =>
-  c.deps.filter((d) => byId(all, d)?.status !== 'done')
+  c.unmet ?? c.deps.filter((d) => byId(all, d)?.status !== 'done')
+
+/** What the board keeps about its archive, without the stamp: the done and archived cards counted by
+ * project and phase, and the repos they name (see `ArchiveSummary`). Whatever counts every card (the
+ * progress bars, the phase steps, the project menu and follow) takes the active cards and this. */
+export type Tally = Omit<ArchiveSummary, 'stamp'>
+export type TallyRow = Tally['counts'][number]
+export const NO_TALLY: Tally = { counts: [], repos: {} }
+
+/** The rows of `project`, or of every project for ''. */
+export const rowsIn = (rows: readonly TallyRow[], project: string): TallyRow[] =>
+  rows.filter((r) => !project || r[0] === project)
 
 /** Whether a card's id, title, ref (as stored or as its label shows it), repo, model or project
  * holds the query. */
@@ -83,8 +95,9 @@ export function matches(c: Card, query: string): boolean {
 export const inProject = (cards: readonly Card[], project: string): Card[] =>
   cards.filter((c) => !project || c.project === project)
 
-export const projectsOf = (cards: readonly Card[]): string[] =>
-  [...new Set(cards.map((c) => c.project))].sort()
+/** The board's projects: those of `cards` and of the archive's counts. */
+export const projectsOf = (cards: readonly Card[], tally: Tally = NO_TALLY): string[] =>
+  [...new Set([...cards.map((c) => c.project), ...tally.counts.map((r) => r[0])])].sort()
 
 /** The repos a card names: its `repo` field, comma separated, compared without case. */
 export const reposOf = (c: Card): string[] =>
@@ -95,16 +108,19 @@ export const reposOf = (c: Card): string[] =>
 
 /** The project a workspace follows: the one whose cards name `repo` most often. `tied` lists the
  * projects that share the top count when no single one has it; no card naming the repo leaves both
- * empty. Every card counts, done and archived ones too. */
+ * empty. Every card counts: the active ones, and the done and archived ones through `tally`. */
 export function projectForRepo(
   cards: readonly Card[],
   repo: string | null | undefined,
+  tally: Tally = NO_TALLY,
 ): { project: string | null; tied: string[] } {
   const want = repo?.trim().toLowerCase()
   if (!want) return { project: null, tied: [] }
   const counts = new Map<string, number>()
   for (const c of cards)
     if (reposOf(c).includes(want)) counts.set(c.project, (counts.get(c.project) ?? 0) + 1)
+  for (const [p, named] of Object.entries(tally.repos))
+    if (Object.hasOwn(named, want)) counts.set(p, (counts.get(p) ?? 0) + named[want])
   const top = Math.max(0, ...counts.values())
   const best = [...counts]
     .filter(([, n]) => n === top && n > 0)
@@ -131,17 +147,20 @@ export type FollowSignal = 'folder' | 'repo' | 'family'
 export function projectForWorkspace(
   cards: readonly Card[],
   ws: { folder: string | null; repo: string | null },
+  tally: Tally = NO_TALLY,
 ): { project: string | null; tied: string[]; by: FollowSignal | null } {
-  const projects = projectsOf(cards)
+  const projects = projectsOf(cards, tally)
   const folder = ws.folder?.trim().toLowerCase()
   const named = folder ? projects.filter((p) => p.toLowerCase() === folder) : []
   if (named.length === 1) return { project: named[0], tied: [], by: 'folder' }
-  const byRepo = projectForRepo(cards, ws.repo)
+  const byRepo = projectForRepo(cards, ws.repo, tally)
   if (byRepo.project) return { ...byRepo, by: 'repo' }
   const family = ws.repo ? familyOf(ws.repo) : ''
   if (family) {
     const kin = new Set(projects.filter((p) => p.toLowerCase() === family))
     for (const c of cards) if (reposOf(c).some((r) => familyOf(r) === family)) kin.add(c.project)
+    for (const [p, named] of Object.entries(tally.repos))
+      if (Object.keys(named).some((r) => familyOf(r) === family)) kin.add(p)
     if (kin.size === 1) return { project: [...kin][0], tied: [], by: 'family' }
   }
   return { project: null, tied: byRepo.tied, by: null }
@@ -153,15 +172,23 @@ export function countBy(cards: readonly Card[]): Record<Status, number> {
   return n
 }
 
-/** Progress of the cards in scope: archived ones are shelved, so they count in neither part. */
-export function progress(cards: readonly Card[]): {
+/** Progress of the cards in scope, with the archive's `rows` in scope: archived cards are shelved,
+ * so they count in neither part. */
+export function progress(
+  cards: readonly Card[],
+  rows: readonly TallyRow[] = [],
+): {
   done: number
   total: number
   percent: number
   counts: Record<Status, number>
 } {
   const counts = countBy(cards)
-  const total = cards.length - counts.archived
+  for (const [, , done, archived] of rows) {
+    counts.done += done
+    counts.archived += archived
+  }
+  const total = cards.length + rows.reduce((n, r) => n + r[2] + r[3], 0) - counts.archived
   const done = counts.done
   return { done, total, percent: total ? Math.round((done / total) * 100) : 0, counts }
 }
@@ -246,18 +273,26 @@ export const PHASE_STATE_LABEL: Record<PhaseState, string> = {
 export const inPhase = (cards: readonly Card[], n: number): Card[] =>
   cards.filter((c) => c.phase === n)
 
-/** The steps of the phase row, in the project's order. The current phase is current even when its
- * cards are all done; any other phase is done once it has cards and each is done or archived. */
+/** The archive's rows in phase `n`; rows already placed (see placedRows). */
+export const rowsInPhase = (rows: readonly TallyRow[], n: number): TallyRow[] =>
+  rows.filter((r) => r[1] === n)
+
+/** The steps of the phase row, in the project's order, from the active `cards` and the archive's
+ * `rows`, both placed. The current phase is current even when its cards are all done; any other
+ * phase is done once it has cards and each is done or archived. */
 export function phaseSteps(
   phases: readonly Phase[],
   current: number | null,
   cards: readonly Card[],
+  rows: readonly TallyRow[] = [],
 ): PhaseStep[] {
   return phases.map((p) => {
     const mine = inPhase(cards, p.n)
-    const { done, total, percent } = progress(mine)
+    const theirs = rowsInPhase(rows, p.n)
+    const { done, total, percent } = progress(mine, theirs)
     const finished =
-      mine.length > 0 && mine.every((c) => c.status === 'done' || c.status === 'archived')
+      mine.length + theirs.length > 0 &&
+      mine.every((c) => c.status === 'done' || c.status === 'archived')
     return {
       ...p,
       state: p.n === current ? 'current' : finished ? 'done' : 'todo',
@@ -331,8 +366,9 @@ export function phasesInView(
   file: string,
   cards: readonly Card[],
   picked: string,
+  tally: Tally = NO_TALLY,
 ): PhasesInView {
-  const all = projectsOf(cards)
+  const all = projectsOf(cards, tally)
   const project = picked || (all.length === 1 ? all[0] : '')
   // Own keys only: a project named like an Object.prototype member (constructor) has no phases.
   const own =
@@ -352,6 +388,15 @@ export const phaseOf = (c: Card, v: PhasesInView): number | undefined =>
 /** `cards` with each one's phase as it counts (see phaseOf), for the steps' states and counts. */
 export const placed = (cards: readonly Card[], v: PhasesInView): Card[] =>
   cards.map((c) => (c.phase != null ? c : { ...c, phase: phaseOf(c, v) }))
+
+/** The archive's rows with each one's phase as it counts, as `placed` does for cards: a row without
+ * a phase, of the project in view, counts in the phase that project opens on. */
+export const placedRows = (rows: readonly TallyRow[], v: PhasesInView): TallyRow[] =>
+  rows.map((r) =>
+    r[1] != null || !v.project || r[0] !== v.project
+      ? r
+      : [r[0], defaultPhase(v.phases, v.current), r[2], r[3]],
+  )
 
 /** `choices` with `choice` remembered for `board`. */
 export const rememberPhase = (

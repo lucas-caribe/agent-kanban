@@ -21,7 +21,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, TEST_HOME } from './testenv'
+import { isolatedEnv, TEST_HOME, readBoardFile, rawBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -76,7 +76,7 @@ test(
     assert.deepEqual(JSON.parse(readFileSync(join(home, 'registry.json'), 'utf8')), {
       [root]: 'projects',
     })
-    assert.deepEqual(JSON.parse(readFileSync(board, 'utf8')).cards, [])
+    assert.deepEqual(readBoardFile(board).cards, [])
     assert.equal(
       JSON.parse(readFileSync(join(root, '.agent-kanban', 'Agent Kanban'), 'utf8')).root,
       root,
@@ -136,7 +136,7 @@ test('init keeps a board already in the store under that name', { skip }, () => 
   const made = kanban(home, root, ['init'])
   assert.equal(made.code, 0, made.err)
   assert.match(made.out, /kept the board already in the store under the name projects/)
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards, cards)
+  assert.deepEqual(readBoardFile(join(home, 'projects.json')).cards, cards)
 })
 
 test(
@@ -206,7 +206,7 @@ test(
       fixed.out,
       /started an empty board .*projects\.json: the registered one was missing/,
     )
-    assert.deepEqual(JSON.parse(readFileSync(board, 'utf8')).cards, [])
+    assert.deepEqual(readBoardFile(board).cards, [])
     const placeholder = join(root, '.agent-kanban', 'Agent Kanban')
     writeFileSync(placeholder, '{"root": "/elsewhere"}')
     const again = kanban(home, root, ['init'])
@@ -373,7 +373,7 @@ test(
       'orca-2\n',
     )
     assert.equal(kanban(home, root, ['note', 'orca-1', '--', '--help']).code, 0)
-    const cards = JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards
+    const cards = readBoardFile(join(home, 'projects.json')).cards
     assert.equal(cards[0].title, '-h')
     assert.match(cards[0].notes[0], / --help$/)
     assert.equal(cards[1].title, '--model x')
@@ -398,10 +398,10 @@ test(
     assert.equal(kanban(home, outside, ['--board=projects', 'note', 'orca-1', 'hi']).code, 0)
     // From another registered folder too: --board wins over the folder's own board.
     assert.equal(kanban(home, other, ['--board', 'projects', 'move', 'orca-1', 'review']).code, 0)
-    const card = JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards[0]
+    const card = readBoardFile(join(home, 'projects.json')).cards[0]
     assert.equal(card.status, 'review')
     assert.match(card.notes[0], / hi$/)
-    assert.deepEqual(JSON.parse(readFileSync(join(home, 'side.json'), 'utf8')).cards, [])
+    assert.deepEqual(readBoardFile(join(home, 'side.json')).cards, [])
     assert.match(
       kanban(home, outside, ['--board', 'projects', 'show', 'orca-1']).out,
       /^id: orca-1\n/,
@@ -459,10 +459,7 @@ test(
       kanban(home, outside, ['--board', 'projects', 'add', 'orca', '--', '--board', 'x']).out,
       'orca-1\n',
     )
-    assert.equal(
-      JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards[0].title,
-      '--board x',
-    )
+    assert.equal(readBoardFile(join(home, 'projects.json')).cards[0].title, '--board x')
   },
 )
 
@@ -768,6 +765,7 @@ test(
     // A board file named by KANBAN_FILE outside the store has no name to give.
     const loose = join(top, 'loose.json')
     writeFileSync(loose, readFileSync(join(home, 'projects.json')))
+    writeFileSync(`${loose}.archive`, readFileSync(join(home, 'projects.json.archive')))
     assert.match(
       kanban(home, top, ['show', 'orca-1'], loose).out,
       new RegExp(`\\nUpdate it with ${join(home, 'bin', 'kanban')} move orca-1 <status>, `),
@@ -880,13 +878,13 @@ test(
     const { home, root } = tree()
     assert.equal(kanban(home, root, ['init']).code, 0)
     const board = join(home, 'projects.json')
-    const data = JSON.parse(readFileSync(board, 'utf8'))
+    const data = readBoardFile(board)
     data.projects = { p: { phases: [{ n: 1 }], current: null } }
     writeFileSync(board, JSON.stringify(data))
-    const before = readFileSync(board, 'utf8')
+    const before = rawBoardFile(board)
     const r = kanban(home, root, ['phase', 'p', 'current', '1'])
     assert.equal(r.code, 1)
-    assert.equal(readFileSync(board, 'utf8'), before)
+    assert.equal(rawBoardFile(board), before)
   },
 )
 
@@ -929,11 +927,17 @@ test(
     assert.equal(kanban(home, root, ['add', 'orca', 'Four']).out, 'orca-3\n')
     const board = join(home, 'projects.json')
     const data = JSON.parse(readFileSync(board, 'utf8'))
-    data.cards.push({ id: 'orca-draft', project: 'orca', title: 'x', status: 'pending', notes: [] })
+    data.active.push({
+      id: 'orca-draft',
+      project: 'orca',
+      title: 'x',
+      status: 'pending',
+      notes: [],
+    })
     writeFileSync(board, JSON.stringify(data))
     const added = kanban(home, root, ['add', 'orca', 'Five'])
     assert.equal(added.out, 'orca-4\n', added.err)
-    const ids = JSON.parse(readFileSync(board, 'utf8')).cards.map((c: { id: string }) => c.id)
+    const ids = readBoardFile(board).cards.map((c: { id: string }) => c.id)
     assert.equal(new Set(ids).size, ids.length, ids.join(' '))
   },
 )
@@ -959,10 +963,7 @@ test('edit runs an EDITOR that has arguments and saves the edit', { skip }, () =
   const args = readFileSync(join(top, 'editor-args'), 'utf8').split('\n')
   assert.equal(args[0], '--wait')
   assert.notEqual(args[1], join(home, 'projects.json'), 'the editor gets a copy of the board')
-  assert.equal(
-    JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards[0].title,
-    'Edited',
-  )
+  assert.equal(readBoardFile(join(home, 'projects.json')).cards[0].title, 'Edited')
 })
 
 test(
@@ -984,7 +985,7 @@ test(
       r.err,
       /^kanban: the board changed while the editor was open; the board is unchanged, your edit is (\S+)/,
     )
-    const titles = JSON.parse(readFileSync(join(home, 'projects.json'), 'utf8')).cards.map(
+    const titles = readBoardFile(join(home, 'projects.json')).cards.map(
       (c: { title: string }) => c.title,
     )
     assert.deepEqual(titles, ['Original', 'Agent'])
@@ -1002,7 +1003,7 @@ test(
     assert.equal(kanban(home, root, ['init']).code, 0)
     assert.equal(kanban(home, root, ['add', 'orca', 'Original']).code, 0)
     const board = join(home, 'projects.json')
-    const before = readFileSync(board, 'utf8')
+    const before = rawBoardFile(board)
     const run = (body: string) =>
       kanban(home, root, ['edit'], undefined, { EDITOR: editorScript(top, body) })
     assert.equal(run('true').code, 0)
@@ -1012,7 +1013,7 @@ test(
     const broken = run('echo "{" > "$last"')
     assert.equal(broken.code, 1)
     assert.match(broken.err, /the edited board is not valid/)
-    assert.equal(readFileSync(board, 'utf8'), before)
+    assert.equal(rawBoardFile(board), before)
     const kept = /your edit is (\S+)/.exec(broken.err)![1]
     rmSync(dirname(kept), { recursive: true })
   },
@@ -1069,6 +1070,7 @@ test('the show footer names --board only for a board registered under that name'
   // A board file in the store that no folder is registered for is not a board --board can name.
   const loose = join(home, 'loose.json')
   copyFileSync(join(home, 'projects.json'), loose)
+  copyFileSync(join(home, 'projects.json.archive'), `${loose}.archive`)
   const out = kanban(home, root, ['show', 'orca-1'], loose)
   assert.equal(out.code, 0, out.err)
   assert.ok(!out.out.includes('--board'), out.out)
