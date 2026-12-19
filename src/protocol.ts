@@ -44,15 +44,13 @@ export interface Session {
 export type LiveState = 'working' | 'needs-you' | 'idle' | 'closed'
 
 /** One session's live state. `state` is null when the listing that would hold it failed: unknown,
- * never closed. `title`: Orca's title for it. `since`: when it entered that state, in ms since the epoch, when Orca says.
- * `reply`: the agent's last reply, only while it needs the person. */
+ * never closed. `title`: Orca's title for it. `since`: when it entered that state, in ms since the epoch, when Orca says. */
 export interface SessionLive {
   state: LiveState | null
   /** What Orca titles the session (a chat's title, a terminal agent's), as one line of at most
    * 200 characters (src/live.ts TITLE_MAX); absent when Orca gives none. */
   title?: string
   since?: number
-  reply?: string
 }
 
 /** The live state of every session on a board's cards (`kanban.sessions`), by session key

@@ -177,7 +177,6 @@ export function applyStatus(
       sessions[key] = was?.state === 'closed' ? was : { state: 'closed' }
       continue
     }
-    // A new state has no reply yet: the next poll brings the agent's last one.
     const next: SessionLive =
       was?.state === state
         ? was
