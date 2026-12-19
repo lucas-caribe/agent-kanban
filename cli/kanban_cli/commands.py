@@ -24,7 +24,6 @@ from kanban_cli.board import (
 )
 from kanban_cli.model import (
     FIELDS,
-    MODELS,
     PHASE_STATES,
     SESSION_VALUE_MAX,
     SIZES,
@@ -32,6 +31,7 @@ from kanban_cli.model import (
     caller_session,
     checked_deps,
     checked_description,
+    checked_model,
     checked_ref,
     checked_title,
     link_session,
@@ -144,8 +144,7 @@ def cmd_add(c):
     o, data = c.o, c.data
     project = c.rest[0]
     title = checked_title(" ".join(c.rest[1:]), "add")
-    if o.get("model") and o["model"] not in MODELS:
-        sys.exit(f"kanban: model is one of {', '.join(MODELS)}")
+    model = checked_model(o["model"]) if o.get("model") else None
     size = checked_size(o["size"]) if o.get("size") else None
     # A new card of a project with phases lands in the current one unless --phase names another.
     phase = (
@@ -162,7 +161,7 @@ def cmd_add(c):
         "title": title,
         "description": checked_description(o["description"]) if o.get("description") else None,
         "status": "pending",
-        "model": o.get("model"),
+        "model": model,
         "size": size,
         "ref": ref,
         "repo": o.get("repo"),
@@ -368,6 +367,8 @@ def cmd_set(c):
         value = checked_title(value, "set", cid)
     if field_name == "description":
         value = checked_description(value)
+    if field_name == "model":
+        value = checked_model(value)
     if field_name == "ref":
         value = checked_ref(value, "set", cid)
     if field_name == "size":
