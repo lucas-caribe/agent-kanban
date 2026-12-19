@@ -13,6 +13,7 @@ import {
 } from './sessions'
 import type {
   AgentsState,
+  ArchiveSummary,
   BoardRef,
   Bound,
   CardField,
@@ -56,7 +57,15 @@ export type State = {
   /** The board on screen; null with `cards` set means the workspace has none. */
   board: BoardRef | null
   workspace: Where['workspace']
+  /** The board's active cards (pending, progress, review, blocked); null until the first load. */
   cards: Card[] | null
+  /** What the board keeps about its archive: the counts and repos of its done and archived cards,
+   * and the archive's stamp. */
+  archive: ArchiveSummary
+  /** The done and archived cards (`kanban.archive`), loaded while the page shows them (see
+   * `wantArchive`); null until then. `archivedStamp` is the archive's stamp they were read at. */
+  archived: Card[] | null
+  archivedStamp: string
   /** The board's own `updated` stamp, as `kanban list --json` prints it. */
   updated: string
   /** The board's phases, for each project that has them. */
@@ -101,7 +110,12 @@ export type Closing = {
   rev: string | null
   changed: CardField[] | null
   gone: Card | null
+  /** The card as read on its own once a reload no longer lists it among the active ones and the
+   * board still holds it: closed elsewhere. */
+  closed: Card | null
 }
+
+const NO_ARCHIVE: ArchiveSummary = { counts: [], repos: {}, stamp: '' }
 
 /** Send to agent on the open card: the prompt the worker built, its targets in order and the one
  * picked (`choice`, a target's key); `loading` until the preview answers, `pending` while it sends.
@@ -161,6 +175,9 @@ export function createStore(
     board: null,
     workspace: null,
     cards: null,
+    archive: NO_ARCHIVE,
+    archived: null,
+    archivedStamp: '',
     updated: '',
     projects: {},
     mtime: 0,
@@ -223,13 +240,15 @@ export function createStore(
       if (state.cards && file !== (state.board?.file ?? null)) {
         resetDetail()
         state.live = NO_LIVE
+        dropArchive()
         onSwitch()
       }
       const k = state.closing
-      const seen = k ? cardOf(k.id) : undefined
+      const seen = k ? closingCard(k) : undefined
       state.board = answer.board ?? null
       state.workspace = answer.workspace ?? null
       state.cards = answer.cards
+      state.archive = answer.archive ?? NO_ARCHIVE
       state.statuses = answer.statuses?.length ? answer.statuses : STATUSES
       state.updated = String(answer.updated ?? '')
       state.projects = answer.projects ?? {}
@@ -250,9 +269,23 @@ export function createStore(
             }
           : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)
+      } else if (state.openId) {
+        // A done or archived card is not listed: it is read on its own.
+        void read(state.openId, false)
       }
-      // The dialog's card left the board: the dialog stays, with nothing to close, until Cancel.
-      if (k && state.closing === k) k.gone = byId(answer.cards, k.id) ? null : (seen ?? k.gone)
+      // The dialog's card left the active cards: closed elsewhere while the board still holds it,
+      // else gone, and the dialog stays, with nothing to close, until Cancel.
+      if (k && state.closing === k) {
+        if (byId(answer.cards, k.id)) {
+          k.gone = null
+          k.closed = null
+        } else {
+          // Shown as last seen until the read answers.
+          k.closed = k.closed ?? seen ?? null
+          await readClosing(k, seen)
+        }
+      }
+      syncArchive()
       void loadLive()
     } catch (e) {
       if (seq === loads) await dropIfSwitched(seq)
@@ -263,6 +296,89 @@ export function createStore(
     }
   }
 
+  /** The Close card dialog's card `k`, which the active cards no longer list: read on its own, it
+   * was closed elsewhere; not found, it is gone (`seen`: as it was before). */
+  async function readClosing(k: Closing, seen: Card | undefined): Promise<void> {
+    const board = state.board?.file
+    const card = board
+      ? await api
+          .request('kanban.show', { id: k.id, board })
+          .then((r: { card: Card }) => r.card)
+          .catch(() => null)
+      : null
+    if (state.closing !== k || state.board?.file !== board) return
+    k.closed = card ?? null
+    k.gone = card ? null : (seen ?? k.gone)
+    emit()
+  }
+
+  /** Whether the page shows done or archived cards (a group or column of them, or a search). */
+  let wanted = false
+  /** The stamp of the archive load out now, if any. */
+  let archiveOut: string | null = null
+  let archiveSeq = 0
+  function dropArchive(): void {
+    state.archived = null
+    state.archivedStamp = ''
+    archiveOut = null
+    archiveSeq++
+  }
+  /** Loads the archive while the page wants it and what is held is not the archive as it is now. */
+  function syncArchive(): void {
+    const stamp = state.archive.stamp
+    if (!wanted || !state.board || archiveOut === stamp) return
+    if (state.archived && state.archivedStamp === stamp) return
+    archiveOut = stamp
+    void loadArchive().catch((e) => {
+      state.error = message(e)
+      emit()
+    })
+  }
+  /** Every done and archived card, chunk by chunk (`kanban.archive`). A load whose chunks name
+   * different stamps (the archive changed during it) starts over. */
+  async function loadArchive(): Promise<void> {
+    const board = state.board?.file
+    const seq = ++archiveSeq
+    const current = () => seq === archiveSeq && state.board?.file === board
+    try {
+      for (let tries = 0; board && tries < 5; tries++) {
+        const cards: Card[] = []
+        let stamp: string | null = null
+        let offset: number | null = 0
+        while (offset !== null) {
+          const got = await api.request('kanban.archive', { board, offset })
+          if (!current()) return
+          if (stamp !== null && got.stamp !== stamp) break
+          stamp = String(got.stamp)
+          cards.push(...(got.cards as Card[]))
+          offset = got.next ?? null
+        }
+        if (offset !== null || stamp === null) continue
+        state.archived = cards
+        state.archivedStamp = stamp
+        emit()
+        void loadLive()
+        return
+      }
+    } finally {
+      if (current()) archiveOut = null
+    }
+  }
+
+  /** Every card the page holds: the active ones, then the done and archived ones once loaded. */
+  const everyCard = (): Card[] => [...(state.cards ?? []), ...(state.archived ?? [])]
+
+  /** The archived cards whose sessions the page shows: those loaded while the page shows them, and
+   * the open card when it is one of them. */
+  function archivedIds(): string[] {
+    const ids = wanted ? (state.archived ?? []).filter((c) => c.sessions?.length) : []
+    const open = state.detail
+    const out = ids.map((c) => c.id)
+    if (open && (open.status === 'done' || open.status === 'archived') && open.sessions?.length)
+      out.push(open.id)
+    return [...new Set(out)]
+  }
+
   /** A live-state read is out; `again`: the board changed meanwhile, so one more follows it. */
   let liveOut = false
   let liveAgain = false
@@ -270,14 +386,18 @@ export function createStore(
    * leaves what is on screen; the next poll asks again. */
   async function loadLive(): Promise<void> {
     const board = state.board
-    if (!board || !state.cards?.some((c) => c.sessions?.length)) return
+    const ids = archivedIds()
+    if (!board || !(ids.length || state.cards?.some((c) => c.sessions?.length))) return
     if (liveOut) {
       liveAgain = true
       return
     }
     liveOut = true
     try {
-      const got = (await api.request('kanban.sessions', { board: board.file })) as LiveSessions
+      const got = (await api.request(
+        'kanban.sessions',
+        ids.length ? { board: board.file, ids } : { board: board.file },
+      )) as LiveSessions
       if (state.board?.file !== board.file) return
       state.live = mergeLive(state.live, got)
       emit()
@@ -306,6 +426,8 @@ export function createStore(
     state.workspace = w.workspace ?? null
     state.live = NO_LIVE
     state.cards = null
+    state.archive = NO_ARCHIVE
+    dropArchive()
     state.updated = ''
     state.projects = {}
     state.mtime = 0
@@ -322,6 +444,7 @@ export function createStore(
     try {
       const card = (await api.request('kanban.show', board ? { id, board } : { id })).card as Card
       if (!current()) return
+      if (!card) throw new Error(`No card ${id}`)
       state.detail = card
     } catch (e) {
       if (!current()) return
@@ -471,9 +594,14 @@ export function createStore(
   }
 
   /** The card `id`: the open card when it is that one (its write's answer can be newer than the
-   * list), else the board's. */
+   * list), else the board's, active or loaded from the archive. */
   const cardOf = (id: string): Card | undefined =>
-    state.detail?.id === id ? state.detail : state.cards ? byId(state.cards, id) : undefined
+    state.detail?.id === id ? state.detail : byId(everyCard(), id)
+
+  /** The Close card dialog's card: closed elsewhere as read on its own, else the open card or the
+   * board's, else as it was before it left the board. */
+  const closingCard = (k: Closing): Card | undefined =>
+    k.closed ?? cardOf(k.id) ?? k.gone ?? undefined
 
   /** Opens the Close card dialog on card `id`, which is not done yet: not while a write runs or
    * another dialog is up. Nothing is written until the dialog's Close card. */
@@ -481,7 +609,14 @@ export function createStore(
     const c = cardOf(id)
     if (!c || !state.board || c.status === 'done' || gate.busy || state.moving) return false
     if (state.closing || state.sending || state.sent) return false
-    state.closing = { id, verdict: '', rev: c.rev ?? null, changed: null, gone: null }
+    state.closing = {
+      id,
+      verdict: '',
+      rev: c.rev ?? null,
+      changed: null,
+      gone: null,
+      closed: null,
+    }
     state.error = ''
     emit()
     return true
@@ -490,7 +625,7 @@ export function createStore(
   /** A card dropped on column `to`; `columns` are the ones on screen. A drop on Done opens the
    * Close card dialog, and the card stays where it was until the dialog closes it. */
   function drop(id: string, to: Status, columns: readonly Status[]): Promise<DropResult> {
-    const c = state.cards ? byId(state.cards, id) : undefined
+    const c = byId(everyCard(), id)
     const board = state.board?.file
     if (!c || !board) return Promise.resolve('refused')
     if (c.status === to) return Promise.resolve('same')
@@ -603,7 +738,7 @@ export function createStore(
     async close(): Promise<boolean> {
       const k = state.closing
       const board = state.board?.file
-      const c = k ? cardOf(k.id) : undefined
+      const c = k ? closingCard(k) : undefined
       if (!k || k.gone || !board || !c || c.status === 'done' || gate.busy || state.moving)
         return false
       const done = () => {
@@ -629,11 +764,20 @@ export function createStore(
     },
     drop,
     cardOf,
-    /** The card of the Close card dialog: the open card or the board's, else as it was before it
-     * left the board. */
+    /** The card of the Close card dialog (see closingCard). */
     closingCard(): Card | null {
       const k = state.closing
-      return k ? (cardOf(k.id) ?? k.gone) : null
+      return k ? (closingCard(k) ?? null) : null
+    },
+    /** Every card the page holds: the active ones, then the done and archived ones once loaded. */
+    everyCard,
+    /** Whether the page shows done or archived cards; while it does, the archive is loaded, and
+     * loaded again whenever it changes. */
+    wantArchive(on: boolean): void {
+      if (on === wanted) return
+      wanted = on
+      syncArchive()
+      if (on) void loadLive()
     },
     /** Send to agent: opens the send dialog on the open card's preview (the worker's prompt and
      * targets). A card whose send is still out opens it pending, so it cannot go out twice.
@@ -803,12 +947,12 @@ export function createStore(
     loadLive,
     /** Whether the page polls the live state: some session on the board is not known to be closed. */
     get needsLive(): boolean {
-      return !!state.board && needsLive(state.cards ?? [], state.live)
+      return !!state.board && needsLive(everyCard(), state.live)
     },
     /** `agent.status.changed`: a terminal session on the board takes its new state at once. A read
      * out now may answer from before the change, so one more read follows it. */
     agentStatus(e: StatusEvent): void {
-      const next = applyStatus(state.cards ?? [], state.live, e)
+      const next = applyStatus(everyCard(), state.live, e)
       if (!next) return
       if (
         liveOut &&

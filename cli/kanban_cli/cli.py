@@ -2,9 +2,10 @@
 
 import sys
 
+from kanban_cli.board import lock_board, open_board
 from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
 from kanban_cli.folders import init, link, unlink, where
-from kanban_cli.storage import find_file, load, lock_file, select_board
+from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
 
 WRITES = ("add", "move", "note", "close", "set", "phase", "session")
@@ -61,14 +62,14 @@ def refuse_board_flag(argv, head, board):
 
 
 def board_call(path, cmd, args, tail):
-    data = load(path)
+    board = open_board(path)
     as_json = cmd in ("list", "show") and "--json" in args
     if as_json:
         args = [a for a in args if a != "--json"]
     # Only list and add read flags; every other command takes its words as they are, so a note or
     # verdict may start with a dash or be exactly --json, -a, -p or -s.
     o, rest = opts(args) if cmd in ("list", "add") else ({}, args)
-    return Call(path, data, rest + tail, o, as_json)
+    return Call(path, board, rest + tail, o, as_json)
 
 
 def main(argv):
@@ -92,9 +93,9 @@ def main(argv):
         return where()
     path = find_file()
     cmd, args = (head[0], head[1:]) if head else ("", [])
-    if cmd in WRITES:
-        # Bound to a name so the lock is held until the process exits.
-        _lock = lock_file(path)
+    # A write holds the board's lock, a read shares it, until the process exits: a read of both
+    # files never sees a card halfway between them.
+    lock_board(path, cmd in WRITES)
     call = board_call(path, cmd, args, tail)
     if cmd in CARD_WRITES:
         note_caller(call, cmd)

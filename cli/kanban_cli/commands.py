@@ -12,6 +12,15 @@ import sys
 import tempfile
 from datetime import datetime
 
+from kanban_cli.board import (
+    FINISHED,
+    archive_path,
+    combined,
+    lock_board,
+    release_board,
+    save_board,
+    save_combined,
+)
 from kanban_cli.model import (
     FIELDS,
     MODELS,
@@ -19,7 +28,6 @@ from kanban_cli.model import (
     SESSION_VALUE_MAX,
     STATUSES,
     caller_session,
-    card,
     checked_description,
     checked_ref,
     checked_title,
@@ -29,7 +37,7 @@ from kanban_cli.model import (
     phase_states,
     phases_of,
 )
-from kanban_cli.storage import lock_file, read_registry, registered_at, save, valid_name
+from kanban_cli.storage import read_registry, registered_at, valid_name, write_json
 from kanban_cli.texts import DOC, PRIME, agent_cli, shown
 from kanban_cli.views import (
     listed,
@@ -42,11 +50,11 @@ from kanban_cli.views import (
 
 
 class Call:
-    """What a command gets: the board file, its loaded data, the words after the command, the
-    flags list and add read (o), and whether --json was given."""
+    """What a command gets: the board file, the board (board.py) and its active file's data, the
+    words after the command, the flags list and add read (o), and whether --json was given."""
 
-    def __init__(self, path, data, rest, o=None, as_json=False):
-        self.path, self.data, self.rest = path, data, rest
+    def __init__(self, path, board, rest, o=None, as_json=False):
+        self.path, self.board, self.data, self.rest = path, board, board.data, rest
         self.o, self.as_json = o or {}, as_json
 
 
@@ -64,29 +72,35 @@ def prime():
 
 
 def cmd_default(c):
-    print_in_flight(c.data)
+    print_in_flight(c.board)
 
 
 def cmd_list(c):
-    cards = listed(c.data, c.o, c.rest)
+    # Done and archived cards sit in the archive, read only for -a or a -s that names them.
+    status = c.o.get("s")
+    pool = [] if status in FINISHED else c.data["cards"]
+    if status in FINISHED or ("-a" in c.rest and status is None):
+        pool = pool + c.board.archive()
+    cards = listed(pool, c.o, c.rest)
     if c.as_json:
-        print_list_json(c.data, cards)
+        print_list_json(c.board, cards)
     else:
         print_cards(cards)
 
 
 def cmd_show(c):
     if c.as_json:
-        print_show_json(c.data, c.rest[0])
+        print_show_json(c.board, c.rest[0])
     else:
-        print_card(c.data, c.path, card(c.data, c.rest[0]))
+        print_card(c.data, c.path, c.board.card(c.rest[0]))
 
 
-def next_number(data, project):
-    """The number after the highest <project>-<n> id on the board. Every card counts, whatever its
-    project now is: a card moved to another project keeps its id."""
+def next_number(board, project):
+    """The number after the highest <project>-<n> id on the board, in either file. Every card
+    counts, whatever its project now is: a card moved to another project keeps its id."""
     taken = re.compile(re.escape(project) + r"-(\d+)")
-    nums = [int(m.group(1)) for x in data["cards"] if (m := taken.fullmatch(str(x.get("id", ""))))]
+    ids = [str(x.get("id", "")) for x in board.data["cards"]] + sorted(board.archived_ids())
+    nums = [int(m.group(1)) for x in ids if (m := taken.fullmatch(x))]
     return 1 + max(nums, default=0)
 
 
@@ -103,7 +117,7 @@ def cmd_add(c):
         else phases_of(data, project)["current"]
     )
     ref = checked_ref(o["ref"], "add") if o.get("ref") else None
-    n = next_number(data, project)
+    n = next_number(c.board, project)
     new = {
         "id": f"{project}-{n}",
         "project": project,
@@ -120,21 +134,21 @@ def cmd_add(c):
         "notes": [],
     }
     data["cards"].append({k: v for k, v in new.items() if v not in (None, "")})
-    save(c.path, data)
+    save_board(c.board)
     print(new["id"])
 
 
 def cmd_move(c):
     if c.rest[1] not in STATUSES:
         sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
-    target = card(c.data, c.rest[0])
+    target = c.board.card(c.rest[0])
     target["status"] = c.rest[1]
-    save(c.path, c.data)
+    save_board(c.board)
     print(f"{target['id']}: {c.rest[1]}")
 
 
 def append_note(c, cmd, prefix):
-    target = card(c.data, c.rest[0])
+    target = c.board.card(c.rest[0])
     text = " ".join(c.rest[1:])
     if not text.strip():
         sys.exit(f"kanban: {cmd} needs a text")
@@ -148,7 +162,7 @@ def add_dated(target, text):
 
 def cmd_note(c):
     target = append_note(c, "note", "")
-    save(c.path, c.data)
+    save_board(c.board)
     print(f"{target['id']}: noted")
 
 
@@ -157,10 +171,10 @@ def cmd_close(c):
     if verdict.strip():
         target = append_note(c, "close", "closed: ")
     else:
-        target = card(c.data, c.rest[0])
+        target = c.board.card(c.rest[0])
         add_dated(target, "closed")
     target["status"] = "done"
-    save(c.path, c.data)
+    save_board(c.board)
     print(f"{target['id']}: done")
 
 
@@ -169,7 +183,7 @@ def note_caller(c, cmd):
     card's entry for that session gets the keys it lacks, and a move to progress adds an entry when
     the card has none. Outside Orca, or for a card the command will refuse, it does nothing."""
     session = caller_session(os.environ)
-    target = next((x for x in c.data["cards"] if c.rest and x.get("id") == c.rest[0]), None)
+    target = c.board.find(c.rest[0]) if c.rest else None
     if session and target is not None:
         picked = cmd == "move" and c.rest[1:2] == ["progress"]
         link_session(target, session, "picked-up", picked)
@@ -224,13 +238,13 @@ def cmd_session(c):
     alone only moves the card."""
     if not c.rest:
         sys.exit(f"kanban: session needs a card id\n{SESSION_USAGE}")
-    target = card(c.data, c.rest[0])
+    target = c.board.card(c.rest[0])
     session, progress = session_args(c.rest[1:])
     if session:
         link_session(target, session, "sent", True)
     if progress and target["status"] in ("pending", "blocked", "review"):
         target["status"] = "progress"
-    save(c.path, c.data)
+    save_board(c.board)
 
 
 def set_phase(data, target, value):
@@ -257,7 +271,7 @@ def cmd_set(c):
     cid, field_name, value = c.rest[0], c.rest[1], " ".join(c.rest[2:])
     if field_name not in FIELDS:
         sys.exit(f"kanban: field is one of {', '.join(FIELDS)}")
-    target = card(c.data, cid)
+    target = c.board.card(cid)
     if field_name == "title":
         value = checked_title(value, "set", cid)
     if field_name == "description":
@@ -268,14 +282,14 @@ def cmd_set(c):
         set_phase(c.data, target, value)
     else:
         set_plain(target, cid, field_name, value)
-    save(c.path, c.data)
+    save_board(c.board)
 
 
 PHASE_USAGE = "usage: kanban phase <project> [add <name> | rename <p> <name> | current <p>]"
 
 
-def phase_list(data, project):
-    rows = phase_states(data, project)
+def phase_list(board, project):
+    rows = phase_states(board.data, project, board.summary()["counts"])
     if not rows:
         print(f"kanban: project {project} has no phases (kanban phase {project} add <name>)")
     for p, state, done, total in rows:
@@ -299,13 +313,14 @@ def phase_rename(data, project, ph, rest):
     next(p for p in ph["phases"] if p["n"] == n)["name"] = name
 
 
-def phase_cmd(data, args):
+def phase_cmd(board, args):
     """kanban phase <project> [add <name> | rename <p> <name> | current <p>]; True when it changed the board."""
     if not args or not valid_name(args[0]):
         sys.exit(PHASE_USAGE)
     project, sub, rest = args[0], (args[1] if len(args) > 1 else ""), args[2:]
+    data = board.data
     if sub == "":
-        phase_list(data, project)
+        phase_list(board, project)
         return False
     ph = data.setdefault("projects", {}).setdefault(project, {"phases": [], "current": None})
     ph.setdefault("phases", [])
@@ -323,8 +338,8 @@ def phase_cmd(data, args):
 
 
 def cmd_phase(c):
-    if phase_cmd(c.data, c.rest):
-        save(c.path, c.data)
+    if phase_cmd(c.board, c.rest):
+        save_board(c.board)
 
 
 def edit_command():
@@ -337,13 +352,18 @@ def edit_command():
 
 
 def cmd_edit(c):
-    """Edits a copy of the board. The board is replaced on save only if it is the one the copy was
-    taken from, so a write made while the editor was open is never overwritten."""
+    """Edits the whole board as one file, every card under "cards". On save each card goes to the
+    file its status belongs in, and only if neither file changed while the editor was open, so a
+    write made meanwhile is never overwritten."""
     folder = tempfile.mkdtemp(prefix="kanban-edit-")
     copy = os.path.join(folder, os.path.basename(c.path))
-    shutil.copy2(c.path, copy)
+    whole = combined(c.board)
+    write_json(copy, whole, ".edit.")
     original = os.path.join(folder, "original")
-    shutil.copy2(c.path, original)
+    shutil.copy2(copy, original)
+    stamp = snapshot(c.path)
+    # No lock while the editor is open: the snapshot tells whether a write came in meanwhile.
+    release_board(c.path)
     try:
         status = subprocess.call(edit_command() + [copy])
     except OSError as e:
@@ -360,22 +380,31 @@ def cmd_edit(c):
             edited = json.load(f)
         if not isinstance(edited, dict) or not isinstance(edited.get("cards"), list):
             raise ValueError('no "cards" list')
+        if not all(
+            isinstance(x, dict) and isinstance(x.get("status"), str) for x in edited["cards"]
+        ):
+            raise ValueError("a card without a status")
     except ValueError as e:
         sys.exit(
             f"kanban: the edited board is not valid ({e}); the board is unchanged, your edit is {copy}"
         )
-    lock = lock_file(c.path)
-    try:
-        if not filecmp.cmp(c.path, original, shallow=False):
-            sys.exit(
-                f"kanban: the board changed while the editor was open; the board is unchanged, "
-                f"your edit is {copy} (apply it again on the current board)"
-            )
-        shutil.copymode(c.path, copy)
-        os.replace(copy, c.path)
-    finally:
-        lock.close()
+    lock_board(c.path, True)
+    if snapshot(c.path) != stamp:
+        sys.exit(
+            f"kanban: the board changed while the editor was open; the board is unchanged, "
+            f"your edit is {copy} (apply it again on the current board)"
+        )
+    save_combined(c.path, edited)
     shutil.rmtree(folder)
+
+
+def snapshot(path):
+    """Both files' bytes, to tell whether the board changed."""
+    out = []
+    for p in (path, archive_path(path)):
+        with open(p, "rb") as f:
+            out.append(f.read())
+    return out
 
 
 def cmd_unknown(c):

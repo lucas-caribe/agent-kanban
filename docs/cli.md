@@ -17,7 +17,11 @@ kanban -h                                  # every command
 
 ## Where boards live
 
-Boards live outside the workspaces, in `~/.local/share/agent-kanban` (`$KANBAN_HOME` overrides it). Each board file has a `.lock` beside it.
+Boards live outside the workspaces, in `~/.local/share/agent-kanban` (`$KANBAN_HOME` overrides it). A board is two files: `<name>.json` holds its pending, progress, review and blocked cards, its projects' phases and a summary of the archive (the ids, counts and repos of its finished cards), and `<name>.json.archive` beside it holds its done and archived cards. `close` and a `move` to done or archived put a card in the archive, and a move to any other status brings it back. Plain `list` and the default view read only the first file, so they stay fast however many cards a board has finished; `show`, `list -a` and `list -s done` read the archive too. A board named by `KANBAN_FILE` has its archive at that path plus `.archive`. Each board has a `.lock` beside it: a write holds it and a read shares it.
+
+Both files carry a format number, and a CLI refuses a format newer than it knows. A board kept in one file, as Agent Kanban wrote them before, moves to two files on the first command that uses it: the cards are counted and their ids compared before anything is replaced, and the old file stays as `<name>.json.migrated`. A board file in the one-file format beside an archive it was not split into, such as an empty board put back by an older `kanban init`, is refused and left as it is; the message names the files to merge by hand. An older Agent Kanban fails on a board in two files with `KeyError: 'cards'`, and changes nothing but a phase's name, number or current mark.
+
+`kanban edit` opens the whole board as one file, every card under `cards`, and on save puts each card in the file its status belongs in.
 
 `kanban link <name>` lets a folder outside the board's first one use it too, such as another repo or a worktree elsewhere. `link` refuses what `init` refuses: a folder already registered, and one under a registered folder unless `--nested`. It also refuses a board name that is not registered.
 

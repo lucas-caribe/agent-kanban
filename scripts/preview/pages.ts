@@ -82,6 +82,32 @@ const cards = [
   card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict: verdictText }),
   card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }),
 ]
+// The board with an archived card, for the Archived column and the All tab.
+const withArchived = [
+  ...cards,
+  card('web-10', 'archived', { title: 'Magic link sign-in', ref: REF.key }),
+]
+// The board in two phases: the done cards and the sign-in page in the first, the rest in the second.
+const phaseList = [
+  { n: 1, name: 'Sign-in' },
+  { n: 2, name: 'Account settings' },
+]
+const phasedCards = cards.map((c) => ({
+  ...c,
+  phase: c.status === 'done' || c.id === 'web-1' ? 1 : 2,
+}))
+// A card whose dep and parent sit in the archive, not loaded: the detail names them from linkCards.
+const archivedDepsCard = card('web-4', 'pending', {
+  title: 'Settings page',
+  ref: REF.ticketUrl,
+  deps: ['web-11'],
+  parent: 'web-12',
+  unmet: [],
+  linkCards: [
+    { id: 'web-11', title: 'Session store', status: 'done' },
+    { id: 'web-12', title: 'Account area', status: 'archived' },
+  ],
+})
 // A board long enough to scroll in the sidebar, for the header stuck over the list.
 const longCards = Array.from({ length: 30 }, (_, i) =>
   card(`web-${i + 20}`, (['progress', 'pending', 'review', 'done'] as const)[i % 4], {
@@ -382,7 +408,11 @@ export function builders(cssUrl: string) {
     /** The phases of the project in view, the current one and the one picked: draws the step row
      * and the phase's bar, and keeps only that phase's cards. */
     phases?: { list: Phase[]; current: number; choice: PhaseChoice }
+    /** The archive is still loading: the done and archived lists show their count from the board's
+     * summary and wait for their cards. */
+    archiveLoading?: boolean
   }
+  const finished = (s: Status) => s === 'done' || s === 'archived'
   /** The cards the picked phase shows. */
   const scoped = (all: Card[], load: Load): Card[] => {
     const choice = load.phases?.choice
@@ -479,17 +509,25 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )
     } else {
-      const shown = scoped(all, load).filter((c) => matches(c, query))
+      const inScope = scoped(all, load).filter((c) => matches(c, query))
+      // Until the archive loads, its counts come from the summary and its rows are on the way.
+      const shown = load.archiveLoading ? inScope.filter((c) => !finished(c.status)) : inScope
+      const count = (s: Status) => inScope.filter((c) => c.status === s).length
       const shownCounts = Object.fromEntries(
-        TABS.map((t) => [t.id, shown.filter((c) => t.statuses.includes(c.status)).length]),
+        TABS.map((t) => [t.id, t.statuses.reduce((n, s) => n + count(s), 0)]),
       ) as Record<Tab, number>
       h = fill(h, 'tabs', v.tabsHtml(tab, shownCounts))
-      const groups = TABS.find((t) => t.id === tab)!
-        .statuses.map((s) => [s, shown.filter((c) => c.status === s)] as const)
+      const statuses = TABS.find((t) => t.id === tab)!.statuses
+      const groups = statuses
+        .map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
         .map(([s, l]) => v.groupHtml(all, s, l, { ...opts, live: liveOn }))
       listed = groups.length > 0
-      list = listed ? groups.join('') : v.emptyHtml(all.length ? tab : null, query)
+      const waiting = !!load.archiveLoading && statuses.some((s) => finished(s) && count(s) > 0)
+      list =
+        listed || waiting
+          ? groups.join('') + (waiting ? v.skeletonHtml('rows') : '')
+          : v.emptyHtml(all.length ? tab : null, query)
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
     }
     h = fill(h, 'list', list)
@@ -534,6 +572,7 @@ export function builders(cssUrl: string) {
     focus,
     live: liveOn,
     foot = {},
+    archived: archivedOn = false,
     ...load
   }: Load & {
     /** The no-board screen's Turn on step: the skill's state, a write running, its error. */
@@ -545,9 +584,17 @@ export function builders(cssUrl: string) {
     dialog?: string
     focus?: Focus
     live?: LiveSessions
+    /** The Archived column is on. */
+    archived?: boolean
   }) => {
     const all = load.cards === undefined ? cards : load.cards
     let h = header(shell('kanban'), load)
+    if (archivedOn)
+      h = swap(
+        h,
+        '<input id="archived" type="checkbox" />',
+        '<input id="archived" type="checkbox" checked />',
+      )
     const noBoard = all !== null && load.board === false
     h = fill(h, 'updated', all && !noBoard ? 'Updated today 11:18' : '')
     if (noBoard) h = swap(h, 'id="search"', 'id="search" disabled')
@@ -564,20 +611,20 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )}</div>`
     } else {
-      const columns = (['pending', 'progress', 'review', 'blocked', 'done'] as const)
-        .map((s) =>
-          v.columnHtml(
-            all,
-            s,
-            scoped(all, load).filter((c) => c.status === s),
-            {
-              ...opts,
-              live: liveOn,
-              openId: open || null,
-              collapsed: folded.includes(s),
-            },
-          ),
-        )
+      const statuses: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
+      if (archivedOn) statuses.push('archived')
+      const columns = statuses
+        .map((s) => {
+          const list = scoped(all, load).filter((c) => c.status === s)
+          const waiting = load.archiveLoading && finished(s)
+          return v.columnHtml(all, s, waiting ? [] : list, {
+            ...opts,
+            live: liveOn,
+            openId: open || null,
+            collapsed: folded.includes(s),
+            ...(waiting ? { count: list.length, loading: !folded.includes(s) } : {}),
+          })
+        })
         .join('')
       board = `<div class="columns">${columns}</div>`
     }
@@ -1027,6 +1074,39 @@ export function renderPages(cssUrl: string): Page[] {
     ].flatMap(themed),
     // Sidebar list and search.
     page('sidebar-list', 360, 900, 'class="group', sidebar({})),
+    page('sidebar-done', 360, 700, 'data-status="done"', sidebar({ tab: 'done' })),
+    page(
+      'sidebar-phases',
+      360,
+      700,
+      'class="ph-track',
+      sidebar({
+        tab: 'all',
+        cards: phasedCards,
+        phases: { list: phaseList, current: 2, choice: 2 },
+      }),
+    ),
+    page(
+      'sidebar-done-loading',
+      360,
+      700,
+      'class="skeleton"',
+      sidebar({ tab: 'done', archiveLoading: true }),
+    ),
+    page(
+      'sidebar-all',
+      360,
+      900,
+      'data-status="archived"',
+      sidebar({ tab: 'all', cards: withArchived }),
+    ),
+    page(
+      'sidebar-search-done',
+      360,
+      700,
+      'data-status="done"',
+      sidebar({ tab: 'all', query: 'login', focus: { id: 'search', value: 'login' } }),
+    ),
     page(
       'sidebar-search-focus',
       360,
@@ -1442,6 +1522,36 @@ export function renderPages(cssUrl: string): Page[] {
           surface: 'tab',
         }),
       }),
+    ),
+    // The archive: Archived on, and the done lists while the archive loads (counts from the summary).
+    page(
+      'tab-archived',
+      1700,
+      800,
+      'data-status="archived"',
+      tab({ cards: withArchived, archived: true }),
+    ),
+    page('tab-done-loading', 1280, 800, 'class="sk-card"', tab({ archiveLoading: true })),
+    page(
+      'tab-phases',
+      1280,
+      800,
+      'class="ph-track',
+      tab({ cards: phasedCards, phases: { list: phaseList, current: 2, choice: 1 } }),
+    ),
+    page(
+      'tab-done-folded-summary',
+      1280,
+      800,
+      '2 cards hidden',
+      tab({ archiveLoading: true, folded: ['done'] }),
+    ),
+    page(
+      'tab-detail-archived-deps',
+      1280,
+      800,
+      'title="Session store"',
+      tab({ open: 'web-4', detail: d(archivedDepsCard, { surface: 'tab' }) }),
     ),
     page('tab-loading', 1280, 500, 'aria-busy="true"', tab({ cards: null, loading: true })),
     page(

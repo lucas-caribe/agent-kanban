@@ -426,6 +426,7 @@ test('a drop on Done opens the Close card dialog, the card staying put; Close ca
     rev: null,
     changed: null,
     gone: null,
+    closed: null,
   })
   assert.equal(store.state.moving, null)
   assert.deepEqual(sent, [])
@@ -484,6 +485,7 @@ test('a failed close puts the card back and keeps the dialog open with the verdi
     rev: null,
     changed: null,
     gone: null,
+    closed: null,
   })
   assert.equal(store.state.moving, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-2')?.status, 'review')
@@ -662,6 +664,7 @@ test("one Close card dialog for the detail's button, its status row's Done and a
     rev: null,
     changed: null,
     gone: null,
+    closed: null,
   })
   assert.equal(store.state.detail?.status, 'pending')
   // While it is up, no other way to Done, drop, send or other dialog starts.
@@ -678,6 +681,7 @@ test("one Close card dialog for the detail's button, its status row's Done and a
     rev: null,
     changed: null,
     gone: null,
+    closed: null,
   })
   assert.equal(await store.close(), true)
   assert.deepEqual(sent, [
@@ -1607,4 +1611,142 @@ test('a send outcome belongs to its board: another board with the same card id d
   assert.equal(store.state.board?.file, B.file)
   await store.open('web-1')
   assert.equal(sentOf(store)?.id, 'web-1')
+})
+
+/** A stand-in worker for a board whose done and archived cards sit in its archive: `active` is what
+ * kanban.list answers, `archived` what kanban.archive answers, `chunk` cards at a time, with `stamp`. */
+function archiveBoard() {
+  const o = {
+    active: [card('web-1', 'review'), card('web-2', 'pending')],
+    archived: [card('web-3', 'done'), card('web-4', 'archived'), card('web-5', 'done')],
+    stamp: 's1',
+    chunk: 2,
+    /** Changes the archive between the first and the second chunk of the next load, once. */
+    midLoad: null as null | (() => void),
+    asked: [] as { name: string; input: any }[],
+  }
+  const store = createStore({
+    request: async (name, input: any) => {
+      o.asked.push({ name, input })
+      if (name === 'kanban.list')
+        return {
+          updated: 'u',
+          mtime: o.stamp,
+          cards: o.active,
+          archive: { counts: [['web', null, 2, 1]], repos: {}, stamp: o.stamp },
+          board: B,
+        }
+      if (name === 'kanban.archive') {
+        const stamp = o.stamp
+        if (input.offset > 0 && o.midLoad) {
+          o.midLoad()
+          o.midLoad = null
+        }
+        const next = input.offset + o.chunk
+        return {
+          stamp: input.offset > 0 ? o.stamp : stamp,
+          cards: o.archived.slice(input.offset, next),
+          total: o.archived.length,
+          next: next < o.archived.length ? next : null,
+        }
+      }
+      if (name === 'kanban.show') {
+        const found = [...o.active, ...o.archived].find((c) => c.id === input.id)
+        if (!found) throw new Error(`No card ${input.id}`)
+        return { card: found }
+      }
+      if (name === 'kanban.sessions') return { sessions: {}, workspaces: {} }
+      throw new Error(`unexpected ${name}`)
+    },
+  })
+  const archiveCalls = () => o.asked.filter((a) => a.name === 'kanban.archive').length
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+  return { store, o, archiveCalls, settle }
+}
+
+test('the archive loads only while the page shows it, chunk by chunk, and again when its stamp moves', async () => {
+  const { store, o, archiveCalls, settle } = archiveBoard()
+  await store.load()
+  assert.deepEqual(
+    store.state.cards?.map((c) => c.id),
+    ['web-1', 'web-2'],
+  )
+  assert.deepEqual(store.state.archive.counts, [['web', null, 2, 1]])
+  await settle()
+  assert.equal(archiveCalls(), 0)
+  assert.equal(store.state.archived === null, true)
+  store.wantArchive(true)
+  await settle()
+  assert.deepEqual(
+    store.state.archived?.map((c) => c.id),
+    ['web-3', 'web-4', 'web-5'],
+  )
+  assert.equal(archiveCalls(), 2)
+  assert.deepEqual(
+    store.everyCard().map((c) => c.id),
+    ['web-1', 'web-2', 'web-3', 'web-4', 'web-5'],
+  )
+  // A reload with the same stamp keeps what is loaded.
+  await store.load()
+  await settle()
+  assert.equal(archiveCalls(), 2)
+  // A new stamp loads it again while it is shown, and not while it is not.
+  o.archived = [...o.archived, card('web-6', 'done')]
+  o.stamp = 's2'
+  store.wantArchive(false)
+  await store.load()
+  await settle()
+  assert.equal(archiveCalls(), 2)
+  store.wantArchive(true)
+  await settle()
+  assert.equal(store.state.archived?.length, 4)
+  assert.equal(store.state.archivedStamp, 's2')
+})
+
+test('a load whose chunks name different stamps starts over', async () => {
+  const { store, o, settle } = archiveBoard()
+  await store.load()
+  o.midLoad = () => {
+    o.archived = [card('web-7', 'done'), ...o.archived]
+    o.stamp = 's2'
+  }
+  store.wantArchive(true)
+  await settle()
+  await settle()
+  assert.equal(store.state.archivedStamp, 's2')
+  assert.deepEqual(
+    store.state.archived?.map((c) => c.id),
+    ['web-7', 'web-3', 'web-4', 'web-5'],
+  )
+})
+
+test('a card in the archive opens, is read again on each reload, and drops back to its column', async () => {
+  const { store, o, settle } = archiveBoard()
+  await store.load()
+  store.wantArchive(true)
+  await settle()
+  await store.open('web-3')
+  assert.equal(store.state.detail?.status, 'done')
+  o.archived = o.archived.map((c) => (c.id === 'web-3' ? { ...c, title: 'Renamed' } : c))
+  await store.load()
+  await settle()
+  assert.equal(store.state.detail?.title, 'Renamed')
+  assert.equal(store.cardOf('web-4')?.status, 'archived')
+})
+
+test('a Close card dialog whose card closed elsewhere shows it Done, read on its own once the active cards no longer list it', async () => {
+  const { store, o } = archiveBoard()
+  await store.load()
+  assert.equal(store.startClose('web-2'), true)
+  store.state.closing!.verdict = 'Checked.'
+  o.active = [card('web-1', 'review')]
+  o.archived = [...o.archived, card('web-2', 'done', { verdict: 'Closed by an agent.' })]
+  await store.load()
+  assert.equal(store.state.closing?.gone === null, true)
+  assert.equal(store.closingCard()?.status, 'done')
+  assert.equal(await store.close(), false)
+  // Removed from the board altogether: gone, as last seen.
+  o.archived = o.archived.filter((c) => c.id !== 'web-2')
+  await store.load()
+  assert.equal(store.state.closing?.gone?.id, 'web-2')
 })

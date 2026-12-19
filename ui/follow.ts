@@ -3,7 +3,14 @@
 // repo family names (ui/model.ts projectForWorkspace), or none, and a pick by hand holds until the
 // workspace changes again. The tab never follows focus by itself: it shows what the panel or a pick
 // by hand on either surface saved.
-import { projectForWorkspace, projectsOf, type Card, type FollowSignal } from './model'
+import {
+  NO_TALLY,
+  projectForWorkspace,
+  projectsOf,
+  type Card,
+  type FollowSignal,
+  type Tally,
+} from './model'
 
 /** The explicit "All projects" pick. */
 export const ALL = '*'
@@ -34,12 +41,13 @@ export const isFollow = (v: unknown): v is Follow => {
 }
 
 /** What a loaded answer says about focus: the focused workspace's root, repo and first folder below
- * the board's root, the cards, and whether the workspace has a board. */
+ * the board's root, the active cards and the archive's tally, and whether the workspace has a board. */
 export type Seen = {
   root: string | null
   repo: string | null
   folder?: string | null
   cards: readonly Card[]
+  tally?: Tally
   board: boolean
 }
 
@@ -66,9 +74,10 @@ export function createPick(
       }
       if (s.root === followed) return false
       followed = s.root
-      const several = s.board && projectsOf(s.cards).length > 1
+      const tally = s.tally ?? NO_TALLY
+      const several = s.board && projectsOf(s.cards, tally).length > 1
       const found = several
-        ? projectForWorkspace(s.cards, { folder: s.folder ?? null, repo: s.repo })
+        ? projectForWorkspace(s.cards, { folder: s.folder ?? null, repo: s.repo }, tally)
         : { project: null, tied: [], by: null }
       pick = {
         root: s.root,
@@ -87,15 +96,19 @@ export function createPick(
     replace(next: Follow): void {
       pick = { ...next }
     },
-    /** The project in view: the pick while these cards have it; else every project. */
-    project(cards: readonly Card[] | null): string {
+    /** The project in view: the pick while the board (these cards and the archive's tally) has it;
+     * else every project. */
+    project(cards: readonly Card[] | null, tally: Tally = NO_TALLY): string {
       if (pick.project === ALL) return ''
-      return cards?.some((c) => c.project === pick.project) ? pick.project : ''
+      return cards && projectsOf(cards, tally).includes(pick.project) ? pick.project : ''
     },
     /** The panel waits for a pick: its workspace's repo picked no project of a board with several. */
-    waiting(cards: readonly Card[] | null, board: boolean): boolean {
+    waiting(cards: readonly Card[] | null, board: boolean, tally: Tally = NO_TALLY): boolean {
       return (
-        surface === 'sidebar' && board && pick.project === '' && projectsOf(cards ?? []).length > 1
+        surface === 'sidebar' &&
+        board &&
+        pick.project === '' &&
+        projectsOf(cards ?? [], tally).length > 1
       )
     },
   }

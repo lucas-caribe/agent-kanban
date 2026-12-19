@@ -10,8 +10,9 @@ ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))
 
 DOC = """A personal task board kept in a central store (~/.local/share/agent-kanban, or $KANBAN_HOME).
 
-The store holds registry.json (each registered folder and its board's name) and one <name>.json
-per board; a board may have several registered folders (kanban link). The board is the one named by --board, else $KANBAN_FILE, else the one registered for
+The store holds registry.json (each registered folder and its board's name) and, per board,
+<name>.json with its pending, progress, review and blocked cards and <name>.json.archive with its
+done and archived cards; a board may have several registered folders (kanban link). The board is the one named by --board, else $KANBAN_FILE, else the one registered for
 the nearest folder at or above the current directory. Every edit goes through this command; notes
 append, never replace.
 
@@ -37,7 +38,7 @@ append, never replace.
                                          what the Orca panel runs after Send to agent: records the
                                          Orca session on the card; --progress also moves a pending,
                                          blocked or review card to progress (alone, it only moves it)
-  kanban edit                            open the file in $EDITOR
+  kanban edit                            open the whole board, both files as one, in $EDITOR
   kanban where                           the registered folder, the board's name and its file
   kanban prime                           the guide for agents: what a board is, when and how to use it
   kanban init [name] [--nested]          register this folder with a new board (name: the folder's

@@ -24,6 +24,7 @@ import { promisify } from 'node:util'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type {
   AgentsState,
+  ArchiveSummary,
   BoardRef,
   Card,
   LiveSessions,
@@ -97,6 +98,11 @@ type Failure = Error & {
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 const MAX_TEXT = 4000
+/** How much of the archive one `kanban.archive` answer carries, in characters of JSON: well under
+ * Orca's 1 MiB cap on an answer. */
+const ARCHIVE_CHUNK = 512 * 1024
+/** The most archived card ids one `kanban.sessions` request names. */
+const MAX_IDS = 100_000
 const MAX_REV = 64
 /** The CLI waits up to 30 s for the board lock; allow for that and its page rebuild. */
 export const CLI_TIMEOUT_MS = 45_000
@@ -421,25 +427,29 @@ export default function activate(
     updated: string
     cards: Card[]
     projects?: Record<string, ProjectPhases>
+    archive: Omit<ArchiveSummary, 'stamp'>
   }
-  /** What the board file looked like at a read: the cache key. The file's nanosecond mtime, so a
-   * change is never mistaken for the read already held. A missing file is its own stamp. */
-  const stampOf = (b: Resolved): string => {
+  /** What a file looked like at a read: the cache key. The file's nanosecond mtime, so a change is
+   * never mistaken for the read already held. A missing file is its own stamp. */
+  const stampOfFile = (file: string): string => {
     try {
-      return String(statSync(b.file, { bigint: true }).mtimeNs)
+      return String(statSync(file, { bigint: true }).mtimeNs)
     } catch {
       return '-'
     }
   }
+  const stampOf = (b: Resolved): string => stampOfFile(b.file)
+  /** The board's archive file (done and archived cards), beside its board file. */
+  const archiveFile = (b: Resolved): string => `${b.file}.archive`
   /** One read per board file and stamp: concurrent and back-to-back lists (the panel and the tab, a
    * write's follow-up) share its promise. A failed read is not kept. */
   const reads = new Map<string, { stamp: string; read: Promise<Listed> }>()
   async function readBoard(b: Resolved): Promise<Listed> {
     if (!existsSync(b.file))
       throw new Error(`Board ${b.name} for ${b.root} is missing; run kanban init there`)
-    return mapKanban((await board(b.file, ['list', '--json', '-a'])) as KanbanJson)
+    return mapKanban((await board(b.file, ['list', '--json'])) as KanbanJson)
   }
-  /** Every card of a board. */
+  /** The active cards of a board, and what it keeps about its archive. */
   function listOf(b: Resolved): Promise<Listed> {
     const stamp = stampOf(b)
     const held = reads.get(b.file)
@@ -451,6 +461,25 @@ export default function activate(
       if (reads.get(b.file) === entry) reads.delete(b.file)
     })
     return read
+  }
+  /** The done and archived cards of a board, one read per archive file and stamp, like listOf. */
+  const archiveReads = new Map<string, { stamp: string; read: Promise<Card[]> }>()
+  function archiveOf(b: Resolved): { stamp: string; read: Promise<Card[]> } {
+    const stamp = stampOfFile(archiveFile(b))
+    const held = archiveReads.get(b.file)
+    if (held && held.stamp === stamp) return held
+    const read = (async () => {
+      if (!existsSync(b.file))
+        throw new Error(`Board ${b.name} for ${b.root} is missing; run kanban init there`)
+      const json = (await board(b.file, ['list', '--json', '-a'])) as KanbanJson
+      return mapKanban(json).cards.filter((c) => c.status === 'done' || c.status === 'archived')
+    })()
+    const entry = { stamp, read }
+    archiveReads.set(b.file, entry)
+    read.catch(() => {
+      if (archiveReads.get(b.file) === entry) archiveReads.delete(b.file)
+    })
+    return entry
   }
   async function showOf(b: Resolved, id: string): Promise<Card> {
     return withRev((await board(b.file, ['show', id, '--json'])) as Card)
@@ -473,8 +502,17 @@ export default function activate(
     const w = await where(root)
     const b = resolvedOf(w)
     if (!b)
-      return { updated: '', cards: [], mtime: 0, board: null, workspace: w.workspace, statuses: [] }
+      return {
+        updated: '',
+        cards: [],
+        archive: { counts: [], repos: {}, stamp: '-' },
+        mtime: 0,
+        board: null,
+        workspace: w.workspace,
+        statuses: [],
+      }
     const m = mtimeOf(b)
+    const stamp = stampOfFile(archiveFile(b))
     const out = await listOf(b)
     // The list carries no long text (Orca caps an answer at 1 MiB); kanban.show answers the full card.
     const cards = out.cards.map((c) => {
@@ -484,11 +522,32 @@ export default function activate(
     return {
       ...out,
       cards,
+      archive: { ...out.archive, stamp },
       mtime: m,
       board: w.board,
       workspace: w.workspace,
       statuses: STATUSES,
     }
+  })
+
+  // The archive in chunks: each card without its long text and with only its newest note (the
+  // order of the done lists), as many as fit well under Orca's 1 MiB answer.
+  orca.panels.handle('kanban.archive', async ({ board: b, offset }) => {
+    const board = trusted(b)
+    if (!Number.isInteger(offset) || offset < 0) throw new Error('Invalid offset')
+    const { stamp, read } = archiveOf(board)
+    const all = await read
+    const cards: Card[] = []
+    let size = 0
+    let i = offset
+    for (; i < all.length; i++) {
+      const { description: _description, ...rest } = all[i]
+      const slim = { ...rest, check: null, notes: rest.notes.slice(-1) }
+      size += JSON.stringify(slim).length
+      if (cards.length && size > ARCHIVE_CHUNK) break
+      cards.push(slim)
+    }
+    return { stamp, cards, total: all.length, next: i < all.length ? i : null }
   })
 
   orca.panels.handle('kanban.show', async ({ id, board: b }) => {
@@ -512,8 +571,12 @@ export default function activate(
     const file = board.file
     if (typeof id !== 'string' || !ID.test(id)) throw new Error(`Invalid card id: ${id}`)
     const listed = await listOf(board)
-    const current = listed.cards.find((c) => c.id === id)
-    if (!current) throw new Error(`No card ${id}`)
+    // A done or archived card is not listed: it is read on its own, from the archive.
+    const current =
+      listed.cards.find((c) => c.id === id) ??
+      (await showOf(board, id).catch(() => {
+        throw new Error(`No card ${id}`)
+      }))
     // A close of a card already Done writes nothing. With this close's verdict (trimmed; a blank close
     // matches a card without one) it is this close's own earlier attempt, whose answer was lost: the
     // answer is the card, as after a close. Otherwise it was closed elsewhere, and the close is refused.
@@ -997,9 +1060,18 @@ export default function activate(
   // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
   // host `agents.list` once for each workspace a terminal session names and each worktree of a
   // listed chat whose session names its conversation (the conversation each chat runs now).
-  orca.panels.handle('kanban.sessions', async ({ board: b }): Promise<LiveSessions> => {
+  orca.panels.handle('kanban.sessions', async ({ board: b, ids: named }): Promise<LiveSessions> => {
     const board = trusted(b)
-    const sessions = (await listOf(board)).cards.flatMap((c) => c.sessions ?? [])
+    if (
+      named !== undefined &&
+      (!Array.isArray(named) ||
+        named.length > MAX_IDS ||
+        !named.every((x) => typeof x === 'string'))
+    )
+      throw new Error('Invalid card ids')
+    const shown = new Set(named ?? [])
+    const archived = shown.size ? (await archiveOf(board).read).filter((c) => shown.has(c.id)) : []
+    const sessions = [...(await listOf(board)).cards, ...archived].flatMap((c) => c.sessions ?? [])
     if (!sessions.length) return { sessions: {}, workspaces: {} }
     const failed = (what: string) => (raw: unknown) => {
       orca.log(`sessions: ${what}: ${(raw as Failure)?.message ?? raw}`)
