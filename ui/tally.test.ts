@@ -83,6 +83,8 @@ test('the projects and the project a workspace follows take the archive', () => 
   )
   assert.equal(projectForWorkspace(active, { folder: null, repo: 'shop-ui' }, tally).by, 'family')
   assert.equal(projectForWorkspace(active, { folder: 'shop', repo: null }, tally).by, 'folder')
+  // shop's cards are all in the archive, so a repo web's cards name wins over the folder.
+  assert.equal(projectForWorkspace(active, { folder: 'shop', repo: 'site' }, tally).project, 'web')
   const pick = createPick('sidebar')
   pick.seen({ root: '/w', repo: 'shop-api', cards: active, tally, board: true })
   assert.equal(pick.project(active, tally), 'shop')

@@ -143,11 +143,12 @@ export type FollowSignal = 'folder' | 'repo' | 'family'
 /** The project a focused workspace follows, from these signals, strongest first; the first that
  * names exactly one project picks it:
  * 1. `folder`: the workspace's first folder below the board's root (studio/projects/<pantry>/pantry-workspace)
- *    is the name of a project;
+ *    is the name of a project that has open cards (any status but done and archived);
  * 2. `repo`: the project whose cards name the workspace's repo most often (a tie names none);
  * 3. `family`: the repo's family (`pantry` of pantry-workspace) is a project's name, or the family of
  *    repos that project's cards name (web's site-backend makes site-workspace web's).
- * None: no pick, with `tied` naming the projects the repo named equally often. */
+ * None of them: the folder's project, even with every card finished; else no pick, with `tied`
+ * naming the projects the repo named equally often. */
 export function projectForWorkspace(
   cards: readonly Card[],
   ws: { folder: string | null; repo: string | null },
@@ -156,7 +157,9 @@ export function projectForWorkspace(
   const projects = projectsOf(cards, tally)
   const folder = ws.folder?.trim().toLowerCase()
   const named = folder ? projects.filter((p) => p.toLowerCase() === folder) : []
-  if (named.length === 1) return { project: named[0], tied: [], by: 'folder' }
+  const byFolder = named.length === 1 ? named[0] : null
+  const open = (c: Card) => c.project === byFolder && c.status !== 'done' && c.status !== 'archived'
+  if (byFolder && cards.some(open)) return { project: byFolder, tied: [], by: 'folder' }
   const byRepo = projectForRepo(cards, ws.repo, tally)
   if (byRepo.project) return { ...byRepo, by: 'repo' }
   const family = ws.repo ? familyOf(ws.repo) : ''
@@ -167,6 +170,7 @@ export function projectForWorkspace(
       if (Object.keys(named).some((r) => familyOf(r) === family)) kin.add(p)
     if (kin.size === 1) return { project: [...kin][0], tied: [], by: 'family' }
   }
+  if (byFolder) return { project: byFolder, tied: [], by: 'folder' }
   return { project: null, tied: byRepo.tied, by: null }
 }
 
