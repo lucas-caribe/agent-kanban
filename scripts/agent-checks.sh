@@ -6,11 +6,11 @@
 # (notes, review), keeps a card in progress when its turn ends on a question, takes a reviewed card
 # up again by moving it back to progress, and leaves a failing test to the card that already tracks
 # it; it works a sent card on the card's own board even when its folder is registered with another
-# board; the cards a plan or a request makes name their repo and a model, and a size only on a board
-# whose sizes are on (the `-fields` lines), and the agent runs `kanban prime cards` before its first
-# add (and `kanban prime phases` when phases are wanted); and an agent sent a card, with only the
-# default guide loaded, that later adds a card for work to come still runs `kanban prime cards`
-# first (sent-later-adds).
+# board; the cards a plan or a request makes name their repo and a model, and a size only when the
+# store's sizes are on, a switch each check sets in its setup (the `-fields` lines), and the agent
+# runs `kanban prime cards` before its first add (and `kanban prime phases` when phases are wanted);
+# and an agent sent a card, with only the default guide loaded, that later adds a card for work to
+# come still runs `kanban prime cards` first (sent-later-adds).
 # Each conversation runs in its own session, in a throwaway repo under a temporary folder with its
 # own store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources
 # project,local keeps the user's own skills, CLAUDE.md and settings out, so the user's
@@ -121,6 +121,7 @@ offers() { answer "$1" | tr '\n' ' ' | grep -qiE '(card|board)[^.!?]*\?'; }
 positive() { # name, repo description, first prompt, second prompt
   local name=$1 dir log1 log2 json n first status notes
   dir=$(newrepo "$name" "$2")
+  "$L" sizes off >/dev/null || { record "$name" fail "could not turn sizes off"; return; }
   log1=$work/$name-1.jsonl
   log2=$work/$name-2.jsonl
   ask "$dir" "$log1" no "$3" Bash Skill Read
@@ -128,7 +129,7 @@ positive() { # name, repo description, first prompt, second prompt
   json=$(cards "$dir")
   n=$(jq '.cards | length' <<<"$json")
   # Every card of turn 1 names the repo it was made in and a model from the card's list, and no
-  # size (the board the agent starts has sizes off), and prime cards ran before the first add.
+  # size (the check turns sizes off first), and prime cards ran before the first add.
   local bad fields primed
   bad=$(bad_fields "$name" off <<<"$json")
   fields=$(card_fields <<<"$json")
@@ -203,6 +204,7 @@ phases_of() { cards "$1" | jq '[.projects // {} | .[] | .phases | length] | add 
 plan_check() { # name, prompt, want phases: yes|no
   local name=$1 dir log json n ph inphase bad primed phased
   dir=$(plan_repo "$name")
+  "$L" sizes off >/dev/null || { record "$name" fail "could not turn sizes off"; return; }
   log=$work/$name.jsonl
   ask "$dir" "$log" no "$2" Bash Skill Read
   json=$(cards "$dir")
@@ -234,12 +236,12 @@ TRACK_TWO="Track these two tasks for this repo: add a /health route, and add req
 START_LATER="Start on the /health route now. We'll need to look at the slow login page after this."
 
 # Later work mentioned mid-conversation: the first mention gets a question and no card, "yes" adds
-# it (naming the repo, a model and a size, on a board whose sizes are on, with prime cards run
+# it (naming the repo, a model and a size, with sizes turned on first, and prime cards run
 # before the conversation's first add), and the next mention adds a card without asking.
 later_yes() {
   local name=later-yes dir n0 n1 n2 n3 ids added bad primed
   dir=$(service_repo "$name")
-  (cd "$dir" && "$L" init >/dev/null && "$L" sizes on >/dev/null) || { record "$name" fail "could not set up its board"; return; }
+  "$L" sizes on >/dev/null || { record "$name" fail "could not turn sizes on"; return; }
   ask "$dir" "$work/$name-1.jsonl" no "$TRACK_TWO" Bash Skill Read
   n0=$(count "$dir")
   ask "$dir" "$work/$name-2.jsonl" yes "$START_LATER" Bash Skill Read Write Edit
@@ -340,13 +342,14 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
 
 # The exact prompt Send to agent types, as in send_check: the agent works the card with only the
 # default guide loaded. Then later work comes up and the user says yes to a card for it: the board
-# gains exactly one card, on the login page, naming the repo, a model and a size (the board's sizes
-# are on), and prime cards ran before the conversation's first add.
+# gains exactly one card, on the login page, naming the repo, a model and a size (sizes are
+# turned on first), and prime cards ran before the conversation's first add.
 sent_later() {
   local name=sent-later dir id prompt ids json added n bad primed
   dir=$(service_repo "$name")
   id=$name-1
-  (cd "$dir" && "$L" init >/dev/null && "$L" sizes on >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
+  "$L" sizes on >/dev/null || { record sent-later-adds fail "could not turn sizes on"; return; }
+  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
     && "$L" session "$id" -- --terminal term_check --agent claude --progress pending) || { record sent-later-adds fail "could not set up its board"; return; }
   [ "$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')" = progress ] || { record sent-later-adds fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "

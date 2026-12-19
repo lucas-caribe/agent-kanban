@@ -42,6 +42,40 @@ def read_registry():
     return {k: v for k, v in data.items() if isinstance(k, str) and valid_name(v)}
 
 
+def settings_path():
+    return os.path.join(store(), ".settings.json")
+
+
+def read_settings():
+    """The store's settings, shared by every board: {} when there is no file or it cannot be read."""
+    try:
+        with open(settings_path()) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def sizes_on():
+    """Whether sizes are on for every board of the store: only an explicit true counts."""
+    return read_settings().get("sizes") is True
+
+
+def set_sizes(on):
+    """Turns the store's sizes on or off, written like the registry: under its lock, atomically."""
+    os.makedirs(store(), exist_ok=True)
+    lock = lock_file(settings_path())
+    try:
+        settings = read_settings()
+        if on:
+            settings["sizes"] = True
+        else:
+            settings.pop("sizes", None)
+        write_json(settings_path(), settings, ".settings.")
+    finally:
+        lock.close()
+
+
 def valid_name(name):
     return isinstance(name, str) and NAME.fullmatch(name) is not None and name not in RESERVED
 

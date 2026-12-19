@@ -71,7 +71,7 @@ def show_footer(path, cid):
     )
 
 
-def print_in_flight(board):
+def print_in_flight(board, sizes=False):
     """The default view: the cards in flight and the next pending card of each project, the first
     whose dependencies are all done. It reads only the active file."""
     cards = board.data["cards"]
@@ -85,7 +85,7 @@ def print_in_flight(board):
             and all(d in done for d in c.get("deps", []))
         ):
             nxt[c["project"]] = c
-    print_cards(live + list(nxt.values()), board.data.get("sizes") is True)
+    print_cards(live + list(nxt.values()), sizes)
     if not live and not nxt:
         print("kanban: nothing in flight or pending")
 
@@ -101,12 +101,12 @@ def listed(cards, o, rest):
     ]
 
 
-def print_list_json(board, cards):
+def print_list_json(board, cards, sizes=False):
     """The cards as JSON, with the board's phased projects and the archive's counts and repos (see
     board.summary)."""
     data, done = board.data, board.done_ids()
     out = {"updated": data.get("updated"), "cards": [card_json(c, done) for c in cards]}
-    out["sizes"] = data.get("sizes") is True
+    out["sizes"] = sizes
     # Only projects with phases, and only when the board has any: an old board prints as before.
     phased = {
         p: phases_of(data, p) for p in (data.get("projects") or {}) if phases_of(data, p)["phases"]

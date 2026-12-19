@@ -1,10 +1,11 @@
 // The bundled kanban CLI's size field: XS, S, M, L or XL on `add --size` and `set <id> size`
 // (lower case is accepted and stored in upper case), shown by show and --json always, and by list,
-// the default view, the add hint and `prime cards` only on a board whose sizes are on (`kanban
-// sizes on`); a board without sizes is left as it was.
+// the default view, the add hint and `prime cards` only when the store's sizes are on (`kanban
+// sizes on`, kept in the store's .settings.json for every board); a board without sizes is left as
+// it was.
 import './testenv'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -16,21 +17,23 @@ const CLI = findCli()
 const skip = !existsSync(CLI)
 
 /** A board file with `cards` on it (moved to two files by a first read), and the CLI run against it. */
-function boardOf(cards: object[] = [], top: object = {}) {
+function boardOf(cards: object[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'kanban-sz-'))
+  const home = join(dir, 'store')
+  mkdirSync(home)
   const file = join(dir, 'b.json')
-  writeFileSync(file, JSON.stringify({ updated: null, ...top, cards }))
+  writeFileSync(file, JSON.stringify({ updated: null, cards }))
   const runWith = (env: Record<string, string>, ...args: string[]) => {
     const r = spawnSync(CLI, args, {
       cwd: dir,
-      env: isolatedEnv({ KANBAN_FILE: file, ...env }),
+      env: isolatedEnv({ KANBAN_HOME: home, KANBAN_FILE: file, ...env }),
       encoding: 'utf8',
     })
     return { out: r.stdout, err: r.stderr, code: r.status as number }
   }
   const run = (...args: string[]) => runWith({}, ...args)
   assert.equal(run('list').code, 0)
-  return { dir, run, runWith, raw: () => rawBoardFile(file), read: () => readBoardFile(file) }
+  return { dir, home, run, runWith, raw: () => rawBoardFile(file), read: () => readBoardFile(file) }
 }
 
 const card = (extra: object = {}) => ({
@@ -150,32 +153,39 @@ test(
   },
 )
 
-test('sizes prints off by default, on and off set it, and list --json carries it', { skip }, () => {
+const settingsOf = (home: string) => join(home, '.settings.json')
+
+test('sizes is off by default with no .settings.json, and on and off set it', { skip }, () => {
   const b = boardOf([card()])
   assert.equal(b.run('sizes').out, 'sizes: off\n')
+  assert.equal(existsSync(settingsOf(b.home)), false)
   assert.equal(JSON.parse(b.run('list', '--json').out).sizes, false)
   assert.equal(b.run('sizes', 'on').out, 'sizes: on\n')
-  assert.equal(b.read().sizes, true)
+  assert.deepEqual(JSON.parse(readFileSync(settingsOf(b.home), 'utf8')), { sizes: true })
   assert.equal(b.run('sizes').out, 'sizes: on\n')
   assert.equal(JSON.parse(b.run('list', '--json').out).sizes, true)
   assert.equal(b.run('sizes', 'off').out, 'sizes: off\n')
-  assert.equal('sizes' in b.read(), false)
+  assert.deepEqual(JSON.parse(readFileSync(settingsOf(b.home), 'utf8')), {})
   assert.equal(JSON.parse(b.run('list', '--json').out).sizes, false)
   for (const bad of [['maybe'], ['on', 'off'], ['ON']]) {
     const r = b.run('sizes', ...bad)
     assert.equal(r.code, 1, bad.join(' '))
     assert.match(r.err, /kanban sizes \[on\|off\]/)
   }
-  assert.equal('sizes' in b.read(), false)
+  assert.equal(b.run('sizes').out, 'sizes: off\n')
 })
 
-test('the sizes flag survives writes, the move to two files and edit', { skip }, () => {
-  // A board in the one-file format with sizes on moves to two files with the flag.
-  const b = boardOf([card(), card({ id: 'web-2', title: 'Second', status: 'done' })], {
-    sizes: true,
-  })
-  assert.equal(b.read().sizes, true)
-  assert.equal(b.run('sizes').out, 'sizes: on\n')
+test('a settings file that cannot be read counts as off', { skip }, () => {
+  const b = boardOf()
+  for (const text of ['not json', '[]', '{"sizes": "yes"}']) {
+    writeFileSync(settingsOf(b.home), text)
+    assert.equal(b.run('sizes').out, 'sizes: off\n', text)
+  }
+})
+
+test('the setting survives board writes and is not kept in the board', { skip }, () => {
+  const b = boardOf([card(), card({ id: 'web-2', title: 'Second', status: 'done' })])
+  assert.equal(b.run('sizes', 'on').code, 0)
   for (const args of [
     ['add', 'web', 'New', '--model', 'opus'],
     ['set', 'web-1', 'title', 'Renamed'],
@@ -185,19 +195,12 @@ test('the sizes flag survives writes, the move to two files and edit', { skip },
     ['phase', 'web', 'add', 'One'],
   ]) {
     assert.equal(b.run(...args).code, 0, args.join(' '))
-    assert.equal(b.read().sizes, true, args.join(' '))
+    assert.equal(b.run('sizes').out, 'sizes: on\n', args.join(' '))
   }
-  // edit: an editor that renames a card keeps the flag.
-  const editor = join(b.dir, 'editor.sh')
-  writeFileSync(editor, '#!/bin/sh\nsed -i "s/Second/Edited/" "$1"\n')
-  chmodSync(editor, 0o755)
-  assert.equal(b.runWith({ EDITOR: editor }, 'edit').code, 0)
-  assert.equal(b.read().sizes, true)
-  assert.ok(b.read().cards.some((c: any) => c.title === 'Edited'))
-  assert.equal(b.run('sizes').out, 'sizes: on\n')
+  assert.equal('sizes' in b.read(), false)
 })
 
-/** Two registered boards, a and b, in a store of their own, with the CLI run in the folder of a. */
+/** Two registered boards, a and b, in a store of their own, with the CLI run in a folder. */
 function twoBoards() {
   const home = mkdtempSync(join(tmpdir(), 'kanban-sz-home-'))
   const dirs = { a: join(home, 'fa'), b: join(home, 'fb') }
@@ -214,26 +217,78 @@ function twoBoards() {
   }
   assert.equal(run(dirs.a, 'init', 'a').code, 0)
   assert.equal(run(dirs.b, 'init', 'b').code, 0)
-  return { dirs, run }
+  return { home, store, dirs, run }
 }
 
-test('sizes honours --board, and prime cards follows the board it names', { skip }, () => {
-  const { dirs, run } = twoBoards()
-  assert.equal(run(dirs.a, '--board', 'b', 'sizes', 'on').out, 'sizes: on\n')
-  assert.equal(run(dirs.a, 'sizes').out, 'sizes: off\n')
-  assert.equal(run(dirs.b, 'sizes').out, 'sizes: on\n')
-  // From a's folder: its own board has them off, board b has them on.
-  assert.equal(/Size/.test(run(dirs.a, 'prime', 'cards').out), false)
-  assert.match(run(dirs.a, '--board', 'b', 'prime', 'cards').out, /^- Size \(--size\)/m)
-  // From b's folder: the folder's board is b, --board a turns them off.
-  assert.match(run(dirs.b, 'prime', 'cards').out, /^- Size \(--size\)/m)
-  assert.equal(/Size/.test(run(dirs.b, '--board', 'a', 'prime', 'cards').out), false)
-  // A folder with no board, and an unknown board name.
-  const none = mkdtempSync(join(tmpdir(), 'kanban-sz-none-'))
-  const r = run(none, 'prime', 'cards')
-  assert.equal(r.code, 0)
-  assert.equal(/Size/.test(r.out), false)
-  assert.equal(run(dirs.a, '--board', 'zzz', 'prime', 'cards').code, 1)
+test(
+  'sizes applies to every board of the store, from any folder, and takes no --board',
+  { skip },
+  () => {
+    const { dirs, run } = twoBoards()
+    const none = mkdtempSync(join(tmpdir(), 'kanban-sz-none-'))
+    // A folder with no board can set it and read it.
+    assert.equal(run(none, 'sizes').out, 'sizes: off\n')
+    assert.equal(run(none, 'sizes', 'on').out, 'sizes: on\n')
+    assert.equal(run(dirs.a, 'sizes').out, 'sizes: on\n')
+    assert.equal(run(dirs.b, 'sizes').out, 'sizes: on\n')
+    for (const d of [dirs.a, dirs.b]) {
+      assert.equal(run(d, 'add', 'p', 'T', '--model', 'main').code, 0)
+      assert.match(run(d, 'list').out, /p-1 {2}pending {2}main {2}- {2}T/)
+      assert.equal(JSON.parse(run(d, 'list', '--json').out).sizes, true)
+    }
+    // --board is refused, before or after, and changes nothing.
+    for (const args of [
+      ['--board', 'b', 'sizes', 'off'],
+      ['--board=b', 'sizes'],
+    ]) {
+      const r = run(dirs.a, ...args)
+      assert.equal(r.code, 1)
+      assert.equal(r.err, 'kanban: sizes takes no --board; the setting is for every board\n')
+    }
+    assert.equal(run(dirs.a, 'sizes').out, 'sizes: on\n')
+    assert.equal(run(dirs.a, 'sizes', 'off').out, 'sizes: off\n')
+    assert.match(run(dirs.b, 'list').out, /p-1 {2}pending {2}main {2}T/)
+  },
+)
+
+test(
+  'prime cards follows the store setting, from any folder; prime ignores --board',
+  { skip },
+  () => {
+    const { dirs, run } = twoBoards()
+    const none = mkdtempSync(join(tmpdir(), 'kanban-sz-none-'))
+    for (const d of [dirs.a, none]) assert.equal(/Size/.test(run(d, 'prime', 'cards').out), false)
+    assert.equal(run(dirs.a, 'sizes', 'on').code, 0)
+    for (const d of [dirs.a, dirs.b, none]) {
+      assert.match(run(d, 'prime', 'cards').out, /^- Size \(--size\)/m)
+    }
+    // --board changes nothing: any name, even an unknown one, is ignored as before.
+    assert.match(run(dirs.a, '--board', 'b', 'prime', 'cards').out, /^- Size \(--size\)/m)
+    assert.equal(run(dirs.a, '--board', 'zzz', 'prime', 'cards').code, 0)
+    assert.equal(run(dirs.a, 'sizes', 'off').code, 0)
+    assert.equal(/Size/.test(run(dirs.b, '--board', 'a', 'prime', 'cards').out), false)
+  },
+)
+
+test('a board named settings is left alone by sizes, which keeps its own file', { skip }, () => {
+  const { store, run } = twoBoards()
+  const folder = mkdtempSync(join(tmpdir(), 'kanban-sz-set-'))
+  assert.equal(run(folder, 'init', 'settings').code, 0)
+  assert.equal(run(folder, 'add', 'p', 'Kept', '--model', 'main').code, 0)
+  const file = join(store, 'settings.json')
+  const before = readFileSync(file, 'utf8')
+  assert.equal(run(folder, 'sizes', 'on').out, 'sizes: on\n')
+  assert.equal(readFileSync(file, 'utf8'), before)
+  assert.deepEqual(JSON.parse(readFileSync(join(store, '.settings.json'), 'utf8')), { sizes: true })
+  // The board still lists and takes commands, with the size column now on.
+  assert.match(run(folder, 'list').out, /p-1 {2}pending {2}main {2}- {2}Kept/)
+  assert.equal(run(folder, 'add', 'p', 'More', '--model', 'main', '--size', 'S').code, 0)
+  assert.equal(run(folder, 'sizes', 'off').out, 'sizes: off\n')
+  assert.deepEqual(
+    JSON.parse(run(folder, 'list', '--json').out).cards.map((c: any) => c.title),
+    ['Kept', 'More'],
+  )
+  assert.match(readFileSync(file, 'utf8'), /"Kept"/)
 })
 
 test(
@@ -261,7 +316,8 @@ test(
   'with sizes on add says on stderr how to set a size, and prime cards ends with the bullet',
   { skip },
   () => {
-    const b = boardOf([], { sizes: true })
+    const b = boardOf()
+    assert.equal(b.run('sizes', 'on').code, 0)
     let r = b.run('add', 'web', 'One', '--model', 'sonnet')
     assert.equal(r.code, 0)
     assert.equal(r.out, 'web-1\n')
@@ -289,8 +345,9 @@ test(
   'the usage names the size and the sizes command, and prime never mentions sizes',
   { skip },
   () => {
-    for (const top of [{}, { sizes: true }]) {
-      const b = boardOf([], top)
+    for (const state of ['off', 'on']) {
+      const b = boardOf()
+      assert.equal(b.run('sizes', state).code, 0)
       const help = b.run('-h').out
       assert.match(help, /\[--model m\] \[--size s\]/)
       assert.match(help, /^ {2}kanban sizes \[on\|off\] /m)
@@ -318,7 +375,6 @@ test(
       cards.some((c: any) => 'size' in c),
       false,
     )
-    assert.equal('sizes' in b.read(), false)
     assert.match(b.run('list').out, /web-1 {2}progress {2}sonnet {2}Renamed/)
   },
 )
