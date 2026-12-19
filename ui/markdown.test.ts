@@ -250,15 +250,21 @@ test('a NUL in a note cannot reach the inline pass placeholders', () => {
   assert.equal(md('a \u00000\u0000 `x` b'), '<p>a �0� <code>x</code> b</p>')
 })
 
-/** The best of three runs, so a slow first run (the JIT) does not decide. */
+/**
+ * The renderer's best CPU time of three runs, in ms: this thread's, so other processes on a busy
+ * machine do not count, and the first run's JIT warm-up does not decide. The limits below catch
+ * quadratic work and catastrophic backtracking, which take far longer than 50 ms.
+ */
 const timed = (text: string): { ms: number; html: string } => {
   let ms = Infinity
   let html = ''
   for (let k = 0; k < 3; k++) {
-    const t0 = performance.now()
-    html = md(text)
-    ms = Math.min(ms, performance.now() - t0)
+    const t0 = process.threadCpuUsage()
+    html = markdownHtml(text)
+    const t1 = process.threadCpuUsage(t0)
+    ms = Math.min(ms, (t1.user + t1.system) / 1000)
   }
+  audit(html)
   return { ms, html }
 }
 const isPlain = (html: string) =>
@@ -313,14 +319,17 @@ test("the security review's inputs render in under 50 ms or fall back to plain t
     const { ms, html } = timed(text)
     assert.ok(
       ms < 50 || isPlain(html),
-      `${ms.toFixed(1)} ms for ${JSON.stringify(text.slice(0, 24))}`,
+      `${ms.toFixed(1)} ms of CPU for ${JSON.stringify(text.slice(0, 24))}`,
     )
   }
   for (const text of review) assert.ok(isPlain(timed(text).html), JSON.stringify(text.slice(0, 24)))
   for (const text of underCap) {
     const { ms, html } = timed(text)
     assert.equal(html.startsWith('<p class="md-hint">'), false)
-    assert.ok(ms < 50, `${ms.toFixed(1)} ms under the cap for ${JSON.stringify(text.slice(0, 24))}`)
+    assert.ok(
+      ms < 50,
+      `${ms.toFixed(1)} ms of CPU under the cap for ${JSON.stringify(text.slice(0, 24))}`,
+    )
   }
   assert.ok(md(`see http://x/a${').'.repeat(50)}`).includes('<a href="http://x/a"'))
 })
@@ -335,7 +344,7 @@ test('a 2,000-row table and very long lines stay fast', () => {
     `|${'-|'.repeat(20_000)}\n|${'a|'.repeat(20_000)}`,
   ]) {
     const { ms } = timed(text)
-    assert.ok(ms < 50, `${ms.toFixed(1)} ms for ${JSON.stringify(text.slice(0, 24))}`)
+    assert.ok(ms < 50, `${ms.toFixed(1)} ms of CPU for ${JSON.stringify(text.slice(0, 24))}`)
   }
   assert.equal(md(rows(2000)).match(/<tr>/g)?.length, 2001)
 })
