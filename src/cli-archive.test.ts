@@ -523,6 +523,8 @@ test(
         wrapper,
         [
           'import os, sys',
+          '# Nothing is written into the plugin folder (cli/kanban).',
+          'sys.dont_write_bytecode = True',
           'sys.path.insert(0, sys.argv[1])',
           'from kanban_cli import board',
           'from kanban_cli.cli import main',
