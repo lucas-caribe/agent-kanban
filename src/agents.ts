@@ -23,7 +23,8 @@ export const launcherPath = (store: string): string => join(store, 'bin', 'kanba
 /** A word the shell takes as it is. */
 const quoted = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
-/** The launcher's text: runs `cli` with every argument, or says the CLI is missing and exits 1.
+/** The launcher's text: runs `cli` with every argument, in isolated mode (`-I`) under the
+ * `python3` on PATH, or says the CLI is missing, or that there is no `python3`, and exits 1.
  * `store`, for a store other than the default, is the one the CLI reads unless KANBAN_HOME names another. */
 export function launcherText(cli: string, store?: string): string {
   const lines = [
@@ -34,10 +35,14 @@ export function launcherText(cli: string, store?: string): string {
     `  printf "Agent Kanban's CLI is missing at %s; open Orca to restore it\\n" "$cli" >&2`,
     '  exit 1',
     'fi',
+    'if ! command -v python3 >/dev/null 2>&1; then',
+    `  printf 'Agent Kanban needs python3 on PATH\\n' >&2`,
+    '  exit 1',
+    'fi',
   ]
   if (store !== undefined)
     lines.push(`[ -n "$KANBAN_HOME" ] || KANBAN_HOME=${quoted(store)}`, 'export KANBAN_HOME')
-  lines.push('exec "$cli" "$@"', '')
+  lines.push('exec python3 -I "$cli" "$@"', '')
   return lines.join('\n')
 }
 

@@ -1,6 +1,6 @@
 # The kanban CLI
 
-`cli/kanban` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/agent-kanban/bin/kanban`, which runs the copy inside the loaded plugin. To call it yourself, link the launcher onto your `PATH` as `kanban`. `kanban -h` lists every command and its options; this page covers what the help leaves out.
+`cli/kanban` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/agent-kanban/bin/kanban`, which runs the copy inside the loaded plugin with the `python3` on your `PATH`. To call it yourself, link the launcher onto your `PATH` as `kanban`. `kanban -h` lists every command and its options; this page covers what the help leaves out.
 
 ## Quick start
 

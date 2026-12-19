@@ -4,7 +4,15 @@
 // ~/.local/share/agent-kanban, ~/.claude, ~/.gitconfig or a personal tool config. It also drops the
 // variables the CLI reads as the Orca session it runs in (SESSION_ENV), so a test run inside an Orca
 // terminal or chat records no session on a card unless the test sets them itself.
-import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SESSION_ENV } from './send'
@@ -62,3 +70,17 @@ export const rawBoardFile = (file: string): string =>
   [file, `${file}.archive`]
     .map((f) => (existsSync(f) ? readFileSync(f, 'utf8') : ''))
     .join('\n---\n')
+
+/** Writes a stand-in `python3` named `name` into `dir` and answers its path. It runs the program it
+ * is given, as the real one does, but refuses (prints why, exits 2) unless `-I` is its first
+ * argument, so a test that runs the CLI through it proves the CLI runs in isolated mode. */
+export function writePython(dir: string, name: string = 'python3'): string {
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, name)
+  writeFileSync(
+    file,
+    '#!/bin/sh\nif [ "$1" != "-I" ]; then\n  echo "python3 stand-in: the CLI must run in isolated mode (-I first)" >&2\n  exit 2\nfi\nshift\nexec "$@"\n',
+  )
+  chmodSync(file, 0o755)
+  return file
+}

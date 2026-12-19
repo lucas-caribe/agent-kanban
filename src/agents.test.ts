@@ -19,8 +19,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { writePython } from './testenv'
 import * as main from './worker'
 import {
   installSkill,
@@ -55,6 +56,9 @@ function sandbox(prefix: string, claude: boolean = true) {
 }
 sandbox('kanban-agents-file-')
 
+/** A stand-in `python3` that refuses to run without `-I`; the launcher finds it first on PATH. */
+const PYTHON = writePython(temp('kanban-agents-python-'))
+
 /** A stand-in CLI that prints its arguments, one per line, and the store it would read. */
 function stubCli(dir: string, name: string = 'kanban'): string {
   mkdirSync(dir, { recursive: true })
@@ -81,7 +85,8 @@ async function mount(
   const worker = await mountWorker(
     {
       ...main,
-      default: (o: Parameters<typeof main.default>[0]) => main.default(o, cli, store, null, skills),
+      default: (o: Parameters<typeof main.default>[0]) =>
+        main.default(o, cli, store, null, skills, PYTHON),
     },
     { host },
   )
@@ -90,8 +95,13 @@ async function mount(
   return { host, worker, state }
 }
 
-const runLauncher = (file: string, args: string[], home?: string) => {
-  const env: Record<string, string | undefined> = { ...process.env }
+/** Runs the launcher with `path` as PATH (default: the stand-in `python3`'s folder, then the
+ * inherited PATH). */
+const runLauncher = (file: string, args: string[], home?: string, path?: string) => {
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    PATH: path ?? `${dirname(PYTHON)}:${process.env.PATH ?? ''}`,
+  }
   if (home) env.KANBAN_HOME = home
   else delete env.KANBAN_HOME
   return spawnSync(file, args, { env, encoding: 'utf8' })
@@ -132,6 +142,30 @@ test("the launcher runs the loaded plugin's CLI with every argument, follows the
   assert.equal(out.stderr, `Agent Kanban's CLI is missing at ${moved}; open Orca to restore it\n`)
   // The CLI's default store names no store in the launcher: KANBAN_HOME stays the caller's.
   assert.ok(!/KANBAN_HOME/.test(launcherText('/x/cli/kanban')))
+})
+
+test('the launcher finds python3 on PATH alone and runs the CLI in isolated mode with every argument', () => {
+  const { store, cli } = sandbox('kanban-launch-path-')
+  const file = join(store, 'bin', 'kanban')
+  mkdirSync(join(store, 'bin'), { recursive: true })
+  writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
+  // No /usr/bin or /bin on PATH: only the stand-in interpreter's folder.
+  const out = runLauncher(file, ['note', 'two words', '-h'], undefined, dirname(PYTHON))
+  assert.equal(out.status, 0, out.stderr)
+  assert.equal(out.stdout, `arg:note\narg:two words\narg:-h\nhome:${store}\n`)
+})
+
+test('the launcher says Agent Kanban needs python3 on PATH, and exits 1, when PATH has none', () => {
+  const { top, store, cli } = sandbox('kanban-launch-nopy-')
+  const file = join(store, 'bin', 'kanban')
+  mkdirSync(join(store, 'bin'), { recursive: true })
+  writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
+  const empty = join(top, 'empty')
+  mkdirSync(empty)
+  const out = runLauncher(file, ['list'], undefined, empty)
+  assert.equal(out.status, 1)
+  assert.equal(out.stdout, '')
+  assert.equal(out.stderr, 'Agent Kanban needs python3 on PATH\n')
 })
 
 test("the launcher is written only in a bin folder of the user's that nobody else can write to", async () => {

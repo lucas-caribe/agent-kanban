@@ -242,15 +242,17 @@ export const SURFACE_KEY = 'send.surface'
 /** The one Orca variable the CLI keeps: it selects this Orca's profile, and with it the local server. */
 const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 
-/** `cli`, `store`, `orcaCli` and `skillsDir` are for tests only: Orca calls activate(orca), so the
- * bundled CLI, the user's store, Orca's own CLI (found where Orca installs it, `findOrcaCli`) and
- * `~/.claude/skills` are what run. A test that names a store and no skills folder installs no skill. */
+/** `cli`, `store`, `orcaCli`, `skillsDir` and `python` are for tests only: Orca calls
+ * activate(orca), so the bundled CLI, the user's store, Orca's own CLI (found where Orca installs
+ * it, `findOrcaCli`), `~/.claude/skills` and the `python3` on PATH are what run. A test that names
+ * a store and no skills folder installs no skill. */
 export default function activate(
   orca: OrcaWorkerApi,
   cli: string = findCli(),
   storeDir?: string,
   orcaCli?: string | null,
   skillsDir?: string | null,
+  python: string = 'python3',
 ): void {
   /** Read on each use, so a bad KANBAN_HOME fails the request that needs it, with its message. */
   const home = (): string => storeDir ?? defaultStore()
@@ -406,16 +408,23 @@ export default function activate(
 
   // Always an argument array, never a shell string; the board is named per call. No Orca session
   // variable reaches the CLI, so it never records the worker's own write as a session's.
-  async function boardRaw(file: string | null, args: string[], cwd?: string): Promise<string> {
+  async function boardRaw(file: string | null, args: string[]): Promise<string> {
     const env = withoutSession({ ...process.env, PATH: searchPath() })
     if (file) env.KANBAN_FILE = file
     else delete env.KANBAN_FILE
     env.KANBAN_HOME = home()
     try {
-      return (await run(cli, args, { env, cwd, maxBuffer: 64 << 20, timeout: CLI_TIMEOUT_MS }))
-        .stdout
+      return (
+        await run(python, ['-I', cli, ...args], {
+          env,
+          maxBuffer: 64 << 20,
+          timeout: CLI_TIMEOUT_MS,
+        })
+      ).stdout
     } catch (raw) {
       const e = raw as Failure
+      // A spawn error, not an exit code: the interpreter is not on PATH.
+      if (e.code === 'ENOENT') throw new Error('Agent Kanban needs python3 on PATH', { cause: raw })
       throw new Error((e.stderr || e.message).trim(), { cause: raw })
     }
   }

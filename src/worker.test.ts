@@ -20,6 +20,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test as nodeTest } from 'node:test'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { writePython } from './testenv'
 import * as main from './worker'
 
 /** The CLI bundled in the plugin folder, which the worker runs. */
@@ -27,12 +28,15 @@ const REAL = main.findCli()
 // Most tests run a stand-in CLI, handed to activate(); the one real-CLI test and the init test use REAL.
 const STUBS = mkdtempSync(join(tmpdir(), 'kanban-stub-'))
 const CLI = join(STUBS, 'kanban')
+/** The stand-in interpreter every stand-in CLI runs under: it refuses a run without `-I`. */
+const PYTHON = writePython(STUBS)
 /** The store every test registers its folders in (each test uses its own folders and names). */
 const STORE = mkdtempSync(join(tmpdir(), 'kanban-store-'))
 // No test reaches Orca's own CLI (null: none found), so no real chat is ever listed or sent to.
 const stubbed = {
   ...main,
-  default: (orca: Parameters<typeof main.default>[0]) => main.default(orca, CLI, STORE, null),
+  default: (orca: Parameters<typeof main.default>[0]) =>
+    main.default(orca, CLI, STORE, null, undefined, PYTHON),
 }
 const real = {
   ...main,
@@ -131,6 +135,46 @@ test('lists cards, shows one, refuses a bad id and reads the mtime when the file
   utimesSync(file, new Date(), new Date(Date.now() + 5000))
   assert.notEqual(((await worker.request('kanban.mtime')) as any).mtime, list.mtime)
   assert.deepEqual(worker.refusals, [])
+  await worker.deactivate()
+})
+
+/** The worker over the stand-in CLI, running it under the interpreter command `python`. */
+const under = (python: string) => ({
+  ...main,
+  default: (orca: Parameters<typeof main.default>[0]) =>
+    main.default(orca, CLI, STORE, null, undefined, python),
+})
+
+test('the CLI runs in isolated mode under an interpreter found through PATH', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-'))
+  register(dir)
+  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[{"id":"a-1"}]}\'\n')
+  chmodSync(CLI, 0o755)
+  // A name no machine has, so no python3 earlier on the worker's search path can answer for it.
+  const name = `kanban-python-${process.pid}`
+  const bin = mkdtempSync(join(tmpdir(), 'board-python-bin-'))
+  writePython(bin, name)
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path ?? ''}`
+  try {
+    const worker = await mountWorker(under(name), { host: hostAt(dir) })
+    const list: any = await worker.request('kanban.list')
+    assert.equal(list.cards[0].id, 'a-1')
+    await worker.deactivate()
+  } finally {
+    process.env.PATH = path
+  }
+})
+
+test('with no interpreter on PATH the panel is told Agent Kanban needs python3 on PATH', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-'))
+  register(dir)
+  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
+  chmodSync(CLI, 0o755)
+  const worker = await mountWorker(under(`kanban-no-such-python-${process.pid}`), {
+    host: hostAt(dir),
+  })
+  await assert.rejects(() => worker.request('kanban.list'), /Agent Kanban needs python3 on PATH/)
   await worker.deactivate()
 })
 

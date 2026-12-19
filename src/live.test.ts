@@ -6,6 +6,7 @@ import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { writePython } from './testenv'
 import * as main from './worker'
 import { liveOf, liveState, listIdOf, sessionKey, workspaceOf, type Listings } from './live'
 import type { CliAgent, Ws } from './send'
@@ -290,6 +291,7 @@ const CHATS = join(STUBS, 'chats.json')
 const FAIL = join(STUBS, 'orca-fail')
 const LISTS = join(STUBS, 'orca-lists')
 const CLI = join(STUBS, 'kanban')
+const PYTHON = writePython(STUBS)
 writeFileSync(
   CLI,
   `#!/usr/bin/env node
@@ -408,7 +410,8 @@ function host(agents: Agents = {}, capabilities = GRANTED, truncated = false) {
 }
 const plugin = {
   ...main,
-  default: (orca: Parameters<typeof main.default>[0]) => main.default(orca, CLI, STORE, ORCA),
+  default: (orca: Parameters<typeof main.default>[0]) =>
+    main.default(orca, CLI, STORE, ORCA, undefined, PYTHON),
 }
 async function worker(h = host()) {
   const w = await mountWorker(plugin, { host: h })
