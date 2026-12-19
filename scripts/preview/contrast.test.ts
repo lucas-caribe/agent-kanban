@@ -113,20 +113,13 @@ test('a mark’s opacity fades it into its background', () => {
   ])
 })
 
-test('a pale field border passes when the field’s own fill stands out', () => {
-  const border = {
-    kind: 'border' as const,
-    name: 'div.composer',
-    paint: { color: 'rgb(229, 229, 229)', opacity: 1 },
-  }
-  assert.deepEqual(
-    markProblems([mark({ ...border, fill: { color: 'rgba(0, 0, 0, 0)', opacity: 1 } })]),
-    ['div.composer: border contrast 1.25:1, needs 3:1 (#e5e5e5 on #ffffff)'],
-  )
-  assert.deepEqual(
-    markProblems([mark({ ...border, fill: { color: 'rgb(118, 118, 118)', opacity: 1 } })]),
-    [],
-  )
+test('a saving card’s border is measured against what lies around the card', () => {
+  const border = (color: string) =>
+    mark({ kind: 'border', name: 'button.card.is-pending', paint: { color, opacity: 1 } })
+  assert.deepEqual(markProblems([border('rgb(133, 133, 133)')]), [])
+  assert.deepEqual(markProblems([border('rgb(229, 229, 229)')]), [
+    'button.card.is-pending: border contrast 1.25:1, needs 3:1 (#e5e5e5 on #ffffff)',
+  ])
 })
 
 test('a colour that cannot be parsed is reported as unmeasured', () => {

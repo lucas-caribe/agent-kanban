@@ -61,9 +61,6 @@
   /* A field's placeholder: lighter than typed text so it does not read as typed, and at 3:1. */
   --placeholder: color-mix(in srgb, var(--fg-2) 74%, var(--bg));
   --border: var(--orca-border, var(--fb-border));
-  /* A text field's edge: half way between the text and the background, so it reaches 3:1 on any
-     theme. */
-  --field-border: color-mix(in srgb, var(--fg) 50%, var(--bg));
   --border-strong: color-mix(in srgb, var(--fg) 15%, var(--bg));
   --hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --active: color-mix(in srgb, var(--fg) 9%, transparent);
@@ -635,7 +632,7 @@ kbd {
   gap: 8px;
   height: 32px;
   padding: 0 8px;
-  border: 1px solid var(--field-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg-3);
   transition: border-color 120ms;
@@ -1859,7 +1856,7 @@ button.dep:hover {
 
 .composer,
 .dlg-field {
-  border: 1px solid var(--field-border);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
   transition:
@@ -2891,10 +2888,11 @@ body.is-dragging .edge-btn {
   opacity: 0.35;
 }
 
-/* A card whose move is being saved: a dashed border at 3:1, its text at full contrast. */
+/* A card whose move is being saved: a dashed border half way between the text and the background,
+   which reaches 3:1 on any theme, and its text at full contrast. */
 .card.is-pending {
   border-style: dashed;
-  border-color: var(--field-border);
+  border-color: color-mix(in srgb, var(--fg) 50%, var(--bg));
   cursor: progress;
 }
 

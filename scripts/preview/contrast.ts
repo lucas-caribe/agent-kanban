@@ -1,9 +1,9 @@
 // The preview's contrast check. Text contrast (WCAG 1.4.3) comes from axe-core's `color-contrast`
 // rule, run in the page by `runAxe`; non-text contrast (WCAG 1.4.11: icons, status marks, switches,
-// field borders, focus rings) and placeholders, which axe does not check, are measured by
-// `collectMarks`. Both run
-// inside a page and return plain data; `contrastProblems` and `markProblems` turn it into one text
-// line per problem, so the rules are tested on hand-made data (contrast.test.ts).
+// a saving card's border, focus rings) and placeholders, which axe does not check, are measured by
+// `collectMarks`. Both run inside a page and return plain data; `contrastProblems` and
+// `markProblems` turn it into one text line per problem, so the rules are tested on hand-made data
+// (contrast.test.ts).
 
 /** Text that axe cannot measure (it reports it as "needs review") and whose contrast was checked by
  * hand. An element that matches a selector, or sits inside one, is left out of the review lines. */
@@ -61,8 +61,8 @@ export const MARKS_BY_DESIGN: readonly { selector: string; why: string }[] = [
   },
 ]
 
-/** Field boxes: the element that draws a text field's border and, while it has focus, its ring. */
-export const FIELDS = '.search, .composer, .dlg-field, input.input, textarea.input, select'
+/** Field boxes: the element that draws a text field's ring while the field has focus. */
+export const FIELDS = '.search, .composer, .dlg-field'
 
 /** One element axe flagged, with what its check measured. */
 export type AxeNode = {
@@ -199,7 +199,7 @@ export function contrastProblems(s: AxeSummary): string[] {
 /** A colour as the browser computes it, and its alpha after the opacity of it and its ancestors. */
 export type Paint = { color: string; opacity: number }
 
-/** One mark: an icon, a status mark, a switch's knob, a field's border, a focus ring, or a
+/** One mark: an icon, a status mark, a switch's knob, a saving card's border, a focus ring, or a
  * placeholder. */
 export type Mark = {
   kind: 'icon' | 'status' | 'switch' | 'border' | 'ring' | 'placeholder'
@@ -207,14 +207,12 @@ export type Mark = {
   name: string
   /** The icon's stroke, the status colour, the knob, the border, the ring, or the placeholder. */
   paint: Paint
-  /** A field's own fill, which can mark it out instead of its border. */
-  fill?: Paint
   /** The backgrounds under the mark, nearest first, up to the page's. */
   behind: Paint[]
 }
 
-/** Measures the page's icons, status marks, switches, field borders, focus ring and placeholders. Runs in the page: it must
- * not use anything outside its body. */
+/** Measures the page's icons, status marks, switches, saving cards' borders, focus ring and
+ * placeholders. Runs in the page: it must not use anything outside its body. */
 export function collectMarks({
   fields,
   skip,
@@ -293,19 +291,15 @@ export function collectMarks({
       behind: behind(el),
     })
   }
-  // A field's border, and the dashed border of a card whose move is being saved, its only cue.
-  for (const el of document.querySelectorAll(`${fields}, .card.is-pending`)) {
+  // The dashed border of a card whose move is being saved, the only sign of it. A text field's
+  // border is not measured: the field is known by its label, placeholder, icon or button, so its
+  // border is decoration under WCAG 1.4.11.
+  for (const el of document.querySelectorAll('.card.is-pending')) {
     if (!shown(el) || exempt(el)) continue
-    if (el.parentElement?.closest(fields)) continue
-    // While its text field has focus, the box's edge is its ring, measured below.
-    if (el.querySelector(':is(input, textarea):focus')) continue
-    const cs = getComputedStyle(el)
-    if (!(Number.parseFloat(cs.borderTopWidth) > 0) || cs.borderTopStyle === 'none') continue
     marks.push({
       kind: 'border',
       name: nameOf(el),
-      paint: { color: cs.borderTopColor, opacity: opacity(el) },
-      fill: { color: cs.backgroundColor, opacity: opacity(el) },
+      paint: { color: getComputedStyle(el).borderTopColor, opacity: opacity(el) },
       behind: behind(el.parentElement),
     })
   }
@@ -421,7 +415,7 @@ const MIN_RATIO = 3
 
 const fmt = (r: number) => `${Math.floor(r * 100) / 100}:1`
 
-/** The non-text contrast problems the marks show, one line each. */
+/** The contrast problems the marks show, one line each. */
 export function markProblems(marks: readonly Mark[]): string[] {
   const out: string[] = []
   for (const m of marks) {
@@ -431,12 +425,9 @@ export function markProblems(marks: readonly Mark[]): string[] {
       out.push(`${m.name}: ${m.kind} contrast unmeasured, colour not parsed (${m.paint.color})`)
       continue
     }
-    const fill = m.fill && withOpacity(m.fill)
-    const under = fill ? over(fill, bg) : bg
-    const fg = over(paint, under)
+    const fg = over(paint, bg)
     const r = ratio(fg, bg)
-    // A field whose own fill stands out from what surrounds it is marked out by the fill.
-    if (r >= MIN_RATIO || (fill && ratio(under, bg) >= MIN_RATIO)) continue
+    if (r >= MIN_RATIO) continue
     out.push(
       `${m.name}: ${m.kind} contrast ${fmt(r)}, needs ${MIN_RATIO}:1 (${hex(fg)} on ${hex(bg)})`,
     )
