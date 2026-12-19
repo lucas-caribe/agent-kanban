@@ -1772,8 +1772,15 @@ button.dep:hover {
   color: var(--fg-2);
 }
 
+/* The props block's lower rule opens the sections, a hairline parts each from the next, and the
+   foot's rule closes them: each block sits 16px from the rule on either side. */
 .d-section {
   margin-top: 16px;
+}
+
+.d-section + .d-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 
 .d-label {
@@ -1784,6 +1791,13 @@ button.dep:hover {
   color: var(--fg-2);
   font-size: 12px;
   font-weight: 500;
+}
+
+/* A section's heading ranks above the props' labels and the notes' dates; its count stays quiet. */
+.d-section > .d-label {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .d-desc {
@@ -2370,17 +2384,18 @@ div.send-prompt {
   color: var(--fg-2);
 }
 
-/* Notes timeline: newest first, a quiet line down the left. */
+/* Notes timeline: newest first, a quiet line down the left. Each note's date heads its text, by
+   the dot, and 20px part one note from the next and the first from the composer. */
 
 .timeline {
   position: relative;
-  margin-top: 12px;
+  margin-top: 20px;
   list-style: none;
 }
 
 .note {
   position: relative;
-  padding: 0 0 12px 16px;
+  padding: 0 0 20px 16px;
 }
 
 .note::before {
@@ -2419,8 +2434,10 @@ div.send-prompt {
 
 .note-at {
   display: block;
+  margin-bottom: 4px;
   color: var(--fg-2);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -3461,6 +3478,15 @@ html.dark .dialog-backdrop {
 .md li > ul,
 .md li > ol {
   margin-top: 4px;
+}
+
+/* Bullets by depth, the same in a note as in the check (a note's list sits inside the timeline's). */
+.md > ul {
+  list-style-type: disc;
+}
+
+.md ul ul {
+  list-style-type: circle;
 }
 
 .md li::marker {

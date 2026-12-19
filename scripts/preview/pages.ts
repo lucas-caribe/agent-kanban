@@ -121,8 +121,8 @@ const detailCard = card('web-4', 'pending', {
   check:
     'Open **/settings**, change the name, reload: the new name shows.\n\n- Works signed out too\n- `npm test` passes',
   notes: [
-    { at: '2026-12-10 11:18', text: 'Started on the form; the API call is next.' },
     { at: '2026-12-09 16:02', text: 'Picked up from the plan.' },
+    { at: '2026-12-10 11:18', text: 'Started on the form; the API call is next.' },
   ],
 })
 const descTitle = 'Stale PR label on build alerts'
@@ -142,9 +142,38 @@ const all = [...cards.filter((c) => c.id !== 'web-4'), detailCard]
 const findCard: Card = {
   ...detailCard,
   notes: [
-    { at: '2026-12-10 11:18', text: 'The **settings** form saves; the Settings API call is next.' },
-    { at: '2026-12-09 16:02', text: 'Picked up from the plan.' },
     { at: '2026-12-08 09:40', text: 'Read how the old `settings` form validates names.' },
+    { at: '2026-12-09 16:02', text: 'Picked up from the plan.' },
+    { at: '2026-12-10 11:18', text: 'The **settings** form saves; the Settings API call is next.' },
+  ],
+}
+
+// A card as agents fill one in: a short description, a check with a list, and notes (oldest first,
+// as the CLI stores them) that open with a result and go on with a list, code or a long paragraph.
+const sectionsCard: Card = {
+  ...detailCard,
+  deps: ['web-1'],
+  description:
+    'A page where a person changes their display name and email, in place of the old account form.\n\n- Saves with `PATCH /api/me`\n- Errors show under the field they belong to',
+  check:
+    'Open **/settings**, change the name, reload: the new name shows.\n\n- Signed out, `/settings` sends you to sign in first\n- `npm test` passes',
+  notes: [
+    {
+      at: '2026-12-08 09:40',
+      text: 'Picked up from the plan. The old form validates names in `validateName` (`ui/forms.ts`); the page reuses it.',
+    },
+    {
+      at: '2026-12-09 16:02',
+      text: 'The form renders and validates.\n\n- Name: 1 to 80 characters, trimmed\n- Email: checked by the browser, then by the API\n- Each error sits under its field',
+    },
+    {
+      at: '2026-12-10 11:18',
+      text: 'Saving works against the dev API. `PATCH /api/me` answers 200 with the updated user, and the header picks up the new name without a reload, since the user store listens for the event the profile page already sends. An email change answers 202 with the address pending, and the form shows that address under the field until the person confirms it from the email.',
+    },
+    {
+      at: '2026-12-11 14:05',
+      text: 'Email changes confirm end to end.\n\n- `npm test` passes, with 4 new tests\n- Signed out, `/settings` redirects to `/login?next=/settings`',
+    },
   ],
 }
 
@@ -1464,6 +1493,17 @@ export function renderPages(cssUrl: string): Page[] {
       sidebar({ detail: d(descLongCard, { descLong: true, descOpen: true }) }),
     ),
     page('desc-none', 360, 900, 'class="detail', sidebar({ detail: d(noDescCard) })),
+    // A full card: the sections and the notes within Notes, in a wide and a narrow sidebar.
+    ...[
+      page('detail-sections', 360, 1400, 'class="timeline"', sidebar({ detail: d(sectionsCard) })),
+      page(
+        'detail-sections-narrow',
+        280,
+        1560,
+        'class="timeline"',
+        sidebar({ detail: d(sectionsCard) }),
+      ),
+    ].flatMap(themed),
     // Kanban tab.
     page('tab-board', 1280, 800, 'class="columns"', tab({})),
     page('tab-folded', 1280, 800, 'class="columns"', tab({ folded: ['review', 'done'] })),
@@ -1527,6 +1567,24 @@ export function renderPages(cssUrl: string): Page[] {
           { surface: 'tab', descLong: true, descOpen: true },
         ),
         focus: { id: 'detail-view', bodyScroll: 260 },
+      }),
+    ),
+    page(
+      'tab-detail-sections',
+      1280,
+      800,
+      'class="d-check',
+      tab({ open: 'web-4', detail: d(sectionsCard, { surface: 'tab' }) }),
+    ),
+    page(
+      'tab-detail-sections-scrolled',
+      1280,
+      800,
+      'class="timeline"',
+      tab({
+        open: 'web-4',
+        detail: d(sectionsCard, { surface: 'tab' }),
+        focus: { id: 'detail-view', bodyScroll: 9999 },
       }),
     ),
     page(

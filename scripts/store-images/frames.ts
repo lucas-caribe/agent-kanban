@@ -154,8 +154,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
       panel(
         f,
         page,
-        { left: 990, top: 70, width: 460, height: 866 },
-        { vw: 360, vh: 677, scale: 1.2778 },
+        { left: 1017, top: 70, width: 433, height: 866 },
+        { vw: 360, vh: 720, scale: 1.2028 },
       )
     )
   }),
