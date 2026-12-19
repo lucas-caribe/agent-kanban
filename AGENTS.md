@@ -126,6 +126,7 @@ where they leave the running plugin and the agents' CLI alone. Below, `<live>` i
 
 ```sh
 git clone "$(git remote get-url origin)" <live>   # once
+orca plugin dev unload .                          # once, if Orca loads this checkout
 orca plugin dev load <live>                       # once; prints the --approve command with its fingerprint
 git -C <live> pull --ff-only                      # after a merge to main
 orca plugin dev reload <live>                     # after each change in the live clone; the approval stays
