@@ -19,6 +19,7 @@ import {
   buildPrompt,
   chatLaunchArgs,
   chatTargetsIn,
+  EXTRA_MAX,
   findOrcaCli,
   inWorkspace,
   parseAgentList,
@@ -29,6 +30,7 @@ import {
   tabName,
   tabRenameArgs,
   targetsIn,
+  withExtra,
   withoutSession,
   worktreeSelector,
   wsLabel,
@@ -1812,6 +1814,119 @@ test("without Orca's command line, or when the launch named no session, the tab 
     assert.deepEqual(renames(), [])
     assert.ok(n.logs.includes("tab of web-96 not named: Orca's launch named no session"))
     await n.deactivate()
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+  }
+})
+
+test("withExtra appends the person's text after the prompt on one line, and refuses what is not text or is too long", () => {
+  assert.equal(withExtra('p', undefined), 'p')
+  for (const empty of ['', '   ', '\n\t \n']) assert.equal(withExtra('p', empty), 'p')
+  assert.equal(
+    withExtra('p', 'Start with\n\nthe tab,\tthen   stop. \n'),
+    'p Start with the tab, then stop.',
+  )
+  assert.equal(withExtra('p', 'a\u2028b\u0007c'), 'p a b c')
+  assert.equal(withExtra('p', 'x'.repeat(EXTRA_MAX)), `p ${'x'.repeat(EXTRA_MAX)}`)
+  assert.throws(
+    () => withExtra('p', 'x'.repeat(EXTRA_MAX + 1)),
+    /The text added to the prompt is longer than 2000 characters\. Nothing was sent\./,
+  )
+  // The limit is on the raw text, before it is flattened.
+  assert.throws(() => withExtra('p', ' '.repeat(EXTRA_MAX + 1)), /longer than 2000/)
+  // Other line breaks and control characters become spaces.
+  assert.equal(withExtra('p', 'a\rb\u001bc\u2029d\u0085e'), 'p a b c d e')
+  for (const bad of [5, {}, null, ['x'], true])
+    assert.throws(() => withExtra('p', bad), /Nothing was sent/)
+})
+
+test('send appends the added text, flattened, on all three paths; without it the prompt is unchanged', async () => {
+  const TEXT = 'Start with the tab.\n\tLeave billing alone.'
+  const FLAT = `${PROMPT} Start with the tab. Leave billing alone.`
+  // An existing chat.
+  orcaWorld(CHATS)
+  let w = await worker(host())
+  await send(w, { kind: 'chat', sessionId: sid(1) }, { extra: TEXT })
+  assert.deepEqual(orcaSends(), [
+    ['agent', 'send', '--id', `orca_session_id:${sid(1)}`, '--text', FLAT, '--json'],
+  ])
+  await w.deactivate()
+  // A new chat.
+  orcaWorld()
+  let h = hostAt()
+  w = await worker(h)
+  await send(w, NEW, { surface: 'chat', extra: TEXT })
+  assert.equal(launches()[0][launches()[0].indexOf('--prompt') + 1], FLAT)
+  await w.deactivate()
+  // A new terminal.
+  h = hostAt()
+  w = await worker(h)
+  await send(w, NEW, { surface: 'terminal', extra: TEXT })
+  assert.deepEqual(h.callsOf('agent.launch'), [{ workspaceId: FID, agent: 'claude', prompt: FLAT }])
+  await w.deactivate()
+  // Blank or absent: the prompt as it is.
+  h = hostAt()
+  w = await worker(h)
+  await send(w, NEW, { surface: 'terminal', extra: ' \n ' })
+  assert.deepEqual(h.callsOf('agent.launch'), [
+    { workspaceId: FID, agent: 'claude', prompt: PROMPT },
+  ])
+  await w.deactivate()
+  orcaWorld()
+})
+
+test('a refused added text sends nothing and starts no cooldown', async () => {
+  orcaWorld()
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 60_000
+  try {
+    const h = hostAt()
+    const w = await worker(h)
+    for (const extra of ['x'.repeat(EXTRA_MAX + 1), 7, { text: 'hi' }]) {
+      await assert.rejects(() => send(w, NEW, { surface: 'terminal', extra }), /Nothing was sent/)
+    }
+    assert.deepEqual(h.callsOf('agent.launch'), [])
+    assert.deepEqual(launches(), [])
+    // The target is not held: a correct send right after goes through.
+    await send(w, NEW, { surface: 'terminal', extra: 'fine' })
+    assert.deepEqual(h.callsOf('agent.launch'), [
+      { workspaceId: FID, agent: 'claude', prompt: `${PROMPT} fine` },
+    ])
+    await w.deactivate()
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+  }
+})
+
+test('a refused added text answers its own error even for a target Orca does not list, and a chat target is not sent to', async () => {
+  orcaWorld(CHATS)
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 60_000
+  try {
+    const w = await worker(host())
+    const long = 'x'.repeat(EXTRA_MAX + 1)
+    // The refusal comes before the target lookup.
+    await assert.rejects(
+      () => send(w, { kind: 'chat', sessionId: 'nobody' }, { extra: long }),
+      /longer than 2000 characters/,
+    )
+    await assert.rejects(
+      () => send(w, { kind: 'shell', command: 'x' }, { extra: 3 }),
+      /The text added to the prompt is not text/,
+    )
+    // An existing chat: nothing sent, no cooldown.
+    await assert.rejects(
+      () => send(w, { kind: 'chat', sessionId: sid(1) }, { extra: long }),
+      /longer than 2000 characters/,
+    )
+    assert.deepEqual(orcaSends(), [])
+    await send(w, { kind: 'chat', sessionId: sid(1) }, { extra: 'fine' })
+    assert.deepEqual(orcaSends(), [
+      ['agent', 'send', '--id', `orca_session_id:${sid(1)}`, '--text', `${PROMPT} fine`, '--json'],
+    ])
+    await w.deactivate()
   } finally {
     main.SEND_COOLDOWN.ms = before
     orcaWorld()

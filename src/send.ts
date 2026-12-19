@@ -14,6 +14,28 @@ export const oneLine = (s: string): string =>
     .replace(/ {2,}/g, ' ')
     .trim()
 
+/** The most characters the dialog's "Add to the prompt" field takes. The page's field has the same
+ * limit (`SEND_EXTRA_MAX` in ui/model.ts); a test keeps them equal. */
+export const EXTRA_MAX = 2000
+
+/** `prompt` followed, after a space, by `extra`, the words the person typed in the dialog's "Add to
+ * the prompt" field. It is flattened to one line because a terminal takes a newline as Enter. The
+ * base prompt carries no card text, so `extra` is the only text from the page. Nothing, or text
+ * that is empty once flattened, leaves `prompt` as it is; a value that is not a string, or a string
+ * over `EXTRA_MAX` characters, throws. The text goes as the person typed or pasted it, as it would
+ * in the agent's own input, only flattened to one line. */
+export function withExtra(prompt: string, extra: unknown): string {
+  if (extra === undefined) return prompt
+  if (typeof extra !== 'string')
+    throw new Error('The text added to the prompt is not text. Nothing was sent.')
+  if (extra.length > EXTRA_MAX)
+    throw new Error(
+      `The text added to the prompt is longer than ${EXTRA_MAX} characters. Nothing was sent.`,
+    )
+  const line = oneLine(extra)
+  return line ? `${prompt} ${line}` : prompt
+}
+
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 /** A path a shell reads as one plain word: no space, quote, `$`, backtick or other metacharacter. */
 const PLAIN_PATH = /^~?[A-Za-z0-9._/+@-]+$/

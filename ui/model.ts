@@ -5,6 +5,10 @@ import { refView } from './ref'
 
 export type { Card, Note, Phase, ProjectPhases, Status } from '../src/protocol'
 
+/** The most characters the send dialog's "Add to the prompt" field takes. The worker refuses more
+ * (`EXTRA_MAX` in src/send.ts); a test keeps the two equal. */
+export const SEND_EXTRA_MAX = 2000
+
 /** Board order: the kanban's columns, then archived. */
 export const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 export const COLUMNS: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']

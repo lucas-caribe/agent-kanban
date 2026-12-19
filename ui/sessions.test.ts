@@ -407,6 +407,7 @@ test("the send dialog warns while the card's session is live, and its targets co
     choice: 'new:t1',
     surface: 'chat' as const,
     canChat: true,
+    extra: '',
   }
   // A card in review has no agent on it: no guard, though its Agent row still shows the state.
   const inReview = { ...c, status: 'review' as const }
@@ -700,6 +701,7 @@ test('each copy, Show and Resume button has its own id, built from its session, 
     choice: 'new:t3',
     surface: 'chat' as const,
     canChat: true,
+    extra: '',
   }
   const first = ids(l, sending)
   assert.deepEqual(first, [
@@ -748,6 +750,7 @@ test("a live session is named by Orca's title, escaped, on one line, with the ag
       choice: 'chat:c2',
       surface: 'chat',
       canChat: true,
+      extra: '',
     },
     l,
   )
@@ -784,6 +787,7 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
       choice: 'new:t1',
       surface: 'chat',
       canChat: true,
+      extra: '',
     },
     live({ 'terminal:t1#r1': { state: 'idle', since: 1 } }),
   )

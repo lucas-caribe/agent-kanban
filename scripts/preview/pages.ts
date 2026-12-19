@@ -222,6 +222,7 @@ const sending: Sending = {
   surface: 'chat',
   canChat: true,
   terminalsRunning: false,
+  extra: '',
 }
 /** An idle chat, picked from the menu. */
 const chatPicked: Sending = { ...sending, choice: 'c1' }
@@ -772,6 +773,7 @@ export function renderPages(cssUrl: string): Page[] {
   const sendD = (d: Partial<v.SendDialog>, c: Card = detailCard) =>
     v.sendDialogHtml(c, { ...sendBase, ...d })
   const typed = 'Changed the name and reloaded: it shows.'
+  const extraText = 'Start with the settings tab, and leave billing alone.'
   // The card closed by an agent while the dialog was open, on the board and in the detail.
   const closedCard: Card = {
     ...detailCard,
@@ -875,6 +877,17 @@ export function renderPages(cssUrl: string): Page[] {
     ),
     ...both('send', 'id="send-target"', sendD({ sending }), { focus: { id: 'send-target' } }),
     ...both('send-chat', 'id="send-target"', sendD({ sending: chatPicked })),
+    ...both(
+      'send-extra',
+      extraText,
+      sendD({
+        sending: {
+          ...sending,
+          extra: extraText,
+        },
+      }),
+      { focus: { id: 'send-extra' } },
+    ),
     ...both(
       'send-new-terminal',
       'title="Opens in Terminal"',

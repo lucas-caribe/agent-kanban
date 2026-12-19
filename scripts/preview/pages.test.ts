@@ -197,6 +197,17 @@ test('the new-agent states show the surface on the closed field and the Open in 
     assert.ok(html(name).includes('class="send-surface"'), name)
   assert.ok(!html('dialog-send-chat').includes('send-surface'))
   assert.ok(!html('dialog-send').includes('menu-foot'))
+  // The field under the prompt: empty with its placeholder, filled, and off while loading or sending.
+  for (const name of ['dialog-send', 'tab-dialog-send', 'dialog-send-light'])
+    assert.ok(
+      html(name).includes('placeholder="More for the agent, sent after the prompt"></textarea>'),
+      name,
+    )
+  for (const name of ['dialog-send-loading', 'dialog-send-pending'])
+    assert.ok(/id="send-extra"[^>]* disabled/.test(html(name)), name)
+  assert.ok(!/id="send-extra"[^>]* disabled/.test(html('dialog-send')))
+  for (const name of ['dialog-send-extra', 'dialog-send-extra-light'])
+    assert.ok(html(name).includes('leave billing alone.</textarea>'), name)
   assert.ok(html('dialog-sent-new-chat').includes('Sent to a new Claude chat'))
   assert.ok(html('dialog-sent-new-fallback').includes('Orca opened a terminal instead of a chat'))
   assert.ok(html('dialog-sent-new-unconfirmed').includes('could not confirm the prompt arrived'))

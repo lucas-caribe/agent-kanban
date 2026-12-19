@@ -634,7 +634,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   const dialogBusy = () => state.pending === 'close' || !!state.sending?.pending
 
   /** The dialog over the page: centered, on a dimmed backdrop; what is under it takes no focus or
-   * clicks. The verdict's text and caret, and a focused control, survive a redraw. */
+   * clicks. The text and caret of the verdict and of the send dialog's added text, and a focused
+   * control, survive a redraw. */
   function renderDialog() {
     const layer = $('card-dialog')
     const box = $('dialog-box')
@@ -664,7 +665,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     for (const el of document.querySelectorAll(surface === 'tab' ? '#detail-modal' : '.app'))
       el.toggleAttribute('inert', !!html)
     const active = document.activeElement as HTMLTextAreaElement | null
-    const typing = active?.id === 'verdict-draft'
+    const typing = active?.id === 'verdict-draft' || active?.id === 'send-extra'
     const sel = typing ? [active.selectionStart, active.selectionEnd] : null
     const held =
       !typing && active && box.contains(active)
@@ -675,11 +676,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             : null
         : null
     if (!paint(box, html) || !html) return
-    const verdict = $<HTMLTextAreaElement>('verdict-draft')
-    if (verdict) grow(verdict)
-    if (typing && verdict && !verdict.disabled && sel) {
-      verdict.focus({ preventScroll: true })
-      verdict.setSelectionRange(sel[0], sel[1])
+    const field = $<HTMLTextAreaElement>(
+      active?.id === 'send-extra' ? 'send-extra' : 'verdict-draft',
+    )
+    for (const id of ['verdict-draft', 'send-extra']) {
+      const t = $<HTMLTextAreaElement>(id)
+      if (t) grow(t)
+    }
+    if (typing && field && !field.disabled && sel) {
+      field.focus({ preventScroll: true })
+      field.setSelectionRange(sel[0], sel[1])
     }
     const control = !typing && !wantControl && held && box.querySelector<HTMLElement>(held)
     if (control && !(control as HTMLButtonElement).disabled) control.focus({ preventScroll: true })
@@ -1143,6 +1149,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       state.closing.verdict = t.value
       return grow(t as HTMLTextAreaElement)
     }
+    if (t.id === 'send-extra' && state.sending && !state.sending.pending) {
+      state.sending.extra = t.value
+      return grow(t as HTMLTextAreaElement)
+    }
     if ((t as HTMLElement).dataset?.draft === 'note') {
       state.noteDraft = t.value
       grow(t as HTMLTextAreaElement)
@@ -1191,7 +1201,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const layer = $('card-dialog')
     const box = $('dialog-box')
     if (!layer || !box || e.isComposing) return
-    const on = t.closest?.('button') ? 'button' : t.id === 'verdict-draft' ? 'field' : 'other'
+    const on = t.closest?.('button')
+      ? 'button'
+      : t.id === 'verdict-draft' || t.id === 'send-extra'
+        ? 'field'
+        : 'other'
     const mods = { shift: e.shiftKey, chord: e.ctrlKey || e.metaKey, repeat: e.repeat }
     const act = dialogKey(kind, e.key, mods, on)
     if (act === 'tab') return trapFocus(e, layer, box)

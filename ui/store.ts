@@ -133,6 +133,9 @@ export type Sending = {
   canChat: boolean
   /** A terminal agent runs in the workspace: it cannot take a card, and the target menu says so. */
   terminalsRunning?: boolean
+  /** The person's own words from the dialog's "Add to the prompt" field, `''` until they type. They
+   * go to the worker after the prompt, and stay through a failed send and its refreshed preview. */
+  extra: string
 }
 /** The receipt of a card's send, shown on that card: where it went. */
 export type Sent = {
@@ -823,6 +826,7 @@ export function createStore(
         surface: 'chat',
         canChat: true,
         terminalsRunning: false,
+        extra: '',
       }
       state.sending = sending
       emit()
@@ -901,6 +905,7 @@ export function createStore(
             board,
             target: choiceOf(target),
             prompt: s.prompt,
+            ...(s.extra.trim() ? { extra: s.extra } : {}),
             ...(target.kind === 'new' ? { surface: s.surface } : {}),
           },
           { timeoutMs: SEND_TIMEOUT_MS },

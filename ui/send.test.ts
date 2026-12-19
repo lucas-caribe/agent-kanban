@@ -1,10 +1,11 @@
 // Send to agent on the page: the store's preview and send against a stand-in worker, the detail's
 // button and the send dialog's markup for each step (the preview, the receipt, an error).
 import { assert, test } from 'orca/testing'
-import type { Card } from './model'
+import { SEND_EXTRA_MAX, type Card } from './model'
 import type { SendTarget, Started, Surface } from '../src/protocol'
 import { choiceOf, createStore, SEND_TIMEOUT_MS, type Api } from './store'
 import { CLI_TIMEOUT_MS, ORCA_TIMEOUTS } from '../src/worker'
+import { EXTRA_MAX } from '../src/send'
 import {
   detailHtml,
   esc,
@@ -253,6 +254,7 @@ test('the detail header offers Send to agent, on a kanban board and an open card
     choice: '',
     surface: 'chat',
     canChat: true,
+    extra: '',
   })
   assert.match(
     loading,
@@ -273,6 +275,7 @@ test('the preview shows the target with its workspace, every target grouped by w
     choice: 'new:w1',
     surface: 'chat',
     canChat: true,
+    extra: '',
   })
   assert.match(
     html,
@@ -321,6 +324,7 @@ test('Send waits for the preview and for a target, and shows the spinner while i
     choice: 'new:w1',
     surface: 'chat' as const,
     canChat: true,
+    extra: '',
   }
   assert.match(
     dlg({ ...base, loading: true, targets: [], choice: '' }),
@@ -373,12 +377,13 @@ test('a failed send shows its error in the dialog, which keeps the form to send 
       choice: 'new:w1',
       surface: 'chat',
       canChat: true,
+      extra: '',
     },
     { error: 'Nothing was sent: <pick> again' },
   )
   assert.match(
     html,
-    /id="send-prompt">.*<\/p><div class="error" role="alert">.*Nothing was sent: &lt;pick&gt; again/,
+    /id="send-prompt">.*<\/p>.*<\/textarea><\/div><div class="error" role="alert">.*Nothing was sent: &lt;pick&gt; again/,
   )
   assert.equal(/data-action="send" disabled/.test(html), false)
 })
@@ -503,6 +508,7 @@ const newSending = (extra: Partial<Sending> = {}) => ({
   choice: 'new:w1',
   surface: 'chat' as const,
   canChat: true,
+  extra: '',
   ...extra,
 })
 
@@ -862,4 +868,78 @@ test('the preview says whether terminal agents run in the workspace, and a refre
   store.cancelSend()
   await store.startSend()
   assert.equal(store.state.sending?.terminalsRunning, false)
+})
+
+test('the text added to the prompt goes with the send only when it has words, and stays through a refused send', async () => {
+  const log: [string, unknown][] = []
+  const store = createStore(worker(log))
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  assert.equal(store.state.sending!.extra, '')
+  const sent = () => log.filter(([n]) => n === 'kanban.send').map(([, i]) => i as any)
+  // Blank: the key is left out.
+  store.state.sending!.extra = ' \n '
+  assert.equal(await store.send(), true)
+  assert.equal(Object.keys(sent()[0]).includes('extra'), false)
+  // Filled: sent as typed, newlines and all (the worker flattens it).
+  await store.startSend()
+  store.state.sending!.extra = 'Start with the tab.\nLeave billing alone.'
+  assert.equal(await store.send(), true)
+  assert.equal(sent()[1].extra, 'Start with the tab.\nLeave billing alone.')
+  assert.equal(store.state.sending, null)
+})
+
+test('the added text survives a refused send and its refreshed preview, and goes with Cancel', async () => {
+  const store = createStore(
+    worker([], { 'kanban.send': 'Nothing was sent.' }, [[IDLE, NEW], [NEW]]),
+  )
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  store.state.sending!.extra = 'keep me'
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.sending?.extra, 'keep me')
+  assert.deepEqual(store.state.sending?.targets, [NEW])
+  store.cancelSend()
+  assert.equal(store.state.sending, null)
+  await store.startSend()
+  assert.equal((store.state.sending as Sending | null)?.extra, '')
+})
+
+test('the page and the worker take the same most characters of added text', () => {
+  assert.equal(SEND_EXTRA_MAX, EXTRA_MAX)
+})
+
+test('the send dialog draws the optional field under the prompt, off while loading or sending, the text escaped', () => {
+  const base = {
+    id: 'web-1',
+    loading: false,
+    pending: false,
+    prompt: PROMPT,
+    targets: [NEW],
+    choice: 'new:w1',
+    surface: 'chat' as const,
+    canChat: true,
+    extra: '',
+  }
+  const field = (s: Sending) =>
+    dlg(s).match(/<textarea class="input" id="send-extra"[^>]*>[^<]*<\/textarea>/)![0]
+  const open = dlg(base)
+  assert.ok(
+    open.includes(
+      '<label class="d-label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="dlg-field"><textarea',
+    ),
+  )
+  assert.ok(open.indexOf('id="send-prompt"') < open.indexOf('id="send-extra"'))
+  assert.ok(open.indexOf('id="send-extra"') < open.indexOf('data-action="cancel-send"'))
+  assert.equal(
+    field(base),
+    `<textarea class="input" id="send-extra" rows="2" maxlength="${SEND_EXTRA_MAX}" placeholder="More for the agent, sent after the prompt"></textarea>`,
+  )
+  assert.ok(field({ ...base, extra: 'a <b> & "c"' }).endsWith(`>${esc('a <b> & "c"')}</textarea>`))
+  assert.ok(esc('a <b> & "c"').includes('&lt;b&gt; &amp;'))
+  assert.ok(!field(base).includes('disabled'))
+  assert.ok(field({ ...base, loading: true, targets: [], choice: '' }).includes(' disabled>'))
+  assert.ok(field({ ...base, pending: true }).includes(' disabled>'))
 })

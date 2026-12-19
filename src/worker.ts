@@ -66,6 +66,7 @@ import {
   tabName,
   tabRenameArgs,
   targetsIn,
+  withExtra,
   withoutSession,
   wsLabel,
   type CliAgent,
@@ -823,10 +824,13 @@ export default function activate(
     return { surface: s }
   })
 
-  orca.panels.handle('kanban.send', async ({ id, board: b, target, prompt: seen, surface: sf }) => {
+  orca.panels.handle('kanban.send', async (input) => {
+    const { id, board: b, target, prompt: seen, extra, surface: sf } = input
     const { card, prompt } = await sendable(id, b)
     if (seen !== prompt)
       throw new Error('The card changed since the preview: look at the prompt again before sending')
+    // Before the target and the cooldown: a refused text sends nothing and shuts no gate.
+    const text = withExtra(prompt, extra)
     const choice = target as SendChoice | undefined
     const key =
       choice?.kind === 'chat'
@@ -874,7 +878,7 @@ export default function activate(
       try {
         if (t.kind === 'chat') {
           const out = await orcaRun(
-            ['agent', 'send', '--id', `orca_session_id:${t.sessionId}`, '--text', prompt, '--json'],
+            ['agent', 'send', '--id', `orca_session_id:${t.sessionId}`, '--text', text, '--json'],
             ORCA_TIMEOUTS.sendMs,
           )
           let answer: { ok?: boolean; error?: unknown } | null = null
@@ -891,7 +895,7 @@ export default function activate(
         } else if (surface === 'chat') {
           // The terminal handle of a fallback is Orca's CLI handle, not a host terminal id: no Show.
           const launched = parseLaunch(
-            await orcaRun(chatLaunchArgs(t.workspaceId, prompt), ORCA_TIMEOUTS.launchMs),
+            await orcaRun(chatLaunchArgs(t.workspaceId, text), ORCA_TIMEOUTS.launchMs),
           )
           started = launched.started
           terminalId = null
@@ -907,7 +911,7 @@ export default function activate(
             await orca.host.call('agent.launch', {
               workspaceId: t.workspaceId,
               agent: NEW_AGENT.id,
-              prompt,
+              prompt: text,
             })
           ).terminalId
           // The host answers when the terminal exists; Orca types the prompt later, and never confirms it.

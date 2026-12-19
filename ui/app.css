@@ -2020,9 +2020,11 @@ button.dep:hover {
   padding: 0 12px 0 8px;
 }
 
-/* Send to agent's dialog: the target, the prompt exactly as it goes. Its controls ring themselves;
-   the target and the prompt are filled wells. */
-.send-prompt-label {
+/* Send to agent's dialog: the target, the box with the worker's prompt, and the field whose text
+   goes after the prompt, on the same line. Its controls ring themselves; the target and the prompt
+   are filled wells. */
+.send-prompt-label,
+.send-extra-label {
   margin-top: 16px;
 }
 
@@ -3115,8 +3117,9 @@ html.dark .dialog-backdrop {
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding: 16px 20px;
+  padding: 16px calc(20px - var(--scrollbar)) 16px 20px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .dlg-body > .d-label {
