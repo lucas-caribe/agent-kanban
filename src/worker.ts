@@ -69,7 +69,6 @@ import {
   wsLabel,
   type CliAgent,
   type Link,
-  type Running,
   type Ws,
 } from './send'
 
@@ -598,8 +597,9 @@ export default function activate(
 
   // Send to agent. The page names a card, a board this worker resolved and a target; the worker reads
   // the card itself, builds the prompt, and sends only to a target in the focused workspace that Orca
-  // lists now: a chat there (agent:read lists it) or a new agent there (agent:launch). Terminal agents
-  // already running are never typed into: they only decide whether the picker shows its note.
+  // lists now: a chat there (agent:read lists it, agent:launch allows prompting it) or a new agent there
+  // (agent:launch). Terminal agents already running are never typed into: they only decide whether the
+  // picker shows its note, read for the preview only.
   // A new agent starts as the page's surface (the Chat | CLI switch it showed, remembered in storage
   // for the next preview). CLI is the host's agent.launch, which answers the terminal for Show. Chat
   // is Orca's CLI (`orca agent launch --surface chat`, the host API has no chat launch): its answer
@@ -607,7 +607,7 @@ export default function activate(
   const granted = (...kinds: string[]) => kinds.every((k) => orca.grantedCapabilities.includes(k))
   /** Terminals this worker sent a card to: the only ones kanban.showAgent focuses. */
   const sentTo = new Set<string>()
-  /** Per target (its key: a terminal, or a workspace for a new agent), when it takes a send again:
+  /** Per target (its key: a chat, or a workspace for a new agent), when it takes a send again:
    * Infinity while one is in flight, then the end of its cooldown. */
   const busyUntil = new Map<string, number>()
 
@@ -691,35 +691,31 @@ export default function activate(
     }
   }
 
-  /** The targets in the workspace focused now, a local one: read from Orca on every call.
-   * Chats need agent:read; `chatError` says why none could be read. `chats` are the rows they came from;
-   * `terminalsRunning` says a terminal agent, in any state, runs in the workspace. */
+  /** The focused workspace, a local one, read from Orca on every call; null when there is none. */
+  async function focusedWs(): Promise<Ws | null> {
+    const ctx = await orca.host.call('workspace.readContext')
+    if (!ctx?.workspaceId) return null
+    const { workspaces } = await orca.host.call('workspace.list')
+    const w = workspaces.find((x) => x.id === ctx.workspaceId && isLocal(x))
+    return w ? { id: w.id, name: w.name, path: w.path } : null
+  }
+
+  /** The targets in the focused workspace: its chats (a prompt to an existing agent, so agent:read to
+   * list them and agent:launch) and a new agent (agent:launch). `chatError` says why no chat could be
+   * read; `chats` are the rows the chat targets came from. */
   async function targets(): Promise<{
     targets: SendTarget[]
     workspace: string | null
     chatError: string | null
     chats: CliAgent[]
-    terminalsRunning: boolean
   }> {
-    const none = {
-      targets: [],
-      workspace: null,
-      chatError: null,
-      chats: [],
-      terminalsRunning: false,
-    }
-    const launch = granted('agent:launch')
-    const running = granted('agent:read')
-    const ctx = await orca.host.call('workspace.readContext')
-    if (!ctx?.workspaceId || (!launch && !running)) return none
-    const { workspaces } = await orca.host.call('workspace.list')
-    const w = workspaces.find((x) => x.id === ctx.workspaceId && isLocal(x))
-    if (!w) return none
-    const ws: Ws = { id: w.id, name: w.name, path: w.path }
-    let agents: Running[] = []
+    const none = { targets: [], workspace: null, chatError: null, chats: [] }
+    if (!granted('agent:launch')) return none
+    const ws = await focusedWs()
+    if (!ws) return none
     let chats: CliAgent[] = []
     let chatError: string | null = null
-    if (running) {
+    if (granted('agent:read')) {
       try {
         chats = await chatsNow()
       } catch (raw) {
@@ -727,32 +723,31 @@ export default function activate(
         chatError = String(e?.message ?? e)
         orca.log(`chats: ${chatError}`)
       }
-      try {
-        agents = (await orca.host.call('agents.list', { workspaceId: ws.id })).agents.map((a) => ({
-          ws,
-          ...a,
-        }))
-      } catch (raw) {
-        const e = raw as Failure
-        orca.log(`agents.list for ${ws.id}: ${e.message}`)
-      }
     }
-    return {
-      targets: targetsIn(ws, launch, chats),
-      workspace: wsLabel(ws),
-      chatError,
-      chats,
-      terminalsRunning: agents.some((a) => !!a.terminalId),
+    return { targets: targetsIn(ws, true, chats), workspace: wsLabel(ws), chatError, chats }
+  }
+
+  /** Whether a terminal agent, in any state, runs in the focused workspace (agent:read): the picker's
+   * note. Read for the preview only, never for a send. */
+  async function terminalsRunning(): Promise<boolean> {
+    if (!granted('agent:read')) return false
+    const ws = await focusedWs()
+    if (!ws) return false
+    try {
+      const { agents } = await orca.host.call('agents.list', { workspaceId: ws.id })
+      return agents.some((a) => !!a.terminalId)
+    } catch (raw) {
+      orca.log(`agents.list for ${ws.id}: ${(raw as Failure).message}`)
+      return false
     }
   }
 
   orca.panels.handle('kanban.sendPreview', async ({ id, board: b }) => {
     const { prompt } = await sendable(id, b)
-    const now = await targets()
     return {
       prompt,
-      targets: now.targets,
-      terminalsRunning: now.terminalsRunning,
+      targets: (await targets()).targets,
+      terminalsRunning: await terminalsRunning(),
       surface: await surfaceNow(),
       canChat: !!orcaBin(),
     }

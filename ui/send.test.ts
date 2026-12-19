@@ -345,10 +345,15 @@ test('Send waits for the preview and for a target, and shows the spinner while i
 })
 
 test('after a send the dialog shows the receipt in place of the form: where the card went, Show, and Close', () => {
-  const html = receipt({ id: 'web-1', target: NEW, terminalId: 't9' })
+  const html = receipt({
+    id: 'web-1',
+    target: NEW,
+    terminalId: 't9',
+    started: { surface: 'terminal', why: null, delivery: 'pending', warning: null },
+  })
   assert.match(
     html,
-    /<div class="dlg-body"><div class="sent" role="status">.*Sent to New Claude agent <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
+    /<div class="dlg-body"><div class="sent" role="status">.*Started a new Claude agent in a terminal <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
   )
   assert.ok(!html.includes('send-target') && !html.includes('data-action="send"'))
   assert.match(

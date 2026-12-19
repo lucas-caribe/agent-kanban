@@ -45,17 +45,6 @@ export function buildPrompt(id: string, board: string, cli: string, store?: stri
 }
 
 export type Ws = { id: string; name: string; path: string }
-/** An agent `agents.list` answers, in workspace `ws`. */
-export type Running = {
-  ws: Ws
-  terminalId: string | null
-  title: string | null
-  agent: string | null
-  state: string
-  /** The agent's own session id, the one `agent.resume` takes, when Orca knows it. */
-  sessionId?: string | null
-}
-
 const folderOf = (ws: Ws) => basename(ws.path.replace(/\/+$/, ''))
 /** A workspace as a person tells it apart: its folder, and Orca's name for it when that differs
  * (many worktrees are named after their branch, such as master). */
