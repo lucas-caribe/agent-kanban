@@ -158,17 +158,13 @@ test("a poll keeps a chat's earlier time while its state holds, a terminal takes
   assert.deepEqual(byTerminal.sessions['terminal:t1#r1'], { state: 'needs-you', since: 99 })
   const byPane = applyStatus(cards, next, ev({ paneKey: 'tab:leaf', state: 'done' }))!
   assert.deepEqual(byPane.sessions['terminal:t2#r2'], { state: 'idle', since: 99 })
-  // The same state keeps its time and reply; a terminal on no card, or an unknown state, changes nothing.
-  const asking = live({ 'terminal:t1#r1': { state: 'needs-you', since: 7, reply: 'Allow?' } })
+  // The same state keeps its time and title; a terminal on no card, or an unknown state, changes nothing.
+  const asking = live({ 'terminal:t1#r1': { state: 'needs-you', since: 7, title: 'Fix login' } })
   assert.deepEqual(
     applyStatus(cards, asking, ev({ terminalId: 't1', state: 'waiting' }))!.sessions[
       'terminal:t1#r1'
     ],
-    {
-      state: 'needs-you',
-      since: 7,
-      reply: 'Allow?',
-    },
+    { state: 'needs-you', since: 7, title: 'Fix login' },
   )
   assert.equal(applyStatus(cards, next, ev({ terminalId: 't9' })), null)
   assert.equal(applyStatus(cards, next, ev({ terminalId: 't1', state: 'odd' })), null)
@@ -320,11 +316,13 @@ test("a session with the agent's own id copies it from its icon; one without kee
   assert.ok(bare.includes(`<span class="m-item">${ICON.chat}`))
 })
 
-test('the Agent row: needs you quotes the last reply; closed says when it took the card and offers Resume', () => {
+test('the Agent row: needs you shows its chip and time and nothing below; closed says when it took the card and offers Resume', () => {
   const asking = sessionsPropHtml(card('web-1', [term(1)]), {
-    live: live({ 'terminal:t1#r1': { state: 'needs-you', since: 1, reply: 'Allow <rm>?' } }),
+    live: live({ 'terminal:t1#r1': { state: 'needs-you', since: 1 } }),
   })
-  assert.ok(asking.includes('<p class="agent-reply">Allow &lt;rm&gt;?</p>'))
+  assert.ok(asking.includes('data-state="needs-you"'))
+  assert.ok(asking.includes('class="agent-since"'))
+  assert.ok(!/<p[\s>]/.test(asking))
   const closed = sessionsPropHtml(card('web-1', [term(1)]), {
     live: live({ 'terminal:t1#r1': { state: 'closed' } }),
   })

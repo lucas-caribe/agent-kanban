@@ -1057,8 +1057,7 @@ export default function activate(
   })
 
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
-  // chats (and the terminal agents' panes and last replies), `workspace.list` for the names, and
-  // host `agents.list` once for each workspace a terminal session names and each worktree of a
+  // chats, `workspace.list` for the names, and host `agents.list` once for each workspace a terminal session names and each worktree of a
   // listed chat whose session names its conversation (the conversation each chat runs now).
   orca.panels.handle('kanban.sessions', async ({ board: b, ids: named }): Promise<LiveSessions> => {
     const board = trusted(b)
@@ -1081,7 +1080,7 @@ export default function activate(
     // list still names their workspaces.
     const read = granted('agent:read')
     const [chats, listed] = await Promise.all([
-      read && sessions.some((s) => s.kind === 'chat' || s.pane)
+      read && sessions.some((s) => s.kind === 'chat')
         ? chatsNow().catch(failed('orca agent list'))
         : Promise.resolve(null),
       orca.host.call('workspace.list').catch(failed('workspace.list')),

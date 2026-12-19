@@ -233,8 +233,6 @@ const states: Record<string, SessionLive> = {
     since: ago(6),
     title:
       'The password reset email never arrives for people who sign in with SSO, and the link in it expires too soon',
-    reply:
-      'The reset link can expire after 1 hour or after 24 hours. Which one should it be? The mailer template says 24 hours, the security notes say 1.',
   },
   'terminal:t3#r3': {
     state: 'idle',
@@ -1031,7 +1029,7 @@ export function renderPages(cssUrl: string): Page[] {
         'agent-detail-needs-you',
         360,
         900,
-        'class="agent-reply"',
+        'data-state="needs-you"',
         sidebar({ detail: agentD([term(2, '2026-12-12 09:40', { via: 'picked-up' })]) }),
       ),
       page(

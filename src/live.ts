@@ -40,9 +40,6 @@ export function liveState(state: string): LiveState | null {
   return null
 }
 
-/** The longest last reply passed to the pages: they show two lines of it. */
-const REPLY_MAX = 500
-
 /** The workspace a session runs in, as `workspace.list` lists it: by its workspace id, else by its
  * worktree id (the same id, or a `<repo-uuid>::<path>` on the workspace's path). */
 export function workspaceOf(s: Session, workspaces: readonly Ws[]): Ws | null {
@@ -107,10 +104,6 @@ function chatCleared(s: Session, got: Listings): boolean {
  * (resume), or a chat chatCleared finds. */
 export function liveOf(sessions: readonly Session[], got: Listings): LiveSessions {
   const out: LiveSessions = { sessions: {}, workspaces: {} }
-  const reply = (r: CliAgent | undefined, state: LiveState | null) =>
-    state === 'needs-you' && r?.lastAssistantMessage
-      ? { reply: r.lastAssistantMessage.slice(0, REPLY_MAX) }
-      : {}
   for (const s of sessions) {
     const ws = got.workspaces ? workspaceOf(s, got.workspaces) : null
     for (const id of [s.workspace, s.worktree]) {
@@ -130,13 +123,11 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
         state,
         ...(row ? titleOf(row.title) : {}),
         ...(row?.updatedAt != null && state !== 'closed' ? { since: row.updatedAt } : {}),
-        ...reply(row, state),
       }
     } else {
       const id = listIdOf(s, got.workspaces)
       const rows = id ? got.agents.get(id) : null
       const row = rows?.find((a) => !!s.terminal && a.terminalId === s.terminal)
-      const pane = s.pane ? got.chats?.find((a) => a.paneKey === s.pane) : undefined
       const state = !rows ? null : row ? liveState(row.state) : 'closed'
       // The terminal runs another conversation than the session's now.
       const cleared = !!row?.sessionId && !!s.resume && row.sessionId !== s.resume
@@ -146,7 +137,6 @@ export function liveOf(sessions: readonly Session[], got: Listings): LiveSession
             state,
             ...(row ? titleOf(row.title) : {}),
             ...(row && state !== 'closed' ? { since: row.stateStartedAt } : {}),
-            ...reply(pane, state),
           }
     }
     out.sessions[sessionKey(s)] = live

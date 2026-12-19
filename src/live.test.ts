@@ -72,8 +72,7 @@ test('live state: a listed session takes its state and time; one a listing that 
     complete: true,
     chats: [
       row({ orcaSessionId: 'c1', state: 'working', updatedAt: 11 }),
-      row({ orcaSessionId: 'c2', state: 'waiting', lastAssistantMessage: 'Which one?' }),
-      row({ kind: 'terminal', paneKey: 'p3', state: 'blocked', lastAssistantMessage: 'Allow?' }),
+      row({ orcaSessionId: 'c2', state: 'waiting' }),
     ],
     agents: new Map([
       [
@@ -85,13 +84,13 @@ test('live state: a listed session takes its state and time; one a listing that 
       ],
     ]),
   }
-  const out = liveOf([chat(1), chat(2), chat(9), term(1), term(3, { pane: 'p3' }), term(9)], got)
+  const out = liveOf([chat(1), chat(2), chat(9), term(1), term(3), term(9)], got)
   assert.deepEqual(out.sessions, {
     'chat:c1': { state: 'working', since: 11 },
-    'chat:c2': { state: 'needs-you', since: 5, reply: 'Which one?' },
+    'chat:c2': { state: 'needs-you', since: 5 },
     'chat:c9': { state: 'closed' },
     'terminal:t1#r1': { state: 'idle', since: 21 },
-    'terminal:t3#r3': { state: 'needs-you', since: 23, reply: 'Allow?' },
+    'terminal:t3#r3': { state: 'needs-you', since: 23 },
     'terminal:t9#r9': { state: 'closed' },
   })
   assert.deepEqual(out.workspaces, { 'w-web': 'web-app' })
@@ -188,21 +187,6 @@ test("a listed session carries Orca's title as one line, capped; a blank or miss
   assert.equal('title' in out.sessions['terminal:t2#r2'], false)
   // A closed session has no row, so no title.
   assert.deepEqual(out.sessions['terminal:t3#r3'], { state: 'closed' })
-})
-
-test('only a session that needs you carries the last reply, cut to a few lines', () => {
-  const long = 'x'.repeat(2000)
-  const out = liveOf([chat(1), chat(2)], {
-    workspaces: WS,
-    complete: true,
-    chats: [
-      row({ orcaSessionId: 'c1', state: 'done', lastAssistantMessage: 'Done.' }),
-      row({ orcaSessionId: 'c2', state: 'blocked', lastAssistantMessage: long }),
-    ],
-    agents: new Map(),
-  })
-  assert.equal(out.sessions['chat:c1'].reply, undefined)
-  assert.equal(out.sessions['chat:c2'].reply?.length, 500)
 })
 
 test('live state: a terminal running another conversation closes the entry of the old one; the entry of its own stays live', () => {
@@ -576,6 +560,23 @@ test('kanban.sessions: a board with no sessions asks Orca nothing; another board
       w.request('kanban.sessions', { board: '/elsewhere.json' }),
       /Unknown board/,
     )
+  } finally {
+    await w.deactivate()
+  }
+})
+
+test('kanban.sessions: a board of terminal sessions runs no Orca CLI, even when they record a pane', async () => {
+  world([card('web-1', [term(1, { pane: 'tab:leaf' }), term(2, { pane: 'tab:other' })])])
+  const h = host({ 'w-web': [{ terminalId: 't1', state: 'blocked', stateStartedAt: 3 }] })
+  const w = await worker(h)
+  try {
+    const out = await w.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(out.sessions, {
+      'terminal:t1#r1': { state: 'needs-you', since: 3 },
+      'terminal:t2#r2': { state: 'closed' },
+    })
+    assert.equal(orcaRuns(), 0)
+    assert.equal(h.callsOf('agents.list').length, 1)
   } finally {
     await w.deactivate()
   }

@@ -830,8 +830,8 @@ export function sendGuardHtml(r: SessionRow | null, live?: LiveSessions): string
 export const SESSIONS_SHOWN = 3
 
 /** The Agent row of the card detail: the session the card is on (its state and how long it has
- * been in it, Show for a live terminal, the last reply of one that needs you; closed, when it took
- * the card and Resume for a closed terminal), then the earlier sessions, newest first. An earlier
+ * been in it, Show for a live terminal; closed, when it took the card and Resume for a closed
+ * terminal), then the earlier sessions, newest first. An earlier
  * line leaves out the agent and the workspace when they are those of the line above. A session
  * that records the agent's own id copies it from its icon. */
 export function sessionsPropHtml(
@@ -871,12 +871,8 @@ export function sessionsPropHtml(
       ? `${agentChip(head)}${head.live?.since != null ? `<span class="agent-since">${esc(howLong(head.live.since))}</span>` : ''}`
       : `<span class="agent-since">${closed ? 'Closed, took' : 'Took'} the card ${esc(friendlyDate(h.at))}</span>`
   }${place ? `<span class="agent-since agent-where">in ${esc(place)}</span>` : ''}`
-  const reply =
-    head.live?.state === 'needs-you' && head.live.reply
-      ? `<p class="agent-reply">${esc(head.live.reply)}</p>`
-      : ''
   const where = (x: Session) => (placeName(x, s.live) ? ` in ${placeName(x, s.live)}` : '')
-  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}${nameLine(head, displayName(head), '', s.live, '', titleAct(head))}</span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}${reply}</div>`
+  const headHtml = `<div class="agent-cur${headLive ? '' : ' is-closed'}" title="${via(h)}"><div class="agent-line"><span class="m-item">${icon(h)}${nameLine(head, displayName(head), '', s.live, '', titleAct(head))}</span><span class="agent-state">${state}</span></div>${show(head)}${resume(head)}</div>`
 
   const shown = s.sessionsOpen ? rest : rest.slice(0, SESSIONS_SHOWN)
   const lines = shown.map((r, i) => {
