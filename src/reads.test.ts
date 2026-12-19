@@ -13,9 +13,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { writePython } from './testenv'
 import * as main from './worker'
 
 const STUBS = mkdtempSync(join(tmpdir(), 'kanban-reads-stub-'))
+const python = writePython(STUBS)
 const STORE = mkdtempSync(join(tmpdir(), 'kanban-reads-store-'))
 const lines = (f: string): number =>
   existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0
@@ -59,7 +61,8 @@ test('a kanban board change costs one CLI list for the panel and the tab togethe
   const worker = await mountWorker(
     {
       ...main,
-      default: (o: Parameters<typeof main.default>[0]) => main.default(o, cli, STORE, null),
+      default: (o: Parameters<typeof main.default>[0]) =>
+        main.default(o, cli, STORE, null, undefined, python),
     },
     { host: hostAt(dir) },
   )
@@ -113,7 +116,8 @@ test("Orca's agent list runs when the send menu opens and when a send is checked
   const worker = await mountWorker(
     {
       ...main,
-      default: (o: Parameters<typeof main.default>[0]) => main.default(o, cli, STORE, orca),
+      default: (o: Parameters<typeof main.default>[0]) =>
+        main.default(o, cli, STORE, orca, undefined, python),
     },
     { host: hostAt(dir) },
   )

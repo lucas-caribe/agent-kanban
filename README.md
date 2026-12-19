@@ -26,7 +26,7 @@ Using Jira or another tracker? Point the agent at a ticket too.
 orca plugin install lucas-caribe/agent-kanban
 ```
 
-Orca lists the access the plugin asks for and prints the command that approves it. Approving lets the plugin run with your user's access, so it can keep your boards and hand cards to your agents. It needs Orca 1.4.291 or later and Python 3.
+Orca lists the access the plugin asks for and prints the command that approves it. Approving lets the plugin run with your user's access, so it can keep your boards and hand cards to your agents. It needs Orca 1.4.291 or later and Python 3, on your `PATH` as `python3`.
 
 ## Agents
 

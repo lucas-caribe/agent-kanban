@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
+import { writePython } from './testenv'
 import * as main from './worker'
 import { launcherPath } from './agents'
 import {
@@ -125,6 +126,7 @@ test("a workspace reads as its folder, with Orca's name when that differs", () =
 // call appends its argv, and the Orca session variables it received, to CLI_LOG; CLI_FAIL makes it fail.
 const STUBS = mkdtempSync(join(tmpdir(), 'kanban-send-stub-'))
 const CLI = join(STUBS, 'kanban')
+const PYTHON = writePython(STUBS)
 const CLI_LOG = join(STUBS, 'kanban-sessions.json')
 const CLI_FAIL = join(STUBS, 'kanban-fail')
 writeFileSync(
@@ -222,11 +224,13 @@ function orcaWorld(chats: unknown[] = [], mode = '') {
 orcaWorld()
 const stubbed = {
   ...main,
-  default: (orca: Parameters<typeof main.default>[0]) => main.default(orca, CLI, STORE, ORCA),
+  default: (orca: Parameters<typeof main.default>[0]) =>
+    main.default(orca, CLI, STORE, ORCA, undefined, PYTHON),
 }
 const noOrca = {
   ...main,
-  default: (orca: Parameters<typeof main.default>[0]) => main.default(orca, CLI, STORE, null),
+  default: (orca: Parameters<typeof main.default>[0]) =>
+    main.default(orca, CLI, STORE, null, undefined, PYTHON),
 }
 const BOARD_ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'send-board-')))
 writeFileSync(join(STORE, 'registry.json'), JSON.stringify({ [BOARD_ROOT]: 'send' }))
@@ -1393,7 +1397,7 @@ test('a spawn error is a plain failure: the CLI never ran, so nothing was sent',
   const gone = {
     ...main,
     default: (orca: Parameters<typeof main.default>[0]) =>
-      main.default(orca, CLI, STORE, join(STUBS, 'no-such-orca')),
+      main.default(orca, CLI, STORE, join(STUBS, 'no-such-orca'), undefined, PYTHON),
   }
   const w = await worker(hostAt(), gone)
   await assert.rejects(

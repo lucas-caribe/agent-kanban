@@ -864,7 +864,7 @@ test(
       `sys.path.append(${JSON.stringify(later)})\n` +
       `sys.argv = [${JSON.stringify(CLI)}, 'where']\n` +
       `runpy.run_path(${JSON.stringify(CLI)}, run_name='__main__')\n`
-    const out = execFileSync('/usr/bin/python3', ['-I', '-c', harness], {
+    const out = execFileSync('python3', ['-I', '-c', harness], {
       cwd: root,
       env: isolatedEnv({ KANBAN_HOME: home }),
       encoding: 'utf8',

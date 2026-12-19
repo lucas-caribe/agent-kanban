@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/env -S python3 -I
 """The kanban board CLI: the entry point. The commands live in the kanban_cli package beside this
 file; `kanban help` prints the usage."""
 
