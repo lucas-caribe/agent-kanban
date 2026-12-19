@@ -29,6 +29,7 @@ from kanban_cli.model import (
     SESSION_VALUE_MAX,
     STATUSES,
     caller_session,
+    checked_deps,
     checked_description,
     checked_ref,
     checked_title,
@@ -120,6 +121,7 @@ def cmd_add(c):
         else phases_of(data, project)["current"]
     )
     ref = checked_ref(o["ref"], "add") if o.get("ref") else None
+    deps = checked_deps(o["deps"], c.board, "add") if o.get("deps") else []
     n = next_number(c.board, project)
     new = {
         "id": f"{project}-{n}",
@@ -131,7 +133,7 @@ def cmd_add(c):
         "ref": ref,
         "repo": o.get("repo"),
         "parent": o.get("parent"),
-        "deps": [d for d in o.get("deps", "").split(",") if d],
+        "deps": deps,
         "check": o.get("check"),
         "phase": phase,
         "notes": [],
@@ -267,7 +269,7 @@ def set_plain(target, cid, field_name, value):
         print(
             f"kanban: cleared the phase of {cid}; tag it in {value} with kanban set {cid} phase <p>"
         )
-    target[field_name] = [d for d in value.split(",") if d] if field_name == "deps" else value
+    target[field_name] = value
 
 
 def cmd_delete(c):
@@ -313,6 +315,8 @@ def cmd_set(c):
         value = checked_description(value)
     if field_name == "ref":
         value = checked_ref(value, "set", cid)
+    if field_name == "deps":
+        value = checked_deps(value, c.board, "set", cid)
     if field_name == "phase":
         set_phase(c.data, target, value)
     else:

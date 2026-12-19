@@ -77,6 +77,37 @@ def checked_ref(ref, cmd, cid=None):
     )
 
 
+def checked_deps(value, board, cmd, cid=None):
+    """The deps listed in value (comma separated, stripped, empties dropped), or an exit when one
+    is not the id of a card on the board, in either file, or is the card itself. An empty value
+    gives an empty list (it clears the deps). cmd: add or set."""
+    deps = list(dict.fromkeys(d.strip() for d in value.split(",") if d.strip()))
+    if cid is not None and cid in deps:
+        sys.exit(
+            f"kanban: {cid} cannot wait on itself; nothing was changed. Its deps name other cards."
+        )
+    unknown = [f'"{d}"' for d in deps if board.find(d) is None]
+    if not unknown:
+        return deps
+    names = ", ".join(unknown)
+    lead = f"no card {names}" if len(unknown) == 1 else f"no cards {names}"
+    if cmd == "add":
+        sys.exit(
+            f"kanban: {lead} on this board; nothing was added. --deps takes the ids of cards on "
+            "this board that the new card waits on, comma separated (kanban list shows them; add "
+            "a missing card before this one). The ticket the work comes from goes in --ref, and "
+            "anything it waits on outside the board in --description."
+        )
+    sys.exit(
+        f"kanban: {lead} on this board; nothing was changed. A card's deps are the ids of cards "
+        f"on this board it waits on (kanban set {cid} deps <id>,<id>; kanban list shows them, "
+        "and kanban add makes a missing one). "
+        f"The ticket the work comes from goes in its ref (kanban set {cid} ref <ticket>), and "
+        "anything it waits on outside the board in its description (set replaces the "
+        "description, so keep its text)."
+    )
+
+
 PHASE_STATES = {"done": "done", "current": "current", "todo": "not started"}
 
 
