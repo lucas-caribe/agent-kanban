@@ -4,7 +4,7 @@ import io
 import sys
 
 from kanban_cli.board import lock_board, open_board, release_board
-from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
+from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime, sizes
 from kanban_cli.folders import init, link, unlink, where
 from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
@@ -88,6 +88,10 @@ def main(argv):
         return FOLDER_COMMANDS[head[0]](head[1:], tail)
     if head[:1] == ["prime"]:
         return prime(head[1:] + tail)
+    if head[:1] == ["sizes"]:
+        if board is not None:
+            sys.exit("kanban: sizes takes no --board; the setting is for every board")
+        return sizes(head[1:] + tail)
     if board is not None:
         select_board(board)
     if head[:1] == ["where"]:

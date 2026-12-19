@@ -239,7 +239,7 @@ test(
     })
     const json = JSON.parse(b.run('list', '--json', '-a').out)
     const before = rawBoardFile(b.file)
-    assert.deepEqual(Object.keys(json), ['updated', 'cards', 'archive'])
+    assert.deepEqual(Object.keys(json), ['updated', 'cards', 'sizes', 'archive'])
     assert.equal('phase' in json.cards[0], false)
     b.run('phase', 'web')
     b.run('show', 'web-1')
