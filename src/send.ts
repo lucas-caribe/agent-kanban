@@ -45,22 +45,6 @@ export function buildPrompt(id: string, board: string, cli: string, store?: stri
 }
 
 export type Ws = { id: string; name: string; path: string }
-/** An agent `agents.list` answers, in workspace `ws`. */
-export type Running = {
-  ws: Ws
-  terminalId: string | null
-  title: string | null
-  agent: string | null
-  state: string
-  /** The agent's own session id, the one `agent.resume` takes, when Orca knows it. */
-  sessionId?: string | null
-}
-
-/** Only an agent at its prompt takes a message: one that is working may be mid-turn, and a blocked
- * or waiting one may be showing a permission question that a typed line would answer. */
-export const takesPrompt = (a: Running): a is Running & { terminalId: string } =>
-  a.state === 'done' && !!a.terminalId
-
 const folderOf = (ws: Ws) => basename(ws.path.replace(/\/+$/, ''))
 /** A workspace as a person tells it apart: its folder, and Orca's name for it when that differs
  * (many worktrees are named after their branch, such as master). */
@@ -186,27 +170,9 @@ function executable(p: string): boolean {
   }
 }
 
-/** The targets in the focused workspace `ws`: its chats (idle or working), its terminal agents at
- * their prompt, then a new agent there. */
-export function targetsIn(
-  ws: Ws,
-  running: readonly Running[],
-  launch: boolean,
-  chats: readonly CliAgent[] = [],
-): SendTarget[] {
+/** The targets in the focused workspace `ws`: its chats (idle or working), then a new agent there. */
+export function targetsIn(ws: Ws, launch: boolean, chats: readonly CliAgent[] = []): SendTarget[] {
   const out: SendTarget[] = [...chatTargetsIn(ws, chats)]
-  out.push(
-    ...running
-      .filter((a) => a.ws.id === ws.id && takesPrompt(a))
-      .map((a): SendTarget => ({
-        kind: 'agent',
-        key: `agent:${a.terminalId}`,
-        terminalId: a.terminalId!,
-        workspaceId: ws.id,
-        workspace: wsLabel(ws),
-        label: oneLine(a.title || a.agent || 'Agent'),
-      })),
-  )
   if (launch)
     out.push({
       kind: 'new',

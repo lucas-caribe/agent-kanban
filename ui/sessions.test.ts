@@ -385,9 +385,9 @@ test('the Agent row is the last of the props', () => {
   assert.ok(html.indexOf('<dt>Agent</dt>') < html.indexOf('</dl>'))
 })
 
-const target = (kind: 'agent' | 'chat', id: string): SendTarget =>
-  kind === 'agent'
-    ? { kind, key: `agent:${id}`, terminalId: id, workspaceId: 'w', workspace: 'web', label: id }
+const target = (kind: 'new' | 'chat', id: string): SendTarget =>
+  kind === 'new'
+    ? { kind, key: `new:${id}`, workspaceId: 'w', workspace: 'web', label: id }
     : {
         kind,
         key: `chat:${id}`,
@@ -405,8 +405,8 @@ test("the send dialog warns while the card's session is live, and its targets co
     loading: false,
     pending: false,
     prompt: 'p',
-    targets: [target('agent', 't1')],
-    choice: 'agent:t1',
+    targets: [target('new', 't1')],
+    choice: 'new:t1',
     surface: 'chat' as const,
     canChat: true,
   }
@@ -430,18 +430,17 @@ test("the send dialog warns while the card's session is live, and its targets co
   assert.ok(chatOn.includes('send-guard'))
   assert.ok(!chatOn.includes('show-session'))
 
-  const targets = [target('chat', 'c9'), target('agent', 't1'), target('chat', 'c1')]
+  const targets = [target('chat', 'c9'), target('new', 't1'), target('chat', 'c1')]
   const sessions = [term(1), chat(1)]
   assert.deepEqual(
     onCardFirst(targets, sessions).map((t) => t.key),
-    ['agent:t1', 'chat:c1', 'chat:c9'],
+    ['chat:c1', 'chat:c9', 'new:t1'],
   )
   const items = sendMenuGroups(targets, 'chat', sessions)[0].items
   assert.deepEqual(
     items.map((i) => [i.value, i.badge]),
     [
       ['chat:c9', undefined],
-      ['agent:t1', 'On this card'],
       ['chat:c1', 'On this card'],
     ],
   )
@@ -450,19 +449,19 @@ test("the send dialog warns while the card's session is live, and its targets co
 test('the receipt says when the card could not be updated', () => {
   const html = sentHtml({
     id: 'web-1',
-    target: target('agent', 't1'),
+    target: target('new', 't1'),
     terminalId: 't1',
     cardError: 'Sent, but the card could not be updated: <locked>',
   })
   assert.match(html, /class="sent is-warn"/)
   assert.ok(html.includes('Sent, but the card could not be updated: &lt;locked&gt;'))
   assert.ok(
-    !sentHtml({ id: 'web-1', target: target('agent', 't1'), terminalId: 't1' }).includes('is-warn'),
+    !sentHtml({ id: 'web-1', target: target('new', 't1'), terminalId: 't1' }).includes('is-warn'),
   )
 })
 
 test('only a warning receipt keeps its dialog from closing itself', () => {
-  const base = { id: 'web-1', target: target('agent', 't1'), terminalId: 't1' }
+  const base = { id: 'web-1', target: target('new', 't1'), terminalId: 't1' }
   assert.equal(sentWarns(base), false)
   assert.equal(sentWarns({ ...base, cardError: 'locked' }), true)
   const fresh = { ...base, target: { ...base.target, kind: 'new' as const } }
@@ -493,11 +492,11 @@ function worker(cards: Card[], answer: () => Promise<LiveSessions> | LiveSession
       if (name === 'kanban.showAgent') return { focused: true }
       if (name === 'kanban.resume') return { terminalId: 't-new', started: true }
       if (name === 'kanban.send')
-        return { target: target('agent', 't1'), terminalId: 't1', cardError: 'Sent, but no write' }
+        return { target: target('new', 't1'), terminalId: 't1', cardError: 'Sent, but no write' }
       if (name === 'kanban.sendPreview')
         return {
           prompt: 'p',
-          targets: [target('chat', 'c9'), target('agent', 't1')],
+          targets: [target('chat', 'c9'), target('new', 't1')],
           surface: 'chat',
           canChat: true,
         }
@@ -611,17 +610,17 @@ test('Show and Resume name the board, the open card and the session; a failed Re
   assert.match(other.state.error, /not a terminal session recorded/)
 })
 
-test("the send preview puts the card's own sessions first and picks the first", async () => {
-  const w = worker([card('web-1', [term(1)])], () => live({}))
+test("the send preview puts the card's own sessions first and picks a new agent", async () => {
+  const w = worker([card('web-1', [chat(9)])], () => live({}))
   const store = createStore(w.api)
   await store.load()
   await store.open('web-1')
   await store.startSend()
   assert.deepEqual(
     store.state.sending?.targets.map((t) => t.key),
-    ['agent:t1', 'chat:c9'],
+    ['chat:c9', 'new:t1'],
   )
-  assert.equal(store.state.sending?.choice, 'agent:t1')
+  assert.equal(store.state.sending?.choice, 'new:t1')
 })
 
 test('a send whose card write failed keeps that on the sent box', async () => {
@@ -699,8 +698,8 @@ test('each copy, Show and Resume button has its own id, built from its session, 
     loading: false,
     pending: false,
     prompt: 'p',
-    targets: [target('agent', 't3')],
-    choice: 'agent:t3',
+    targets: [target('new', 't3')],
+    choice: 'new:t3',
     surface: 'chat' as const,
     canChat: true,
   }
@@ -783,8 +782,8 @@ test('without a title a session keeps its name: closed, unknown, or untitled', (
       loading: false,
       pending: false,
       prompt: 'p',
-      targets: [target('agent', 't1')],
-      choice: 'agent:t1',
+      targets: [target('new', 't1')],
+      choice: 'new:t1',
       surface: 'chat',
       canChat: true,
     },

@@ -397,14 +397,7 @@ type Agents = Record<
   | 'fail'
 >
 /** The grants the send tests use (src/send.test.ts GRANTED). */
-const GRANTED = [
-  'storage:own',
-  'workspace:write',
-  'workspace:read',
-  'agent:launch',
-  'agent:read',
-  'terminal:send',
-]
+const GRANTED = ['storage:own', 'workspace:write', 'workspace:read', 'agent:launch', 'agent:read']
 function host(agents: Agents = {}, capabilities = GRANTED, truncated = false) {
   return mockHost({
     capabilities,

@@ -1440,9 +1440,8 @@ test('Close card works on the open card after a status row move whose reload fai
 // A send's outcome outlives the preview that started it.
 const sentOf = (s: { state: { sent: Sent | null } }) => s.state.sent
 const SEND_TARGET = {
-  kind: 'agent' as const,
-  key: 'agent:t9',
-  terminalId: 't9',
+  kind: 'new' as const,
+  key: 'new:w1',
   workspaceId: 'w1',
   workspace: 'studio',
   label: 'Reviewing',

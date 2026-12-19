@@ -13,7 +13,7 @@ import {
   type Tab,
 } from '../../ui/model'
 import type { AgentsState, LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
-import { menuFooterHtml, menuListHtml } from '../../ui/menu'
+import { menuFooterHtml, menuListHtml, menuNoteHtml } from '../../ui/menu'
 import * as v from '../../ui/view'
 
 export type Page = {
@@ -146,12 +146,13 @@ export type Sending = NonNullable<v.SendDialog['sending']>
 export const sendBase: v.SendDialog = { sending: null, sent: null, mod: 'Ctrl', error: '' }
 const targets = [
   {
-    kind: 'agent',
-    key: 'a1',
-    terminalId: 't1',
+    kind: 'chat',
+    key: 'c1',
+    sessionId: 'c1',
+    state: 'idle',
     workspaceId: 'w',
     workspace: 'web',
-    label: 'Claude 1',
+    label: 'Claude chat',
   },
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web', label: 'New Claude agent' },
 ] as const
@@ -165,9 +166,12 @@ const sending: Sending = {
   choice: 'n',
   surface: 'chat',
   canChat: true,
+  terminalsRunning: false,
 }
-/** An agent at its prompt, picked from the menu. */
-const agentPicked: Sending = { ...sending, choice: 'a1' }
+/** An idle chat, picked from the menu. */
+const chatPicked: Sending = { ...sending, choice: 'c1' }
+/** The preview of a workspace that also has terminal agents running: the menu ends with a note. */
+const noted: Sending = { ...sending, terminalsRunning: true }
 
 // Cards that recorded agent sessions, and what Orca says of each now (the agent-* states).
 const MIN = 60_000
@@ -276,27 +280,28 @@ const earlier = [
 const guardTargets = [
   {
     kind: 'chat',
-    key: 'c-other',
-    sessionId: 'c-other',
-    state: 'idle',
+    key: 'c1',
+    sessionId: 'c1',
+    state: 'working',
     workspaceId: 'w',
     workspace: 'web-app',
     label: 'Claude chat',
   },
   {
-    kind: 'agent',
-    key: 'a3',
-    terminalId: 't3',
+    kind: 'chat',
+    key: 'c-other',
+    sessionId: 'c-other',
+    state: 'idle',
     workspaceId: 'w',
     workspace: 'web-app',
-    label: 'Claude',
+    label: 'Other chat',
   },
   { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web-app', label: 'New Claude agent' },
 ] as const
 /** The preview as the store orders it: the card's own session first, New agent picked. */
 const guardSending: Sending = {
   ...sending,
-  targets: [guardTargets[1], guardTargets[0], guardTargets[2]],
+  targets: [...guardTargets],
   choice: 'n',
 }
 
@@ -611,7 +616,8 @@ export function renderPages(cssUrl: string): Page[] {
     const active = sending.targets.findIndex((t) => t.key === sending.choice)
     const spec = { label: 'Send to', groups, current: sending.choice }
     const list = menuListHtml('send-target', spec, active)
-    const pop = `<div class="menu-pop">${list}${footer ? menuFooterHtml(footer) : ''}</div>`
+    const note = menuNoteHtml(sending.terminalsRunning ? v.TERMINALS_NOTE : undefined)
+    const pop = `<div class="menu-pop">${list}${footer ? menuFooterHtml(footer) : ''}${note}</div>`
     const open = swap(
       html,
       'data-menu="send-target" aria-haspopup="listbox" aria-expanded="false"',
@@ -776,7 +782,7 @@ export function renderPages(cssUrl: string): Page[] {
       sendD({ sending: { ...sending, loading: true, prompt: '', targets: [], choice: '' } }),
     ),
     ...both('send', 'id="send-target"', sendD({ sending }), { focus: { id: 'send-target' } }),
-    ...both('send-agent', 'id="send-target"', sendD({ sending: agentPicked })),
+    ...both('send-chat', 'id="send-target"', sendD({ sending: chatPicked })),
     ...both(
       'send-new-terminal',
       'title="Opens in Terminal"',
@@ -795,8 +801,11 @@ export function renderPages(cssUrl: string): Page[] {
       sendD({ sending: { ...sending, surface: 'terminal', canChat: false } }),
       { menu: { sending: { ...sending, surface: 'terminal', canChat: false } } },
     ),
-    side('send-menu-session', 'class="menu-foot"', sendD({ sending: agentPicked }), {
-      menu: { sending: agentPicked },
+    side('send-menu-session', 'class="menu-foot"', sendD({ sending: chatPicked }), {
+      menu: { sending: chatPicked },
+    }),
+    ...both('send-menu-note', 'class="menu-note"', sendD({ sending: noted }), {
+      menu: { sending: noted },
     }),
     ...both(
       'send-guard',
@@ -813,8 +822,12 @@ export function renderPages(cssUrl: string): Page[] {
     side(
       'send-guard-menu',
       'On this card',
-      sendD({ sending: guardSending, live }, agentOver.card),
-      { ...agentOver, menu: { sending: guardSending, recorded: [ON] } },
+      sendD({ sending: guardSending, live }, agentDetail([chatOf(1, '2026-12-12 10:02')])),
+      {
+        ...agentOver,
+        card: agentDetail([chatOf(1, '2026-12-12 10:02')]),
+        menu: { sending: guardSending, recorded: [chatOf(1, '2026-12-12 10:02')] },
+      },
     ),
     ...both(
       'send-pending',
@@ -827,7 +840,7 @@ export function renderPages(cssUrl: string): Page[] {
       sendD({
         sending: { ...sending, targets: [targets[1]], choice: 'n' },
         error:
-          'That session is not an agent waiting at its prompt in web now. Nothing was sent: pick again from the refreshed list.',
+          'That chat is not one in web that is idle or working now. Nothing was sent: pick again from the refreshed list.',
       }),
     ),
     ...both(
@@ -851,8 +864,8 @@ export function renderPages(cssUrl: string): Page[] {
     ),
     ...both(
       'sent',
-      'data-action="show-agent"',
-      sentD({ id: 'web-4', target: targets[0], terminalId: 't1' }),
+      'Sent to Claude chat',
+      sentD({ id: 'web-4', target: targets[0], terminalId: null }),
     ),
     ...both('sent-new-chat', 'Sent to a new Claude chat', toNew({})),
     ...both('sent-new-unconfirmed', 'class="sent is-warn"', toNew({ delivery: 'unconfirmed' })),
@@ -885,7 +898,7 @@ export function renderPages(cssUrl: string): Page[] {
       'could not be updated',
       sentD({
         id: 'web-4',
-        target: guardTargets[1],
+        target: guardTargets[2],
         terminalId: 't3',
         cardError:
           'Sent, but the card could not be updated: kanban: another write held the board for 30s',

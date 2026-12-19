@@ -88,11 +88,7 @@ export const canResume = (r: SessionRow): boolean =>
 
 /** Whether a send target is a session recorded on the card. */
 export const onCard = (t: SendTarget, sessions: readonly Session[] = []): boolean =>
-  t.kind === 'agent'
-    ? sessions.some((s) => s.terminal === t.terminalId)
-    : t.kind === 'chat'
-      ? sessions.some((s) => s.chat === t.sessionId)
-      : false
+  t.kind === 'chat' ? sessions.some((s) => s.chat === t.sessionId) : false
 
 /** The targets with the card's own sessions first, each group in its order. */
 export const onCardFirst = (

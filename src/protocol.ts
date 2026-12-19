@@ -150,8 +150,8 @@ export interface WriteResult {
 export type CardField = 'title' | 'description' | 'check'
 
 /** Where Send to agent can put a card, always in the focused workspace: an Orca chat there, idle or
- * working (`chat`: a working one queues the prompt behind its turn), a terminal agent there at its
- * prompt (`agent`), or a new agent started there (`new`). */
+ * working (`chat`: a working one queues the prompt behind its turn), or a new agent started there
+ * (`new`). */
 export type SendTarget =
   | {
       kind: 'chat'
@@ -162,21 +162,10 @@ export type SendTarget =
       workspace: string
       label: string
     }
-  | {
-      kind: 'agent'
-      key: string
-      terminalId: string
-      workspaceId: string
-      workspace: string
-      label: string
-    }
   | { kind: 'new'; key: string; workspaceId: string; workspace: string; label: string }
 
 /** The target a page picks: only its id; the worker checks it against what Orca lists now. */
-export type SendChoice =
-  | { kind: 'chat'; sessionId: string }
-  | { kind: 'agent'; terminalId: string }
-  | { kind: 'new'; workspaceId: string }
+export type SendChoice = { kind: 'chat'; sessionId: string } | { kind: 'new'; workspaceId: string }
 
 /** What a new agent starts as: an Orca chat, or Claude in a terminal (Orca's Chat | CLI choice). */
 export type Surface = 'chat' | 'terminal'
@@ -233,10 +222,18 @@ declare module 'orca' {
     'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
-     * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start. */
+     * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start.
+     * `terminalsRunning` is true when the workspace has a terminal agent running, in any state: such an
+     * agent cannot take a card, and the picker says so. */
     'kanban.sendPreview': {
       input: { id: string; board: string }
-      output: { prompt: string; targets: SendTarget[]; surface: Surface; canChat: boolean }
+      output: {
+        prompt: string
+        targets: SendTarget[]
+        surface: Surface
+        canChat: boolean
+        terminalsRunning: boolean
+      }
     }
     /** Remembers what a new agent starts as, for the next preview; anything but a surface is refused. */
     'kanban.setSurface': { input: { surface: Surface }; output: { surface: Surface } }

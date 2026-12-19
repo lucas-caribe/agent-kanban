@@ -117,6 +117,8 @@ export type Sending = {
   surface: Surface
   /** False when Orca's command-line tool was not found: a chat cannot start, so Terminal is used. */
   canChat: boolean
+  /** A terminal agent runs in the workspace: it cannot take a card, and the target menu says so. */
+  terminalsRunning?: boolean
 }
 /** The receipt of a card's send, shown on that card: where it went. */
 export type Sent = {
@@ -137,9 +139,7 @@ const firstChoice = (targets: readonly SendTarget[]): string =>
 export const choiceOf = (t: SendTarget): SendChoice =>
   t.kind === 'chat'
     ? { kind: 'chat', sessionId: t.sessionId }
-    : t.kind === 'agent'
-      ? { kind: 'agent', terminalId: t.terminalId }
-      : { kind: 'new', workspaceId: t.workspaceId }
+    : { kind: 'new', workspaceId: t.workspaceId }
 
 export type Store = ReturnType<typeof createStore>
 
@@ -654,6 +654,7 @@ export function createStore(
         choice: '',
         surface: 'chat',
         canChat: true,
+        terminalsRunning: false,
       }
       state.sending = sending
       emit()
@@ -666,6 +667,7 @@ export function createStore(
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
         sending.surface = !sending.canChat || answer.surface === 'terminal' ? 'terminal' : 'chat'
+        sending.terminalsRunning = answer.terminalsRunning === true
         return true
       } catch (e) {
         if (state.sending !== sending) return false
@@ -774,6 +776,7 @@ export function createStore(
             // otherwise the pick on screen stays, never the stored one.
             s.canChat = fresh.canChat !== false
             if (!s.canChat && s.surface === 'chat') s.surface = 'terminal'
+            s.terminalsRunning = fresh.terminalsRunning === true
           }
         } catch {}
         return false

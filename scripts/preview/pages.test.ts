@@ -180,9 +180,22 @@ test('the new-agent states show the surface on the closed field and the Open in 
   assert.ok(html('dialog-send-menu-no-chat').includes('data-foot="terminal" aria-pressed="true"'))
   assert.ok(html('dialog-send-menu-session').includes('Sessions'))
   assert.ok(html('dialog-send-menu-session').includes('>New<'))
+  // The note under the menu shows only when the preview says terminal agents run.
+  for (const name of ['dialog-send-menu-note', 'tab-dialog-send-menu-note']) {
+    assert.ok(
+      html(name).includes('Agents already running in a terminal can&#39;t take a card.'),
+      name,
+    )
+    assert.ok(
+      html(name).indexOf('class="menu-note"') > html(name).indexOf('class="menu-foot"'),
+      name,
+    )
+    assert.ok(html(`${name}-light`).includes('class="menu-note"'), name)
+  }
+  assert.ok(!html('dialog-send-menu-chat').includes('menu-note'))
   for (const name of ['dialog-send', 'tab-dialog-send'])
     assert.ok(html(name).includes('class="send-surface"'), name)
-  assert.ok(!html('dialog-send-agent').includes('send-surface'))
+  assert.ok(!html('dialog-send-chat').includes('send-surface'))
   assert.ok(!html('dialog-send').includes('menu-foot'))
   assert.ok(html('dialog-sent-new-chat').includes('Sent to a new Claude chat'))
   assert.ok(html('dialog-sent-new-fallback').includes('Orca opened a terminal instead of a chat'))

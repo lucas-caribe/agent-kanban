@@ -40,9 +40,10 @@ const NEW: SendTarget = {
   label: 'New Claude agent',
 }
 const IDLE: SendTarget = {
-  kind: 'agent',
-  key: 'agent:t9',
-  terminalId: 't9',
+  kind: 'chat',
+  key: 'chat:s9',
+  sessionId: 's9',
+  state: 'idle',
   workspaceId: 'w1',
   workspace: 'projects',
   label: 'Reviewing <b>',
@@ -82,10 +83,10 @@ test('the preview asks the worker for the open card, picks the new agent, and se
   assert.equal(s.loading, false)
   assert.equal(s.prompt, PROMPT)
   assert.equal(s.choice, 'new:w1')
-  store.pickTarget('agent:forged')
+  store.pickTarget('chat:forged')
   assert.equal(store.state.sending!.choice, 'new:w1')
-  store.pickTarget('agent:t9')
-  assert.equal(store.state.sending!.choice, 'agent:t9')
+  store.pickTarget('chat:s9')
+  assert.equal(store.state.sending!.choice, 'chat:s9')
   assert.equal(await store.send(), true)
   assert.deepEqual(
     log.filter(([n]) => n.startsWith('kanban.send')),
@@ -93,7 +94,7 @@ test('the preview asks the worker for the open card, picks the new agent, and se
       ['kanban.sendPreview', { id: 'web-1', board: B.file }],
       [
         'kanban.send',
-        { id: 'web-1', board: B.file, target: { kind: 'agent', terminalId: 't9' }, prompt: PROMPT },
+        { id: 'web-1', board: B.file, target: { kind: 'chat', sessionId: 's9' }, prompt: PROMPT },
       ],
     ],
   )
@@ -113,19 +114,19 @@ test('without a new agent in the preview, the first target is picked', async () 
   await store.load()
   await store.open('web-1')
   await store.startSend()
-  assert.equal(store.state.sending?.choice, 'agent:t9')
+  assert.equal(store.state.sending?.choice, 'chat:s9')
 })
 
 test('a refused send keeps the preview open with the error and the refreshed list; another card or Cancel drops it', async () => {
   const log: [string, unknown][] = []
   const refused =
-    'That session is not an agent waiting at its prompt in projects now. Nothing was sent: pick again from the refreshed list.'
-  // The first preview lists the idle agent; by the refusal Orca lists only a new agent.
+    'That chat is not one in projects that is idle or working now. Nothing was sent: pick again from the refreshed list.'
+  // The first preview lists the idle chat; by the refusal Orca lists only a new agent.
   const store = createStore(worker(log, { 'kanban.send': refused }, [[IDLE, NEW], [NEW]]))
   await store.load()
   await store.open('web-1')
   await store.startSend()
-  store.pickTarget('agent:t9')
+  store.pickTarget('chat:s9')
   assert.equal(await store.send(), false)
   assert.equal(store.state.error, refused)
   assert.deepEqual(store.state.sending?.targets, [NEW])
@@ -141,7 +142,7 @@ test('a refused send keeps the preview open with the error and the refreshed lis
 })
 
 test('a refused send keeps a pick the fresh preview still lists, and else picks the new agent', async () => {
-  const OTHER: SendTarget = { ...IDLE, key: 'agent:t8', terminalId: 't8' }
+  const OTHER: SendTarget = { ...IDLE, key: 'chat:s8', sessionId: 's8' }
   const refused = 'Nothing was sent: pick again.'
   const store = createStore(
     worker([], { 'kanban.send': refused }, [
@@ -153,9 +154,9 @@ test('a refused send keeps a pick the fresh preview still lists, and else picks 
   await store.load()
   await store.open('web-1')
   await store.startSend()
-  store.pickTarget('agent:t9')
+  store.pickTarget('chat:s9')
   assert.equal(await store.send(), false)
-  assert.equal(store.state.sending?.choice, 'agent:t9')
+  assert.equal(store.state.sending?.choice, 'chat:s9')
   assert.equal(await store.send(), false)
   assert.equal(store.state.sending?.choice, 'new:w1')
 })
@@ -208,7 +209,7 @@ test('startSend says whether its dialog is still the one up: loaded and failed y
 
 test('choiceOf sends ids only', () => {
   assert.deepEqual(choiceOf(NEW), { kind: 'new', workspaceId: 'w1' })
-  assert.deepEqual(choiceOf(IDLE), { kind: 'agent', terminalId: 't9' })
+  assert.deepEqual(choiceOf(IDLE), { kind: 'chat', sessionId: 's9' })
 })
 
 const ds: DetailState = {
@@ -287,7 +288,7 @@ test('the preview shows the target with its workspace, every target grouped by w
   assert.deepEqual(
     groups.map((g) => [g.label, g.items.map((i) => [i.value, i.label, i.detail])]),
     [
-      ['Sessions', [['agent:t9', 'Reviewing <b>', 'Terminal agent at its prompt, in projects']]],
+      ['Sessions', [['chat:s9', 'Reviewing <b>', 'Idle chat, in projects']]],
       ['New', [['new:w1', 'New Claude agent', 'Chat, in projects']]],
     ],
   )
@@ -333,7 +334,7 @@ test('Send waits for the preview and for a target, and shows the spinner while i
   // While it sends, Cancel waits too: the receipt or the error must not be lost.
   assert.match(busy, /data-action="cancel-send" disabled>/)
   // One target is not a choice: a plain row, no menu.
-  const only = dlg({ ...base, targets: [IDLE], choice: 'agent:t9' })
+  const only = dlg({ ...base, targets: [IDLE], choice: 'chat:s9' })
   assert.match(only, /<div class="send-target is-only" id="send-target" tabindex="-1">/)
   assert.ok(!only.includes('data-menu') && !only.includes('aria-haspopup'))
   const two = dlg({ ...base, targets: [IDLE, NEW], pending: true })
@@ -344,10 +345,15 @@ test('Send waits for the preview and for a target, and shows the spinner while i
 })
 
 test('after a send the dialog shows the receipt in place of the form: where the card went, Show, and Close', () => {
-  const html = receipt({ id: 'web-1', target: IDLE, terminalId: 't9' })
+  const html = receipt({
+    id: 'web-1',
+    target: NEW,
+    terminalId: 't9',
+    started: { surface: 'terminal', why: null, delivery: 'pending', warning: null },
+  })
   assert.match(
     html,
-    /<div class="dlg-body"><div class="sent" role="status">.*Sent to Reviewing &lt;b&gt; <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
+    /<div class="dlg-body"><div class="sent" role="status">.*Started a new Claude agent in a terminal <span class="sent-place">in projects<\/span>.*data-action="show-agent">Show</,
   )
   assert.ok(!html.includes('send-target') && !html.includes('data-action="send"'))
   assert.match(
@@ -402,7 +408,7 @@ test('while a send is in flight the preview cannot be closed, from the header or
   assert.equal(store.cancelSend(), true)
 })
 
-test('the send menu lists chats first, saying whether each is idle or working, then terminal agents, then a new agent', () => {
+test('the send menu lists chats first, saying whether each is idle or working, then a new agent', () => {
   const w = { workspaceId: 'w1', workspace: 'projects' }
   const idle: SendTarget = {
     kind: 'chat',
@@ -429,7 +435,7 @@ test('the send menu lists chats first, saying whether each is idle or working, t
         [
           ['chat:s1', 'Idle chat, in projects'],
           ['chat:s2', 'Working chat, the prompt queues, in projects'],
-          ['agent:t9', 'Terminal agent at its prompt, in projects'],
+          ['chat:s9', 'Idle chat, in projects'],
         ],
       ],
       ['New', [['new:w1', 'Chat, in projects']]],
@@ -512,7 +518,7 @@ test('the send preview has no switch: the closed field names the surface of a ne
   const term = html(newSending({ surface: 'terminal' }))
   assert.match(term, /Terminal, in projects<\/span>.*title="Opens in Terminal"/)
   // A session has no surface; the new agent alone still opens the menu, which holds the footer.
-  assert.ok(!html(newSending({ choice: 'agent:t9' })).includes('send-surface'))
+  assert.ok(!html(newSending({ choice: 'chat:s9' })).includes('send-surface'))
   const only = html(newSending({ targets: [NEW] }))
   assert.match(only, /<button class="send-target"[^>]*data-menu="send-target"/)
 })
@@ -834,4 +840,26 @@ test('a preview refreshed after a refusal follows chat availability and keeps th
       [['kanban.setSurface', { surface: onScreen }]],
     )
   }
+})
+
+test('the preview says whether terminal agents run in the workspace, and a refreshed preview follows it', async () => {
+  const flags: unknown[] = [true, undefined, false]
+  const base = worker([], { 'kanban.send': 'Nothing was sent: pick again.' })
+  const api: Api = {
+    request: async (name, input) => {
+      const out: any = await base.request(name, input)
+      return name === 'kanban.sendPreview' ? { ...out, terminalsRunning: flags.shift() } : out
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  await store.startSend()
+  assert.equal(store.state.sending?.terminalsRunning, true)
+  // The refusal's refreshed preview answers without the flag: no note.
+  assert.equal(await store.send(), false)
+  assert.equal(store.state.sending?.terminalsRunning, false)
+  store.cancelSend()
+  await store.startSend()
+  assert.equal(store.state.sending?.terminalsRunning, false)
 })
