@@ -3,6 +3,7 @@
 // renders them without a browser, so a markup change the fixtures no longer match fails CI.
 import { readFileSync } from 'node:fs'
 import {
+  STATUSES,
   TABS,
   matches,
   phaseSteps,
@@ -510,8 +511,11 @@ export function builders(cssUrl: string) {
     live: liveOn,
     foot = {},
     more,
+    folded = [] as Status[],
     ...load
   }: Load & {
+    /** The groups shown folded (the All tab's visit start folds every one). */
+    folded?: Status[]
     /** The scroll cue's ends, as ui/scrollcue.ts sets them for the page's scroll: `start` is the
      * button to the top, `end` the one to the bottom. */
     more?: { start?: boolean; end?: boolean }
@@ -562,7 +566,9 @@ export function builders(cssUrl: string) {
       const groups = statuses
         .map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
-        .map(([s, l]) => v.groupHtml(all, s, l, { ...opts, live: liveOn }))
+        .map(([s, l]) =>
+          v.groupHtml(all, s, l, { ...opts, live: liveOn, collapsed: folded.includes(s) }),
+        )
       listed = groups.length > 0
       const waiting = !!load.archiveLoading && statuses.some((s) => finished(s) && count(s) > 0)
       list =
@@ -1157,6 +1163,15 @@ export function renderPages(cssUrl: string): Page[] {
       900,
       'data-status="archived"',
       sidebar({ tab: 'all', cards: withArchived }),
+    ),
+    ...themed(
+      page(
+        'sidebar-all-folded',
+        360,
+        500,
+        'class="group is-collapsed" data-status="archived"',
+        sidebar({ tab: 'all', cards: withArchived, folded: STATUSES }),
+      ),
     ),
     page(
       'sidebar-search-done',
