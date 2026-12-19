@@ -88,6 +88,10 @@ secret, made with `claude setup-token`; when the token expires the review fails 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
 - Tests never touch `~/.claude/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
+- Text meets WCAG 2.2 AA contrast in both themes (4.5:1, or 3:1 for large text), and icons that carry meaning, marks
+  that show a state and focus rings reach 3:1. Two exceptions: placeholders stay lighter than typed text, at 3:1 or
+  more, so an empty field never reads as filled in; and a text field's border stays at the theme's border, since each
+  field is identified by its label, placeholder, icon or button.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
   explain each layout or contrast problem it prints, then delete `.preview/`.
 - The Claude review on the pull request is the review. Only text typed into a terminal or sent to an agent as a
