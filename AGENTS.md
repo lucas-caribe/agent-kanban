@@ -131,8 +131,14 @@ orca plugin dev load <live>                       # once; prints the --approve c
 git -C <live> pull --ff-only                      # after a merge to main
 orca plugin dev reload <live>                     # after each change in the live clone; the approval stays
 orca plugin dev reload <live> --approve           # when the manifest asks for new access
-orca plugin validate . && orca plugin check .
+orca plugin validate . && orca plugin check .     # checks, in the main checkout
 ```
+
+Commands that reach the running plugin take the live clone: `orca plugin dev reload`, `orca plugin dev request` (a
+worker handler called the way a panel calls it) and approvals. Against the main checkout Orca answers
+`plugin_not_found`. `orca plugin logs local.agent-kanban` names the plugin, not a folder. The checks need nothing loaded
+and run in the main checkout: `npm run check`, `orca plugin test .`, `orca plugin validate .`, `orca plugin check .` and
+`npm run preview`.
 
 To try a branch in Orca before it merges, check its head out in the live clone (`git -C <live> fetch origin <branch>`,
 then `git -C <live> switch --detach FETCH_HEAD`) and reload; agents then run that branch's CLI too. Afterwards,
