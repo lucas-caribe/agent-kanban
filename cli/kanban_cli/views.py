@@ -22,6 +22,7 @@ def card_json(c, done):
         "description": c.get("description") or None,
         "status": c["status"],
         "model": c.get("model") or None,
+        "size": c.get("size") or None,
         "ref": c.get("ref") or None,
         "repo": c.get("repo") or None,
         "deps": list(c.get("deps") or []),
@@ -36,7 +37,7 @@ def card_json(c, done):
 
 
 def line(c):
-    bits = [c["id"], c["status"], c.get("model") or "-", c["title"]]
+    bits = [c["id"], c["status"], c.get("model") or "-", c.get("size") or "-", c["title"]]
     extra = " ".join(
         x
         for x in [
@@ -120,6 +121,7 @@ SHOW_FIELDS = [
     "description",
     "status",
     "model",
+    "size",
     "ref",
     "repo",
     "parent",

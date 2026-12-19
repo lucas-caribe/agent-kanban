@@ -19,7 +19,7 @@ work in this conversation or you are working a card, create no cards and no boar
 
 More of this guide, each loaded when its moment comes, unless its text is still in your context:
   {L} prime cards    before you add the first card, or change a card's title, description, check,
-                     repo, ref or model: how to write each one, and how to start a board
+                     repo, ref, model or size: how to write each one, and how to start a board
   {L} prime phases   when the user asks for phases or a roadmap, or a plan you turn into cards has
                      clear stages
 

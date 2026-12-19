@@ -153,7 +153,7 @@ test(
     )
     assert.equal(kanban(home, root, ['init']).code, 0)
     assert.equal(kanban(home, deep, ['add', 'web', 'From', 'below']).out, 'web-1\n')
-    assert.equal(kanban(home, root, ['list']).out, 'web\n  web-1  pending  -  From below\n')
+    assert.equal(kanban(home, root, ['list']).out, 'web\n  web-1  pending  -  -  From below\n')
     const where = `root: ${root}\nname: projects\nboard: ${join(home, 'projects.json')}\n`
     assert.equal(kanban(home, root, ['where']).out, where)
     assert.equal(kanban(home, deep, ['where']).out, where)
@@ -166,11 +166,14 @@ test(
     )
     assert.equal(
       kanban(home, join(root, 'acme'), ['list']).out,
-      'web\n  web-1  pending  -  From below\n',
+      'web\n  web-1  pending  -  -  From below\n',
     )
     // KANBAN_FILE wins over the registry.
     const file = join(home, 'projects.json')
-    assert.equal(kanban(home, deep, ['list'], file).out, 'web\n  web-1  pending  -  From below\n')
+    assert.equal(
+      kanban(home, deep, ['list'], file).out,
+      'web\n  web-1  pending  -  -  From below\n',
+    )
     assert.equal(
       kanban(home, deep, ['where'], file).out,
       `root: -\nname: -\nboard: ${file} (KANBAN_FILE)\n`,
@@ -243,7 +246,7 @@ test(
     const registry = JSON.parse(readFileSync(join(home, 'registry.json'), 'utf8'))
     assert.equal(registry[gone], undefined)
     assert.equal(registry[live], 'kept')
-    assert.equal(kanban(home, live, ['list']).out, 'k\n  k-1  pending  -  Survives\n')
+    assert.equal(kanban(home, live, ['list']).out, 'k\n  k-1  pending  -  -  Survives\n')
   },
 )
 
@@ -896,8 +899,11 @@ test(
     writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
     assert.equal(kanban(home, root, ['init']).code, 0)
     const launcher = join(home, 'bin', 'kanban')
+    const sizeWarning = (id: string, cli: string) =>
+      `kanban: ${id} has no size; set one with ${cli} set ${id} size <size> (${launcher} prime cards gives the sizes)\n`
     const warning = (id: string, cli: string) =>
-      `kanban: ${id} has no model; set one with ${cli} set ${id} model <model> (${launcher} prime cards says who each model is for)\n`
+      `kanban: ${id} has no model; set one with ${cli} set ${id} model <model> (${launcher} prime cards says who each model is for)\n` +
+      sizeWarning(id, cli)
 
     let r = kanbanBoth(home, root, ['add', 'orca', 'One'])
     assert.equal(r.code, 0, r.err)
@@ -906,23 +912,38 @@ test(
     r = kanbanBoth(home, top, ['--board', 'projects', 'add', 'orca', 'Two', '--model', ''])
     assert.equal(r.out, 'orca-2\n')
     assert.equal(r.err, warning('orca-2', `${launcher} --board projects`))
-    // A model: nothing on stderr.
+    // A model: only the size is missing.
     r = kanbanBoth(home, top, ['--board', 'projects', 'add', 'orca', 'Three', '--model', 'sonnet'])
     assert.equal(r.out, 'orca-3\n')
+    assert.equal(r.err, sizeWarning('orca-3', `${launcher} --board projects`))
+    // A model and a size: nothing on stderr.
+    r = kanbanBoth(home, top, [
+      '--board',
+      'projects',
+      'add',
+      'orca',
+      'Five',
+      '--model',
+      'sonnet',
+      '--size',
+      'S',
+    ])
+    assert.equal(r.out, 'orca-4\n')
     assert.equal(r.err, '')
     // A board file named by KANBAN_FILE outside the store has no name to give.
     const loose = join(top, 'loose.json')
     writeFileSync(loose, readFileSync(join(home, 'projects.json')))
     writeFileSync(`${loose}.archive`, readFileSync(join(home, 'projects.json.archive')))
     r = kanbanBoth(home, top, ['add', 'orca', 'Four'], loose)
-    assert.equal(r.out, 'orca-4\n')
-    assert.equal(r.err, warning('orca-4', launcher))
+    assert.equal(r.out, 'orca-5\n')
+    assert.equal(r.err, warning('orca-5', launcher))
     assert.deepEqual(
       readBoardFile(join(home, 'projects.json')).cards.map((c: any) => [c.id, c.model ?? null]),
       [
         ['orca-1', null],
         ['orca-2', null],
         ['orca-3', 'sonnet'],
+        ['orca-4', 'sonnet'],
       ],
     )
   },
@@ -1139,7 +1160,7 @@ test(
       r = run(...args)
       assert.deepEqual(r, { out: '', err: missing('help'), code: 1 }, args.join(' '))
     }
-    r = run('add', 'orca', 'One', '--model', 'main')
+    r = run('add', 'orca', 'One', '--model', 'main', '--size', 'M')
     assert.deepEqual(r, { out: 'orca-1\n', err: '', code: 0 })
     assert.equal(run('prime').code, 0)
   },
@@ -1210,7 +1231,7 @@ test(
     // While the editor is open an agent adds a card, as kanban add does.
     const editor = editorScript(
       top,
-      `sed -i 's/Original/Edited/' "$last"\n'${cli}' add orca Agent --model main > /dev/null`,
+      `sed -i 's/Original/Edited/' "$last"\n'${cli}' add orca Agent --model main --size M > /dev/null`,
     )
     const r = kanban(home, root, ['edit'], undefined, { EDITOR: editor })
     assert.equal(r.code, 1)

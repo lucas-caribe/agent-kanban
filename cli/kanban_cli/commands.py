@@ -27,6 +27,7 @@ from kanban_cli.model import (
     MODELS,
     PHASE_STATES,
     SESSION_VALUE_MAX,
+    SIZES,
     STATUSES,
     caller_session,
     checked_deps,
@@ -111,12 +112,21 @@ def next_number(board, project):
     return 1 + max(nums, default=0)
 
 
+def checked_size(value):
+    """The size in upper case, or an exit when it is not one of SIZES (lower case is accepted)."""
+    size = value.strip().upper()
+    if size not in SIZES:
+        sys.exit(f"kanban: size is one of {', '.join(SIZES)}")
+    return size
+
+
 def cmd_add(c):
     o, data = c.o, c.data
     project = c.rest[0]
     title = checked_title(" ".join(c.rest[1:]), "add")
     if o.get("model") and o["model"] not in MODELS:
         sys.exit(f"kanban: model is one of {', '.join(MODELS)}")
+    size = checked_size(o["size"]) if o.get("size") else None
     # A new card of a project with phases lands in the current one unless --phase names another.
     phase = (
         phase_of(data, project, o["phase"])
@@ -133,6 +143,7 @@ def cmd_add(c):
         "description": checked_description(o["description"]) if o.get("description") else None,
         "status": "pending",
         "model": o.get("model"),
+        "size": size,
         "ref": ref,
         "repo": o.get("repo"),
         "parent": o.get("parent"),
@@ -148,6 +159,12 @@ def cmd_add(c):
         print(
             f"kanban: {new['id']} has no model; set one with {board_cli(c.path)} set {new['id']} "
             f"model <model> ({agent_cli()} prime cards says who each model is for)",
+            file=sys.stderr,
+        )
+    if not new["size"]:
+        print(
+            f"kanban: {new['id']} has no size; set one with {board_cli(c.path)} set {new['id']} "
+            f"size <size> ({agent_cli()} prime cards gives the sizes)",
             file=sys.stderr,
         )
 
@@ -284,7 +301,10 @@ def set_plain(target, cid, field_name, value):
         print(
             f"kanban: cleared the phase of {cid}; tag it in {value} with kanban set {cid} phase <p>"
         )
-    target[field_name] = value
+    if field_name == "size" and not value:
+        target.pop("size", None)
+    else:
+        target[field_name] = value
 
 
 def cmd_delete(c):
@@ -330,6 +350,8 @@ def cmd_set(c):
         value = checked_description(value)
     if field_name == "ref":
         value = checked_ref(value, "set", cid)
+    if field_name == "size":
+        value = checked_size(value) if value.strip() else ""
     if field_name == "deps":
         value = checked_deps(value, c.board, "set", cid)
     if field_name == "phase":

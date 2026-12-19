@@ -1,5 +1,5 @@
-"""The board's data: statuses, models and fields, cards, the Orca sessions that worked them and
-each project's phases."""
+"""The board's data: statuses, models, sizes and fields, cards, the Orca sessions that worked them
+and each project's phases."""
 
 import re
 import sys
@@ -9,10 +9,12 @@ from kanban_cli.texts import agent_cli
 
 STATUSES = ["progress", "review", "blocked", "pending", "archived", "done"]
 MODELS = ["you", "haiku", "sonnet", "opus", "fable", "main"]
+SIZES = ["XS", "S", "M", "L", "XL"]
 FIELDS = [
     "title",
     "description",
     "model",
+    "size",
     "ref",
     "repo",
     "deps",

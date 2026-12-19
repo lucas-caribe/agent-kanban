@@ -217,7 +217,7 @@ test(
         { id: 'orca-1', project: 'orca', title: 'O', status: 'pending' },
       ],
     })
-    assert.match(b.run('list').out, /web-1 {2}pending {2}- {2}T {2}\(ACME-1 phase 1\)/)
+    assert.match(b.run('list').out, /web-1 {2}pending {2}- {2}- {2}T {2}\(ACME-1 phase 1\)/)
     assert.match(b.run('show', 'web-1').out, /^status: pending\nphase: 1 Rebuild$/m)
     const json = JSON.parse(b.run('list', '--json', '-a').out)
     assert.deepEqual(json.projects, { web: { phases: [{ n: 1, name: 'Rebuild' }], current: 1 } })
