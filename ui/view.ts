@@ -1045,10 +1045,11 @@ export function sentHtml(s: Sent): string {
         ? `a new ${agent.replace(/ agent$/, ' chat')}`
         : `a new ${agent} (terminal)`
     if (st.delivery === 'pending') {
-      // The host's terminal launch: the prompt is typed once the agent is ready, never confirmed.
+      // The host's terminal launch: the prompt is on the command line that starts the agent, never
+      // confirmed.
       verb = 'Started'
       what = `a new ${agent} in a terminal`
-      after = line('Orca types the prompt once it is ready.')
+      after = line('Orca hands it the prompt as it starts.')
     } else if (st.delivery === 'unconfirmed') {
       verb = 'Started'
       after = line('Orca could not confirm the prompt arrived: look there before sending again.')

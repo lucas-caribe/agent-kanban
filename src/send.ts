@@ -7,7 +7,7 @@ import { basename, isAbsolute, join } from 'node:path'
 import type { SendTarget, Started, Surface } from './protocol'
 /** The agent a new target starts. Orca's host API names no default agent, so the label says which. */
 export const NEW_AGENT = { id: 'claude', name: 'Claude' }
-/** One line: a terminal takes a newline as Enter, and a control character as a key. */
+/** One line, with no control characters: the text goes in a label, a tab title or a prompt. */
 export const oneLine = (s: string): string =>
   s
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
@@ -19,11 +19,14 @@ export const oneLine = (s: string): string =>
 export const EXTRA_MAX = 2000
 
 /** `prompt` followed, after a space, by `extra`, the words the person typed in the dialog's "Add to
- * the prompt" field. It is flattened to one line because a terminal takes a newline as Enter. The
- * base prompt carries no card text, so `extra` is the only text from the page. Nothing, or text
- * that is empty once flattened, leaves `prompt` as it is; a value that is not a string, or a string
- * over `EXTRA_MAX` characters, throws. The text goes as the person typed or pasted it, as it would
- * in the agent's own input, only flattened to one line. */
+ * the prompt" field, flattened to one line. A new terminal gets the prompt on the command line that
+ * starts Claude, quoted by Orca for the terminal's shell, where a line break is safe; but on
+ * Windows' cmd and PowerShell, Orca types a prompt holding a control character in after Claude
+ * starts instead, and one line keeps it on the command line there too. The base prompt carries no
+ * card text, so `extra` is the only text from the page. Nothing, or text that is empty once
+ * flattened, leaves `prompt` as it is; a value that is not a string, or a string over `EXTRA_MAX`
+ * characters, throws. The text goes as the person typed or pasted it, as it would in the agent's own
+ * input, only flattened to one line. */
 export function withExtra(prompt: string, extra: unknown): string {
   if (extra === undefined) return prompt
   if (typeof extra !== 'string')

@@ -191,9 +191,10 @@ export type SendChoice = { kind: 'chat'; sessionId: string } | { kind: 'new'; wo
 export type Surface = 'chat' | 'terminal'
 
 /** What a new agent became: the surface it started on, Orca's reason when a chat was asked for and a
- * terminal started (`why`), and whether the prompt reached it: `delivered`, `pending` (a terminal the
- * host launched: Orca types the prompt once the agent is ready, and never confirms it), `unconfirmed`
- * (Orca could not confirm it arrived) or `not-delivered`. `warning` is Orca's own note, if any. */
+ * terminal started (`why`), and whether the prompt reached it: `delivered`, `pending` (a terminal
+ * the host launched: Orca puts the prompt on the command line that starts Claude, and never confirms
+ * it), `unconfirmed` (Orca could not confirm it arrived) or `not-delivered`. `warning` is Orca's
+ * own note, if any. */
 export type Started = {
   surface: Surface
   why: string | null
