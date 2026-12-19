@@ -1127,7 +1127,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     : ''
   const verdict =
     c.status === 'done'
-      ? `<div class="verdict">${ICON.checkCircle}<div><div class="verdict-label">Completed</div>${c.verdict ? `<p class="verdict-text">${esc(c.verdict)}</p>` : ''}</div></div>`
+      ? `<div class="verdict">${ICON.checkCircle}<div class="verdict-body"><div class="verdict-label">Completed</div>${c.verdict ? `<div class="verdict-text md">${md('verdict', c.verdict)}</div>` : ''}</div></div>`
       : ''
 
   const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
