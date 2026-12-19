@@ -20,6 +20,7 @@ from kanban_cli.board import (
     release_board,
     save_board,
     save_combined,
+    twice,
 )
 from kanban_cli.model import (
     FIELDS,
@@ -381,9 +382,14 @@ def cmd_edit(c):
         if not isinstance(edited, dict) or not isinstance(edited.get("cards"), list):
             raise ValueError('no "cards" list')
         if not all(
-            isinstance(x, dict) and isinstance(x.get("status"), str) for x in edited["cards"]
+            isinstance(x, dict)
+            and all(isinstance(x.get(k), str) for k in ("id", "project", "status"))
+            for x in edited["cards"]
         ):
-            raise ValueError("a card without a status")
+            raise ValueError("a card without an id, project or status")
+        dup = twice(edited["cards"])
+        if dup:
+            raise ValueError(f"the id {', '.join(dup)} is on more than one card")
     except ValueError as e:
         sys.exit(
             f"kanban: the edited board is not valid ({e}); the board is unchanged, your edit is {copy}"

@@ -171,8 +171,7 @@ def active_out(data, cards, kept):
 
 def save_board(b):
     """Writes the board. A card goes to the file its status belongs in. A write that changes or reads
-    the archive writes both files, the one a card moves into first, so a write cut short leaves a
-    card in both files (the active file decides) and never in neither."""
+    the archive writes both files (see write_both)."""
     b.data["updated"] = now()
     cards = b.data["cards"]
     if b._archive is None and not any(c["status"] in FINISHED for c in cards):
@@ -184,11 +183,20 @@ def save_board(b):
     kept += [c for c in cards if c["status"] in FINISHED]
     b.data["cards"] = [c for c in cards if c["status"] not in FINISHED] + back
     b._archive = kept
-    arch = {"format": FORMAT, "updated": b.data["updated"], "cards": kept}
-    active = active_out(b.data, b.data["cards"], summary(kept))
+    write_both(b, {c["id"] for c in back})
+
+
+def write_both(b, back):
+    """Writes the archive with the finished cards b._archive, then the active file with b.data's
+    cards. The archive also keeps its own copies of the cards in back, those moving to the active
+    file, so a write cut short between the two leaves every card in at least one file: a card in
+    both is where the active file has it, and the next write of the archive drops the copy."""
+    old = [c for c in read_archive(b.path) if c.get("id") in back] if back else []
+    arch = {"format": FORMAT, "updated": b.data["updated"], "cards": b._archive + old}
+    write_json(archive_path(b.path), arch, ".kanban.")
+    active = active_out(b.data, b.data["cards"], summary(b._archive))
     b.data["archive"] = active["archive"]
-    for path, data in [(b.path, active), (archive_path(b.path), arch)][:: 1 if back else -1]:
-        write_json(path, data, ".kanban.")
+    write_json(b.path, active, ".kanban.")
 
 
 def create_board(path):
@@ -207,18 +215,55 @@ def ids_of(cards):
     return Counter(str(c.get("id")) for c in cards)
 
 
+def twice(cards):
+    """The ids more than one of cards has, sorted."""
+    return sorted(i for i, n in ids_of(cards).items() if n > 1)
+
+
+def cards_in(path):
+    """How many cards the board or archive file at path holds, as words for a message."""
+    try:
+        data = load(path)
+        cards = data.get("cards", data.get("active"))
+        n = len(cards) if isinstance(cards, list) else None
+    except (OSError, ValueError, AttributeError):
+        n = None
+    if n is None:
+        return "no cards it can read"
+    return f"{n} card" + ("" if n == 1 else "s")
+
+
 def migrate(path, old):
     """Moves a one-file board to two files, holding the board's write lock. The old file is kept as
-    <name>.json.migrated (a hard link, so it is the old file itself). An archive already beside it
-    is refused unless the backup is this very file: a move of it that was cut short, done again."""
+    <name>.json.migrated (a hard link, so it is the old file itself). A board that gives an id to
+    more than one card is refused, as is an archive already beside it unless the backup is this very
+    file: a move of it that was cut short, done again."""
     arch, backup = archive_path(path), backup_path(path)
+    dup = twice(old["cards"])
+    if dup:
+        sys.exit(
+            f"kanban: {path} gives the id {', '.join(dup)} to more than one card; nothing was "
+            f"changed. Give each card its own id in that file, then run the command again"
+        )
     resumed = os.path.exists(backup) and os.path.samefile(backup, path)
     if os.path.exists(arch) and not resumed:
-        sys.exit(
-            f"kanban: {path} is a one-file board, but the archive {arch} beside it was not made "
-            f"from it; nothing was changed. The board as it was before is {backup}: move the cards "
-            f"to keep from {path} into it, move {arch} away, and put it back as {path}"
+        lines = [
+            f"kanban: {path} is a one-file board, but the archive beside it was not made from it; "
+            "nothing was changed.",
+            f"  {path}: a board in the one-file format, with {cards_in(path)}",
+            f"  {arch}: the done and archived cards of a board in two files, with {cards_in(arch)}",
+        ]
+        if os.path.exists(backup):
+            lines.append(
+                f"  {backup}: a one-file board kept when a board here moved to two files, with "
+                f"{cards_in(backup)}"
+            )
+        lines.append(
+            "Keep the one to use and move the other away. A one-file board moves to two files on "
+            f"its next use, once no {os.path.basename(backup)} is beside it; a lone archive gets its "
+            "board back with kanban init in the board's folder."
         )
+        sys.exit("\n".join(lines))
     if os.path.exists(backup) and not resumed:
         sys.exit(
             f"kanban: {path} is a one-file board, but {backup} already exists; nothing was "
@@ -271,7 +316,11 @@ def combined(b):
 
 def save_combined(path, edited):
     """Writes an edited whole board (see combined) back as two files, each card where its status
-    belongs; the caller holds the write lock."""
-    b = Board(path, {k: v for k, v in edited.items() if k not in ("format", "archive")})
-    b._archive = []
-    save_board(b)
+    belongs; the caller holds the write lock and has checked that every card has its own id."""
+    before = {c.get("id") for c in load(path)["active"]}
+    b = Board(path, {k: v for k, v in edited.items() if k not in ("format", "active", "archive")})
+    b.data["updated"] = now()
+    cards = b.data["cards"]
+    b._archive = [c for c in cards if c["status"] in FINISHED]
+    b.data["cards"] = [c for c in cards if c["status"] not in FINISHED]
+    write_both(b, {c["id"] for c in b.data["cards"]} - before)

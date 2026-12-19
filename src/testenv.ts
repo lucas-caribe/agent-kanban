@@ -43,8 +43,8 @@ export function isolatedEnv(
 }
 
 /** A board file in the store and its archive beside it, read as one board: the active file's keys,
- * with `cards` holding its cards and then the archive's. A board still in the one-file format reads
- * as it is. */
+ * with `cards` holding its cards and then the archive's, less the archive's copies of active cards
+ * (the active file decides, as in the CLI). A board still in the one-file format reads as it is. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the board's JSON, read by tests as they need
 export function readBoardFile(file: string): any {
   const data = JSON.parse(readFileSync(file, 'utf8'))
@@ -53,7 +53,8 @@ export function readBoardFile(file: string): any {
     ? JSON.parse(readFileSync(`${file}.archive`, 'utf8')).cards
     : []
   const { active, archive: _summary, format: _format, ...rest } = data
-  return { ...rest, cards: [...active, ...archived] }
+  const held = new Set(active.map((c: { id: string }) => c.id))
+  return { ...rest, cards: [...active, ...archived.filter((c: { id: string }) => !held.has(c.id))] }
 }
 
 /** The text of a board file and of its archive, to tell whether a command changed either. */

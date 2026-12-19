@@ -98,8 +98,8 @@ type Failure = Error & {
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 const MAX_TEXT = 4000
-/** How much of the archive one `kanban.archive` answer carries, in characters of JSON: well under
- * Orca's 1 MiB cap on an answer. */
+/** How much of the archive one `kanban.archive` answer carries, in bytes of its JSON as UTF-8: well
+ * under Orca's 1 MiB cap on an answer. */
 const ARCHIVE_CHUNK = 512 * 1024
 /** The most archived card ids one `kanban.sessions` request names. */
 const MAX_IDS = 100_000
@@ -543,7 +543,7 @@ export default function activate(
     for (; i < all.length; i++) {
       const { description: _description, ...rest } = all[i]
       const slim = { ...rest, check: null, notes: rest.notes.slice(-1) }
-      size += JSON.stringify(slim).length
+      size += Buffer.byteLength(JSON.stringify(slim))
       if (cards.length && size > ARCHIVE_CHUNK) break
       cards.push(slim)
     }

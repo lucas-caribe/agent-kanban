@@ -134,6 +134,21 @@ test('kanban.archive answers in chunks under the cap, and the stamp moves when t
   await b.worker.deactivate()
 })
 
+test('kanban.archive counts a chunk in bytes: notes of multibyte text stay under the cap', async () => {
+  const long = '\u6587'.repeat(3000)
+  const cards = Array.from({ length: 400 }, (_, i) =>
+    card(`web-${i + 1}`, 'done', { notes: [`2026-01-01 10:00 ${long}`] }),
+  )
+  const b = await boardWith(cards)
+  const first: any = await b.worker.request('kanban.archive', { board: b.file, offset: 0 })
+  assert.ok(first.next > 0 && first.next < 400, String(first.next))
+  assert.ok(Buffer.byteLength(JSON.stringify(first)) < 600 * 1024)
+  const all = await b.archive()
+  assert.equal(all.cards.length, 400)
+  assert.equal(all.cards[399].notes[0].text, long)
+  await b.worker.deactivate()
+})
+
 test('writes reach a card in the archive: a note, a reopen, and a close of a done card answered as before', async () => {
   const b = await boardWith([
     card('web-1', 'done', { notes: ['2026-01-01 10:00 closed: ok'] }),

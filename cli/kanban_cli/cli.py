@@ -1,8 +1,9 @@
 """The command line: splits the arguments, picks the board and runs the command."""
 
+import io
 import sys
 
-from kanban_cli.board import lock_board, open_board
+from kanban_cli.board import lock_board, open_board, release_board
 from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime
 from kanban_cli.folders import init, link, unlink, where
 from kanban_cli.storage import find_file, select_board
@@ -93,10 +94,19 @@ def main(argv):
         return where()
     path = find_file()
     cmd, args = (head[0], head[1:]) if head else ("", [])
-    # A write holds the board's lock, a read shares it, until the process exits: a read of both
-    # files never sees a card halfway between them.
+    # A write holds the board's lock until the process exits. A read shares it, so it never sees a
+    # card halfway between the two files, and lets go before printing: a reader of its output that
+    # stalls never holds up a write. edit handles its own lock.
     lock_board(path, cmd in WRITES)
-    call = board_call(path, cmd, args, tail)
-    if cmd in CARD_WRITES:
-        note_caller(call, cmd)
-    COMMANDS.get(cmd, cmd_unknown)(call)
+    if cmd in WRITES or cmd == "edit":
+        call = board_call(path, cmd, args, tail)
+        if cmd in CARD_WRITES:
+            note_caller(call, cmd)
+        return COMMANDS[cmd](call)
+    out, sys.stdout = sys.stdout, io.StringIO()
+    try:
+        COMMANDS.get(cmd, cmd_unknown)(board_call(path, cmd, args, tail))
+    finally:
+        printed, sys.stdout = sys.stdout.getvalue(), out
+        release_board(path)
+        out.write(printed)

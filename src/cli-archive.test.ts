@@ -1,7 +1,7 @@
 // The bundled kanban CLI's two files per board: the active file and the archive beside it, the
 // commands across both, and the move of a one-file board to two files.
 import './testenv'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
 import { isolatedEnv, rawBoardFile, readBoardFile } from './testenv'
@@ -129,7 +129,12 @@ test(
     assert.equal(stray.code, 1)
     assert.match(
       stray.err,
-      /is a one-file board, but the archive .* beside it was not made from it; nothing was changed/,
+      /is a one-file board, but the archive beside it was not made from it; nothing was changed\.\n/,
+    )
+    // The backup from the move cut short is named, as what it is.
+    assert.match(
+      stray.err,
+      /b\.json\.migrated: a one-file board kept when a board here moved to two files, with 2 cards\n/,
     )
     assert.equal(rawBoardFile(b.file), before)
 
@@ -181,12 +186,17 @@ test(
     // A move between done and archived stays in the archive.
     assert.equal(b.run('move', 'web-2', 'done').code, 0)
     assert.deepEqual(b.active().archive.ids, { done: ['web-1', 'web-2'], archived: [] })
-    // Reopening brings the card back, notes and all.
+    // Reopening brings the card back, notes and all. The archive keeps its copy, written before the
+    // active file, so a write cut short between the two loses no card; the active file decides,
+    // and the next write of the archive drops the copy.
     assert.equal(b.run('move', 'web-1', 'review').code, 0)
     assert.deepEqual(ids(b.active().active), ['web-1'])
-    assert.deepEqual(ids(b.archived().cards), ['web-2'])
+    assert.deepEqual(ids(b.archived().cards), ['web-2', 'web-1'])
     assert.match(b.active().active[0].notes[0], /closed: Merged$/)
     assert.deepEqual(b.active().archive.ids, { done: ['web-2'], archived: [] })
+    assert.equal(b.run('list', '-a').out.match(/web-1 /g)?.length, 1)
+    assert.equal(b.run('note', 'web-2', 'later').code, 0)
+    assert.deepEqual(ids(b.archived().cards), ['web-2'])
   },
 )
 
@@ -313,12 +323,48 @@ test(
     assert.deepEqual(ids(seen.cards), ['web-2', 'web-1'])
     assert.equal('archive' in seen || 'active' in seen || 'format' in seen, false)
     assert.deepEqual(ids(b.active().active), ['web-1'])
-    assert.deepEqual(ids(b.archived().cards), ['web-2'])
+    // web-1's copy stays in the archive, which is written first, until its next write.
+    assert.deepEqual(ids(b.archived().cards), ['web-2', 'web-1'])
     assert.deepEqual(b.active().archive.ids, { done: [], archived: ['web-2'] })
+    assert.deepEqual(ids(b.read().cards), ['web-1', 'web-2'])
   },
 )
 
-test('init puts back a missing board file around the archive that is still there', { skip }, () => {
+test(
+  'edit refuses a card without an id or a project and an id on two cards, and keeps the edit',
+  { skip },
+  () => {
+    const b = oneFile([card('web-1', 'done'), card('web-2', 'pending')])
+    assert.equal(b.run('list').code, 0)
+    const before = [rawBoardFile(b.file), readFileSync(b.archive, 'utf8')]
+    const edit = (script: string) => {
+      const editor = join(b.dir, 'editor.py')
+      writeFileSync(
+        editor,
+        `#!/usr/bin/python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\n${script}\njson.dump(d, open(p, "w"))\n`,
+      )
+      chmodSync(editor, 0o755)
+      const r = runIn(b.dir, b.file, { EDITOR: editor }, ['edit'])
+      assert.equal(r.code, 1)
+      const kept = /your edit is (\S+)$/m.exec(r.err)![1]
+      rmSync(dirname(kept), { recursive: true })
+      assert.deepEqual([rawBoardFile(b.file), readFileSync(b.archive, 'utf8')], before)
+      return r.err
+    }
+    assert.match(
+      edit('del d["cards"][0]["id"]'),
+      /^kanban: the edited board is not valid \(a card without an id, project or status\); the board is unchanged/,
+    )
+    assert.match(edit('del d["cards"][1]["project"]'), /a card without an id, project or status/)
+    assert.match(
+      edit('d["cards"][1]["id"] = "web-2"; d["cards"][1]["status"] = "done"'),
+      /\(the id web-2 is on more than one card\)/,
+    )
+  },
+)
+
+/** A store in a temporary folder with a linked folder, `repo`, and the CLI run there. */
+function inStore() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'kanban-archive-init-')))
   const home = join(top, 'store')
   const root = join(top, 'repo')
@@ -339,6 +385,11 @@ test('init puts back a missing board file around the archive that is still there
       return { out: String(e.stdout), err: String(e.stderr), code: e.status as number }
     }
   }
+  return { top, home, root, run }
+}
+
+test('init puts back a missing board file around the archive that is still there', { skip }, () => {
+  const { home, run } = inStore()
   assert.equal(run('init', 'demo').code, 0)
   const file = join(home, 'demo.json')
   assert.deepEqual(JSON.parse(readFileSync(`${file}.archive`, 'utf8')).cards, [])
@@ -351,3 +402,106 @@ test('init puts back a missing board file around the archive that is still there
   assert.equal(run('add', 'web', 'Two').out, 'web-2\n')
   assert.ok(statSync(`${file}.archive`).size > 0)
 })
+
+test(
+  'a one-file board that gives an id to two cards is refused, naming the ids, with nothing changed',
+  { skip },
+  () => {
+    const b = oneFile([
+      card('web-1', 'done'),
+      card('web-2', 'pending'),
+      card('web-1', 'pending'),
+      card('web-3', 'archived'),
+      card('web-3', 'done'),
+    ])
+    const before = readFileSync(b.file, 'utf8')
+    const r = b.run('list')
+    assert.equal(r.code, 1)
+    assert.match(
+      r.err,
+      /^kanban: \S+b\.json gives the id web-1, web-3 to more than one card; nothing was changed/,
+    )
+    assert.equal(readFileSync(b.file, 'utf8'), before)
+    assert.equal(existsSync(b.archive) || existsSync(b.backup), false)
+  },
+)
+
+test(
+  'a one-file board beside an archive it was not made from is refused with what each file holds; init puts a lone archive back',
+  { skip },
+  () => {
+    const { home, run } = inStore()
+    assert.equal(run('init', 'demo').code, 0)
+    assert.equal(run('add', 'web', 'One').code, 0)
+    assert.equal(run('close', 'web-1').code, 0)
+    // An older kanban init puts back a lost board file in the one-file format.
+    const file = join(home, 'demo.json')
+    const stray = JSON.stringify({
+      updated: null,
+      cards: [card('web-1', 'pending'), card('web-2', 'review')],
+    })
+    writeFileSync(file, stray)
+    const r = run('add', 'web', 'New')
+    assert.equal(r.code, 1)
+    assert.equal(
+      r.err,
+      [
+        `kanban: ${file} is a one-file board, but the archive beside it was not made from it; nothing was changed.`,
+        `  ${file}: a board in the one-file format, with 2 cards`,
+        `  ${file}.archive: the done and archived cards of a board in two files, with 1 card`,
+        "Keep the one to use and move the other away. A one-file board moves to two files on its next use, once no demo.json.migrated is beside it; a lone archive gets its board back with kanban init in the board's folder.",
+        '',
+      ].join('\n'),
+    )
+    assert.equal(readFileSync(file, 'utf8'), stray)
+    // A backup beside them is named too.
+    writeFileSync(`${file}.migrated`, JSON.stringify({ cards: [card('web-1', 'done')] }))
+    assert.match(
+      run('list').err,
+      /\n {2}\S+demo\.json\.migrated: a one-file board kept when a board here moved to two files, with 1 card\n/,
+    )
+    rmSync(`${file}.migrated`)
+    // Keeping the archive: init in the board's folder gives it its board back.
+    rmSync(file)
+    const init = run('init')
+    assert.equal(init.code, 0, init.err)
+    assert.equal(run('add', 'web', 'Two').out, 'web-2\n')
+  },
+)
+
+test(
+  'a read lets go of the board before it prints: a reader that stalls holds up no write',
+  { skip },
+  () => {
+    const long = 'x'.repeat(2000)
+    const b = oneFile(
+      Array.from({ length: 200 }, (_, i) => card(`web-${i + 1}`, 'done', { description: long })),
+    )
+    assert.equal(b.run('list').code, 0)
+    // The reader takes one byte, then stops reading: list blocks on a full pipe until it is killed.
+    const marker = join(b.dir, 'reading')
+    const cli = realpathSync(CLI)
+    const reader = spawn(
+      'sh',
+      ['-c', `'${cli}' list -a --json | { head -c 1 > /dev/null; : > '${marker}'; sleep 60; }`],
+      { cwd: b.dir, env: isolatedEnv({ KANBAN_FILE: b.file }), stdio: 'ignore', detached: true },
+    )
+    try {
+      const until = Date.now() + 20_000
+      while (!existsSync(marker) && Date.now() < until) spawnSync('sleep', ['0.05'])
+      assert.ok(existsSync(marker), 'the reader started')
+      const started = Date.now()
+      const r = spawnSync(CLI, ['add', 'web', 'Meanwhile'], {
+        cwd: b.dir,
+        env: isolatedEnv({ KANBAN_FILE: b.file }),
+        encoding: 'utf8',
+        timeout: 10_000,
+      })
+      assert.equal(r.status, 0, r.stderr)
+      assert.equal(r.stdout, 'web-201\n')
+      assert.ok(Date.now() - started < 5000)
+    } finally {
+      process.kill(-reader.pid!, 'SIGKILL')
+    }
+  },
+)
