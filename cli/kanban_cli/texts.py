@@ -29,6 +29,7 @@ append, never replace.
   kanban close <id> [<verdict>]          append the verdict, if any, and move to done
   kanban set <id> <field> <value>        title, description, model, ref, repo, deps, check, parent, project, phase
                                          (an empty value clears the field)
+  kanban delete <id>                     remove the card for good; refused while another card names it in deps or parent
   kanban phase <project>                 the project's phases in order, with each one's state
   kanban phase <project> add <name>      append a phase; it takes the next number
   kanban phase <project> rename <p> <name>
