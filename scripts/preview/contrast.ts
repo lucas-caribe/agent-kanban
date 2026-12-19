@@ -291,7 +291,8 @@ export function collectMarks({
       behind: behind(el),
     })
   }
-  for (const el of document.querySelectorAll(fields)) {
+  // A field's border, and the dashed border of a card whose move is being saved, its only cue.
+  for (const el of document.querySelectorAll(`${fields}, .card.is-pending`)) {
     if (!shown(el) || exempt(el)) continue
     if (el.parentElement?.closest(fields)) continue
     // While its text field has focus, the box's edge is its ring, measured below.

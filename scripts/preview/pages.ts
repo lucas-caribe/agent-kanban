@@ -364,12 +364,13 @@ function withDialog(html: string, inner: string): string {
   return fill(h, 'dialog-box', inner)
 }
 
-/** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts). */
+/** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts):
+ * each opening tag, up to its closing bracket. */
 const UNDER_MODAL = [
-  '<header class="head">',
-  '<div id="phases" class="ph-row">',
-  '<div id="error-slot" class="error-slot">',
-  '<div id="board-frame" class="board-frame">',
+  '<header class="head"',
+  '<div id="phases" class="ph-row"',
+  '<div id="error-slot" class="error-slot"',
+  '<div id="board-frame" class="board-frame"',
 ]
 
 /** The page builders the previews and the store images share: a surface drawn from cards. */
@@ -541,6 +542,7 @@ export function builders(cssUrl: string) {
   const tab = ({
     folded = [] as Status[],
     open = '',
+    pendingId = null,
     detail = '',
     dialog = '',
     focus,
@@ -552,6 +554,8 @@ export function builders(cssUrl: string) {
     foot?: { agents?: AgentsState; busy?: boolean; error?: string }
     folded?: Status[]
     open?: string
+    /** A dropped card whose move is being saved. */
+    pendingId?: string | null
     detail?: string
     /** The open dialog's content (sendDialogHtml, closeDialogHtml). */
     dialog?: string
@@ -586,6 +590,7 @@ export function builders(cssUrl: string) {
               ...opts,
               live: liveOn,
               openId: open || null,
+              pendingId,
               collapsed: folded.includes(s),
             },
           ),
@@ -600,7 +605,7 @@ export function builders(cssUrl: string) {
         '\n      hidden\n    >\n      <div class="modal-backdrop"',
         '\n    >\n      <div class="modal-backdrop"',
       )
-      for (const tag of UNDER_MODAL) h = swap(h, tag, tag.replace('>', ' inert>'))
+      for (const tag of UNDER_MODAL) h = swap(h, `${tag}>`, `${tag} inert>`)
       h = fill(h, 'detail-alert', load.error ? v.errorHtml(load.error, 'dismiss') : '')
       h = h.replace(
         /(<aside\s+id="detail-view"[^>]*>)(<\/aside>)/,
@@ -1384,6 +1389,8 @@ export function renderPages(cssUrl: string): Page[] {
     // Kanban tab.
     page('tab-board', 1280, 800, 'class="columns"', tab({})),
     page('tab-folded', 1280, 800, 'class="columns"', tab({ folded: ['review', 'done'] })),
+    // A card dropped in its new column while its move is saved.
+    ...themed(page('tab-pending', 1280, 800, 'is-pending', tab({ pendingId: 'web-3' }))),
     page(
       'tab-detail-focus',
       1280,

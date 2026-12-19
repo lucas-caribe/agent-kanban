@@ -2884,9 +2884,10 @@ body.is-dragging .edge-btn {
   opacity: 0.35;
 }
 
-/* A card whose move is being saved: a dashed border, its text at full contrast. */
+/* A card whose move is being saved: a dashed border at 3:1, its text at full contrast. */
 .card.is-pending {
   border-style: dashed;
+  border-color: var(--field-border);
   cursor: progress;
 }
 

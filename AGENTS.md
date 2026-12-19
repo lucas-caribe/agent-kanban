@@ -53,9 +53,9 @@ against WCAG AA (4.5:1, or 3:1 for large text): a failing element prints its rat
 and its font, and text axe cannot measure prints `needs review` with axe's reason. Each review is settled by making the
 text measurable or by listing it with its reason in `CONTRAST_BY_DESIGN` (text checked by hand) or `COVERS` (elements
 that lie over text on purpose, such as the sidebar's sticky header and the open send menu). Icons, status marks, switch
-knobs, the borders of text fields and the focus ring need 3:1 against what they sit on (WCAG 1.4.11, which axe does not
-check): a failing one prints `icon`, `status`, `switch`, `border` or `ring contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the
-ones left out. Disabled controls are exempt. The light states use Orca's light theme variables, the dark ones its dark
+knobs, the borders of text fields and of a card whose move is being saved, and the focus ring need 3:1 against what
+they sit on (WCAG 1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border` or `ring
+contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the ones left out. Disabled controls are exempt. The light states use Orca's light theme variables, the dark ones its dark
 theme (`THEME` in `scripts/preview/pages.ts`). The last line counts the shots and those with layout or contrast
 problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains it.
 
