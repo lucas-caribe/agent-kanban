@@ -67,7 +67,12 @@ const REF = {
 }
 const cards = [
   card('web-1', 'progress', { title: 'Sign-in page', ref: REF.file, model: 'you' }),
-  card('web-2', 'review', { title: 'Password reset email', ref: REF.github, deps: ['web-1'] }),
+  card('web-2', 'review', {
+    title: 'Password reset email',
+    ref: REF.github,
+    deps: ['web-1'],
+    model: 'main',
+  }),
   card('web-3', 'blocked', {
     title: 'Rate limit the login endpoint',
     ref: REF.githubUrl,
@@ -1489,6 +1494,8 @@ export function renderPages(cssUrl: string): Page[] {
       'class="detail',
       sidebar({ detail: d(doneCard(null)) }),
     ),
+    // Who does the work: a card for the main session (a subagent's card is detail-composer-rest).
+    ...themed(page('detail-main', 360, 900, 'class="detail', sidebar({ detail: d(cards[1]) }))),
     // Description.
     page('desc-section', 360, 900, 'Description</h3>', sidebar({ detail: d(descCard) })),
     page(
@@ -1581,6 +1588,13 @@ export function renderPages(cssUrl: string): Page[] {
         ),
         focus: { id: 'detail-view', bodyScroll: 260 },
       }),
+    ),
+    page(
+      'tab-detail-main',
+      1280,
+      800,
+      'class="detail',
+      tab({ open: 'web-2', detail: d(cards[1], { surface: 'tab' }) }),
     ),
     page(
       'tab-detail-sections',

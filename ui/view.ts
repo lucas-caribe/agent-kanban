@@ -171,7 +171,11 @@ function refHtml(ref: string): string {
 export function modelTag(model: string | null): string {
   if (!model) return ''
   if (model === 'you') return `<span class="m-you" title="Your own task">${ICON.you}you</span>`
-  return `<span class="m-model" title="Agent model">${esc(model)}</span>`
+  const who =
+    model === 'main'
+      ? 'The session working the card does it itself'
+      : `${/^[aeiou]/i.test(model) ? 'An' : 'A'} ${model} subagent`
+  return `<span class="m-model" title="${esc(who)}">${esc(model)}</span>`
 }
 
 const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
@@ -1112,7 +1116,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     c.phase != null
       ? prop('Phase', `<span class="m-text">${esc(phaseLabel(c.phase, s.phases ?? []))}</span>`)
       : '',
-    c.model ? prop('Model', modelTag(c.model)) : '',
+    c.model ? prop('Done by', modelTag(c.model)) : '',
     c.ref ? prop('Ref', refHtml(c.ref)) : '',
     c.repo
       ? prop(

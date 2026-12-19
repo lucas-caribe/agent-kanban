@@ -127,6 +127,28 @@ test('a row is one button that opens its card, with a red deps chip while a dep 
   assert.equal(rowHtml(met, met[1], { project: false }).includes('m-project'), false)
 })
 
+test('a card says who does the work, on the row and in the detail', () => {
+  const tips = {
+    you: 'Your own task',
+    main: 'The session working the card does it itself',
+    sonnet: 'A sonnet subagent',
+    opus: 'An opus subagent',
+  }
+  for (const [model, tip] of Object.entries(tips)) {
+    const c = card('web-1', 'pending', { model })
+    const row = rowHtml([c], c)
+    assert.ok(row.includes(`title="${tip}"`), `row ${model}`)
+    const html = detailHtml([c], c, detail)
+    assert.ok(html.includes('<dt>Done by</dt>'), model)
+    assert.ok(/<dt>Done by<\/dt><dd><span class="m-(you|model)" title="[^"]*"/.test(html), model)
+    assert.ok(html.includes(`title="${tip}"`), `detail ${model}`)
+  }
+  const odd = card('web-1', 'pending', { model: 'x"<b>' })
+  assert.ok(!rowHtml([odd], odd).includes('<b>'))
+  const none = card('web-1', 'pending', { model: null })
+  assert.ok(!detailHtml([none], none, detail).includes('Done by'))
+})
+
 /** The Ref line of a card's detail. */
 const refProp = (ref: string) => {
   const c = card('web-1', 'pending', { ref })
