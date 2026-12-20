@@ -900,21 +900,71 @@ kbd {
   font-weight: 400;
 }
 
-/* Meta line: project, ref, repo, model, deps. */
-
-/* Items never clip: one that does not fit starts a second line, where a long repo ends in an
-   ellipsis. */
+/* The two lines under a title, on every card: who works it and how it stands (model, deps, live
+   session), then what it points at (project, phase, ref, repo) with the size at the right end.
+   Neither wraps, so a card's height depends only on its title. */
 .meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  overflow: hidden;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
   margin-top: 4px;
   color: var(--fg-2);
   font-size: 11.5px;
   line-height: 18px;
+}
+
+.meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The first line never cuts a chip: one that does not fit drops whole onto a second row, which the
+   line's height hides, the live chip before the deps chip. The model starts at its minimum and grows
+   into the room the chips leave, so it gives way first, with an ellipsis. The full values stay in
+   the titles and the card's detail. */
+.meta-line:first-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+.meta-line .m-model {
+  flex: 1 1 16px;
+  min-width: 16px;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The second line gives way one item at a time, each down to its minimum before the next starts:
+   the repo, then the ref (never wider than half the line), then the project or the phase (the two
+   never show together), each down to its icon or colour square and an ellipsis. The size never
+   gives way. The shrink factors are orders of magnitude apart: with closer ones, the next item would
+   lose a fraction of a pixel and show an ellipsis too. */
+.meta-line .m-project {
+  flex: 0 1 auto;
+  min-width: 8px;
+}
+
+.meta-line .m-repo {
+  flex: 0 1e8 auto;
+  min-width: 28px;
+}
+
+.meta-line .m-ref {
+  flex: 0 10000 auto;
+  min-width: 28px;
+  max-width: 50%;
+}
+
+.meta-line .m-phase {
+  flex: 0 1 auto;
+  min-width: 28px;
 }
 
 .meta svg.i,
@@ -997,7 +1047,7 @@ kbd {
   stroke-width: 1.7;
 }
 
-/* A card's size: a pill in its colour, at the right end of the line (the last item). */
+/* A card's size: a pill in its colour, at the right end of the card's second line (its last item). */
 .m-size {
   display: inline-flex;
   flex: none;
