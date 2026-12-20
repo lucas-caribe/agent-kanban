@@ -4,6 +4,8 @@ import type { Card, Status } from './model'
 import { phaseSteps } from './model'
 import {
   cardHtml,
+  cardMenuGroups,
+  cardSizeFooter,
   closeDialogHtml,
   columnHtml,
   detailHtml,
@@ -27,7 +29,7 @@ import {
   titleHtml,
   type DetailState,
 } from './view'
-import { menuListHtml } from './menu'
+import { chooseFooter, footerKey, menuListHtml, itemsOf } from './menu'
 import { markdownCache } from './markdown'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
@@ -1071,4 +1073,68 @@ test('the size menu offers the five sizes as pills, smallest first, then No size
     /aria-selected="true"[^>]*><span class="menu-icon"><span class="m-size" data-size="L"/,
   )
   assert.ok(!list.includes('menu-detail'), 'no descriptions')
+})
+
+const STATUS_ORDER: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
+
+test('the card menu moves to each status of the board, sends and copies', () => {
+  const groups = cardMenuGroups(card('board-1', 'review'), STATUS_ORDER, true)
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].label, 'Move to')
+  assert.deepEqual(
+    groups[0].items.map((it) => [it.value, it.label]),
+    [
+      ['move:pending', 'Pending'],
+      ['move:progress', 'In progress'],
+      ['move:review', 'In review'],
+      ['move:blocked', 'Blocked'],
+      ['move:done', 'Done…'],
+    ],
+  )
+  // Each status icon is hidden from screen readers, which read the label.
+  assert.ok(groups[0].items.every((it) => it.icon?.startsWith('<span aria-hidden="true">')))
+  assert.equal(groups[1].label, undefined)
+  assert.deepEqual(
+    groups[1].items.map((it) => [it.value, it.label]),
+    [
+      ['send', 'Send to agent…'],
+      ['copy', 'Copy ID'],
+    ],
+  )
+  // The card's own status is the menu's current item, checked and where the keyboard starts.
+  const list = menuListHtml('card', { label: 'Card', groups, current: 'move:review' }, 2)
+  assert.match(list, /id="card-opt-2"[^>]*aria-selected="true"/)
+})
+
+test('the card menu follows the board: its statuses in order, no Send for a done card or without a board', () => {
+  const values = (g: ReturnType<typeof cardMenuGroups>) => itemsOf(g).map((it) => it.value)
+  assert.deepEqual(values(cardMenuGroups(card('a-1', 'done'), STATUS_ORDER, true)), [
+    ...STATUS_ORDER.map((s) => `move:${s}`),
+    'copy',
+  ])
+  assert.deepEqual(values(cardMenuGroups(card('a-1', 'archived'), ['pending', 'done'], true)), [
+    'move:pending',
+    'move:done',
+    'copy',
+  ])
+  assert.ok(!values(cardMenuGroups(card('a-1', 'pending'), STATUS_ORDER, false)).includes('send'))
+  assert.ok(values(cardMenuGroups(card('a-1', 'pending'), STATUS_ORDER, true)).includes('send'))
+})
+
+test('the card menu footer is the size, one pressed, set from any item', () => {
+  const set: string[] = []
+  const f = cardSizeFooter({ size: 'L' }, (s) => set.push(s))
+  assert.equal(f.label, 'Size')
+  assert.equal(f.forItem, undefined)
+  assert.deepEqual(
+    f.options.map((o) => o.label),
+    ['XS', 'S', 'M', 'L', 'XL'],
+  )
+  assert.equal(f.value, 'L')
+  assert.equal(footerKey(f, 'move:pending', 'ArrowRight'), 'XL')
+  assert.equal(chooseFooter(f, 'S'), 'Size S')
+  assert.equal(chooseFooter(f, 'huge'), null)
+  assert.deepEqual(set, ['S'])
+  // No option is pressed for a card without a size.
+  assert.equal(cardSizeFooter({}, () => {}).value, '')
 })

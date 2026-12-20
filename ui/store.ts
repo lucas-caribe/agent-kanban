@@ -127,7 +127,7 @@ export type Closing = {
 
 const NO_ARCHIVE: ArchiveSummary = { counts: [], repos: {}, stamp: '' }
 
-/** Send to agent on the open card: the prompt the worker built, its targets in order and the one
+/** Send to agent on a card: the prompt the worker built, its targets in order and the one
  * picked (`choice`, a target's key); `loading` until the preview answers, `pending` while it sends.
  * `surface` is what a new agent starts as (the Chat | CLI switch): the worker's remembered pick, then
  * the person's. */
@@ -216,9 +216,12 @@ export function createStore(
   /** Sends still out, by board and card: they outlive the preview that started them. */
   const inFlight = new Set<string>()
   const sendKey = (board: string, id: string) => `${board}\n${id}`
-  /** A send that settled while its card was not open on its board: its receipt or why it failed,
-   * shown when that card opens again. */
+  /** A send that settled while neither its card nor its dialog was up on its board: its receipt or
+   * why it failed, shown when that card opens again or its Send to agent is next pressed. */
   const settled = new Map<string, { sent: Sent } | { error: string }>()
+  /** The card the send dialog was opened on, as it was then: the dialog keeps drawing it while the
+   * card is off the board's lists (an agent closed it, say). */
+  let sendCard: Card | null = null
 
   /** The open card's last full read failed: the next `changed()` reads it again, board moved or not. */
   let retry = false
@@ -764,9 +767,9 @@ export function createStore(
       }
       return write('move', 'kanban.move', { id: c.id, status, board: b }).then((d) => d.wrote)
     },
-    /** The size menu: sets the open card's size, or clears it (''). */
-    setSize(size: CardSize | ''): Promise<boolean> {
-      const c = state.detail
+    /** Sets the size of card `id` (the open card by default), or clears it (''). */
+    setSize(size: CardSize | '', id?: string): Promise<boolean> {
+      const c = id === undefined ? state.detail : cardOf(id)
       const b = state.board?.file
       if (!c || !b || !state.sizes || (c.size ?? '') === size || gate.busy)
         return Promise.resolve(false)
@@ -832,16 +835,27 @@ export function createStore(
       syncArchive()
       if (on) void loadLive()
     },
-    /** Send to agent: opens the send dialog on the open card's preview (the worker's prompt and
-     * targets). A card whose send is still out opens it pending, so it cannot go out twice.
-     * Resolves true when the dialog this call opened is still the one up (loaded) or was shut by
-     * the preview's error; false when it was cancelled or replaced meanwhile, or none opened. */
-    async startSend(): Promise<boolean> {
-      const c = state.detail
+    /** Send to agent: opens the send dialog on card `id`'s preview (the worker's prompt and
+     * targets); the open card by default. A card whose send is still out opens it pending, so it
+     * cannot go out twice. A send of the card that settled while its dialog was not up shows its
+     * receipt (`state.sent`) or its error (`state.error`) instead of a preview. Resolves true when
+     * the dialog this call opened is still the one up (loaded), was shut by the preview's error, or
+     * is that outcome; false when it was cancelled or replaced meanwhile, or none opened. */
+    async startSend(id?: string): Promise<boolean> {
+      const c = cardOf(id ?? state.detail?.id ?? '')
       const board = state.board?.file
       if (!c || !board || state.sending || state.closing) return false
       state.sent = null
       state.error = ''
+      sendCard = c
+      const stashed = settled.get(sendKey(board, c.id))
+      if (stashed) {
+        settled.delete(sendKey(board, c.id))
+        if ('sent' in stashed) state.sent = stashed.sent
+        else state.error = stashed.error
+        emit()
+        return true
+      }
       const sending: Sending = {
         id: c.id,
         loading: true,
@@ -860,7 +874,7 @@ export function createStore(
         const answer = await api.request('kanban.sendPreview', { id: c.id, board })
         if (state.sending !== sending) return false
         sending.prompt = String(answer.prompt ?? '')
-        sending.targets = onCardFirst(answer.targets ?? [], state.detail?.sessions)
+        sending.targets = onCardFirst(answer.targets ?? [], cardOf(c.id)?.sessions)
         sending.choice = firstChoice(sending.targets)
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
@@ -902,7 +916,7 @@ export function createStore(
       emit()
       return true
     },
-    /** Sends the open card to the picked target; resolves true once the worker sent it. The card
+    /** Sends the dialog's card to the picked target; resolves true once the worker sent it. The card
      * itself does not change: the agent that takes it moves it and notes on it. */
     async send(): Promise<boolean> {
       const s = state.sending
@@ -919,7 +933,9 @@ export function createStore(
       const key = sendKey(board, s.id)
       if (inFlight.has(key)) return false
       inFlight.add(key)
-      const here = () => state.openId === s.id && state.board?.file === board
+      // A preview of the same card on the same board is that card's dialog, whichever opened it.
+      const here = () =>
+        (state.sending?.id === s.id || state.openId === s.id) && state.board?.file === board
       s.pending = true
       state.error = ''
       emit()
@@ -950,8 +966,8 @@ export function createStore(
         } else settled.set(key, { sent: receipt })
         return true
       } catch (e) {
-        // The outcome goes to the card that was sent when it is open on that board, and else waits
-        // for the card's next open.
+        // The outcome goes to the card's dialog or open detail on that board, and else waits for the
+        // card's next open or Send to agent.
         // The page gave up waiting, but the worker may have gone on: never Orca's bare timeout text.
         const lost =
           (e as { code?: unknown } | null)?.code === 'timeout' || /timed? ?out/i.test(message(e))
@@ -969,7 +985,7 @@ export function createStore(
           const fresh = await api.request('kanban.sendPreview', { id: s.id, board })
           if (state.sending === s) {
             s.prompt = String(fresh.prompt ?? '')
-            s.targets = onCardFirst(fresh.targets ?? [], state.detail?.sessions)
+            s.targets = onCardFirst(fresh.targets ?? [], cardOf(s.id)?.sessions)
             if (!s.targets.some((t) => t.key === s.choice)) s.choice = firstChoice(s.targets)
             // Availability follows Orca now. Without a chat the screen shows Terminal (unsaved);
             // otherwise the pick on screen stays, never the stored one.
@@ -992,6 +1008,11 @@ export function createStore(
           state.sending.pending = false
         emit()
       }
+    },
+    /** The card the send dialog is about: the board's, else as it was when the send started. */
+    sendDialogCard(): Card | undefined {
+      const id = state.sending?.id ?? state.sent?.id
+      return id ? (cardOf(id) ?? (sendCard?.id === id ? sendCard : undefined)) : undefined
     },
     /** Shows the terminal the last card went to. */
     showAgent(): Promise<void> {

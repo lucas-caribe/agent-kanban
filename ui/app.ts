@@ -51,6 +51,8 @@ import { externalUrl } from './markdown'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
+  cardMenuGroups,
+  cardSizeFooter,
   closeDialogHtml,
   columnHtml,
   DESC_FOLD_PX,
@@ -199,8 +201,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   let drag: Drag | null = null
   /** The board needs a redraw that waited for a drag to end. */
   let boardDirty = false
-  /** Give focus back to this card after a keyboard move. */
+  /** Give focus back to this card after a keyboard move or a move from its menu. */
   let refocus: string | null = null
+  /** The card whose right-click menu is open (or opening). */
+  let cardMenuId: string | null = null
+  /** What opened the send dialog (a selector): focus goes back to it when the dialog shuts. */
+  let sendFrom: string | null = null
   /** The click that ends a drag lands on the card; it must not open it. */
   let swallowUntil = 0
 
@@ -243,6 +249,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The board's projects: those of its active cards and of its archive's counts. */
   const projects = () => projectsOf(state.cards ?? [], state.archive)
 
+  /** A card's row in the sidebar's list, or its card on the tab's board. */
+  const CARD_ITEM = '#list .row[data-open], #board .card[data-open]'
+  const cardSelector = (id: string) =>
+    `${surface === 'tab' ? '#board .card' : '#list .row'}[data-open="${CSS.escape(id)}"]`
+
   // The menus (ui/menu.ts): each reads what it holds when it opens and after each render.
   const menus = createMenus()
   menus.define('project', () => {
@@ -280,6 +291,29 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       groups: sizeMenuGroups(),
       current: c.size ?? '',
       pick: (value) => void store.setSize(value as CardSize | ''),
+    }
+  })
+  // A card's right-click menu: its status, its size, Send to agent and its id. It stays open through
+  // a size write (the store refuses a second write), and closes when its card leaves the page.
+  menus.define('card', () => {
+    const id = cardMenuId
+    const c = id ? store.cardOf(id) : undefined
+    if (!id || !c || dialogKind() || !document.querySelector(cardSelector(id))) return null
+    return {
+      label: `Actions for ${c.id}`,
+      groups: cardMenuGroups(c, state.statuses, !!state.board),
+      current: `move:${c.status}`,
+      pick(value) {
+        if (value.startsWith('move:')) void dropCard(id, value.slice(5) as Status, state.statuses)
+        else if (value === 'send') startSend(cardSelector(id), id)
+        else if (value === 'copy') void copyCardId(id)
+      },
+      ...(state.sizes
+        ? {
+            footer: cardSizeFooter(c, (size) => void store.setSize(size, id)),
+            describe: 'Left and Right change the size.',
+          }
+        : {}),
     }
   })
   /** The phases on show: those of the project in view (see phasesInView). */
@@ -464,6 +498,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         ? groups.join('') + (loading ? skeletonHtml('rows') : '')
         : emptyHtml(empty, ui.query),
     )
+    if (refocus) document.querySelector<HTMLElement>(cardSelector(refocus))?.focus()
   }
 
   function renderBoard() {
@@ -522,10 +557,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         )}</div>${!cards.length && ui.query ? `<div class="board-message">${emptyHtml(null, ui.query)}</div>` : ''}`,
     )
     if (changed && board) board.scrollLeft = scroll
-    if (refocus)
-      document
-        .querySelector<HTMLElement>(`#board .card[data-open="${CSS.escape(refocus)}"]`)
-        ?.focus()
+    if (refocus) document.querySelector<HTMLElement>(cardSelector(refocus))?.focus()
   }
   /** The tab's columns: this board's statuses, archived while the toggle shows it. */
   const columns = () => boardColumns(state.statuses, ui.archived)
@@ -643,11 +675,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     runFind(false)
   }
 
-  /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt) on the open card. */
+  /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt). */
   function dialogKind(): DialogKind | null {
     if (store.closingCard()) return 'close'
-    const id = state.detail?.id
-    return id && (state.sending?.id === id || state.sent?.id === id) ? 'send' : null
+    return (state.sending || state.sent) && store.sendDialogCard() ? 'send' : null
   }
   /** A send or a close is in flight: its dialog stays up until the result shows. */
   const dialogBusy = () => state.pending === 'close' || !!state.sending?.pending
@@ -660,7 +691,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const box = $('dialog-box')
     if (!layer || !box) return
     const kind = dialogKind()
-    const c = kind === 'close' ? store.closingCard() : state.detail
+    const c = kind === 'close' ? store.closingCard() : store.sendDialogCard()
     const html =
       kind === 'close' && c
         ? closeDialogHtml(c, {
@@ -954,10 +985,39 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : state.sending
           ? store.cancelSend()
           : (store.dismissSent(), true)
-    // A send dialog, its preview or its receipt, always goes back to the detail's Send to agent.
-    const from = kind === 'send' ? '[data-action="start-send"]' : dialogFrom
+    // A send dialog, its preview or its receipt, goes back to the open card's Send to agent, or
+    // with no card open to what opened it (a card's menu).
+    const from =
+      kind === 'send' ? (state.detail ? '[data-action="start-send"]' : sendFrom) : dialogFrom
     if (shut)
       wantControl = from && dialogReturn(from, false, inDetail, !!document.querySelector(from))
+  }
+  /** Send to agent for card `id` (the open card by default), opened from `from` (a selector). Focus
+   * starts on the target picker once the preview loads, and goes back to `from` when the dialog
+   * shuts. */
+  function startSend(from: string, id?: string) {
+    sendFrom = from
+    void store.startSend(id).then((current) => {
+      // A dialog cancelled or replaced while its preview loaded leaves focus where it is.
+      if (!current) return render()
+      wantControl = state.sent
+        ? state.sent.terminalId
+          ? '[data-action="show-agent"]'
+          : '[data-action="dismiss-sent"]'
+        : !state.sending
+          ? from
+          : state.sending.targets.length
+            ? '#send-target'
+            : '[data-action="cancel-send"]'
+      render()
+    })
+  }
+  /** Copy ID in a card's menu: the card id on the clipboard; a refusal shows in the page error. */
+  async function copyCardId(id: string) {
+    const from = document.querySelector<HTMLElement>(cardSelector(id)) ?? document.body
+    if (await copyText(id, from)) return
+    state.error = 'Could not copy the card ID: Orca does not let this page use the clipboard.'
+    render()
   }
   /** The Close card dialog just opened from `from` (a selector): focus starts in the verdict. */
   function closeOpened(from: string) {
@@ -1112,18 +1172,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'close':
         return void confirmClose()
       case 'start-send':
-        // Focus starts on the target picker once the preview loads, and goes back to this button.
-        dialogFrom = '[data-action="start-send"]'
-        return void store.startSend().then((current) => {
-          // A dialog cancelled or replaced while its preview loaded leaves focus where it is.
-          if (!current) return render()
-          wantControl = !state.sending
-            ? dialogFrom
-            : state.sending.targets.length
-              ? '#send-target'
-              : '[data-action="cancel-send"]'
-          render()
-        })
+        return startSend('[data-action="start-send"]')
       case 'find-prev':
       case 'find-next':
         return stepFind(t.dataset.action === 'find-next' ? 1 : -1)
@@ -1242,6 +1291,34 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (kind === 'close') return void confirmClose()
     if (state.sending) void sendCard()
   }
+
+  /** Opens the card menu on card `id`: at the pointer's point, else under the card. */
+  function openCardMenu(id: string, at?: { x: number; y: number }) {
+    cardMenuId = id
+    menus.openFor('card', cardSelector(id), at)
+  }
+  // A right-click on a row or card opens its menu at the pointer; the page's own context menu never
+  // shows over a card or the menu. Not with a dialog up, the tab's detail open or a drag running.
+  document.addEventListener('contextmenu', (e) => {
+    const el = e.target as Element
+    if (el.closest?.('.menu-pop')) return e.preventDefault()
+    const card = el.closest?.<HTMLElement>(CARD_ITEM)
+    if (!card) return
+    e.preventDefault()
+    if (dialogKind() || modalOpen() || drag) return
+    openCardMenu(card.dataset.open!, { x: e.clientX, y: e.clientY })
+  })
+  // Shift+F10 and the ContextMenu key on a focused row or card open it under the card. (The
+  // `contextmenu` event some browsers fire after the key targets the menu's list, ignored above.)
+  document.addEventListener('keydown', (e) => {
+    const key = e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)
+    if (!key || e.ctrlKey || e.altKey || e.metaKey) return
+    const card = (e.target as Element).closest?.<HTMLElement>(CARD_ITEM)
+    if (!card) return
+    e.preventDefault()
+    if (dialogKind() || modalOpen() || drag) return
+    openCardMenu(card.dataset.open!)
+  })
 
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
@@ -1364,14 +1441,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     }
   })
 
-  /** A card let go over column `to` (or moved there from the keyboard). Onto Done it opens the
-   * Close card dialog, and focus comes back to the card when the dialog shuts. */
-  async function dropCard(id: string, to: Status) {
+  /** A card let go over column `to`, moved there from the keyboard, or moved from its menu. Onto
+   * Done it opens the Close card dialog, and focus comes back to the card when the dialog shuts. */
+  async function dropCard(id: string, to: Status, into: readonly Status[] = columns()) {
     refocus = id
-    const result = await store.drop(id, to, columns())
+    const result = await store.drop(id, to, into)
     if (result === 'ask') {
       refocus = null
-      closeOpened(`#board .card[data-open="${CSS.escape(id)}"]`)
+      closeOpened(cardSelector(id))
     }
     render()
     refocus = null
