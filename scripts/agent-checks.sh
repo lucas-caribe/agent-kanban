@@ -19,11 +19,12 @@
 # ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
+# The sessions run on Sonnet unless --model names another model.
 # ONLY="later_no send_check" runs only the checks named (the function names at the end).
 # Exits 1 when any check fails; the sessions' logs stay in the work folder.
 set -uo pipefail
 
-model=haiku
+model=sonnet
 if [ "${1:-}" = --model ]; then
   model=${2:?--model needs a name}
   shift 2
