@@ -942,18 +942,13 @@ kbd {
 }
 
 /* The second line gives way one item at a time, each down to its minimum before the next starts:
-   the repo, then the ref (never wider than half the line), then the phase, each down to its icon and
-   an ellipsis. The size never gives way. The shrink factors are orders of magnitude apart: with
-   closer ones, the next item would lose a fraction of a pixel and show an ellipsis too.
-
-   On a card the project tag is its colour square: the card's id names the project, and the tag's
-   title holds its name. */
+   the repo, then the ref (never wider than half the line), then the project or the phase (the two
+   never show together), each down to its icon or colour square and an ellipsis. The size never
+   gives way. The shrink factors are orders of magnitude apart: with closer ones, the next item would
+   lose a fraction of a pixel and show an ellipsis too. */
 .meta-line .m-project {
-  flex: none;
-}
-
-.meta-line .m-project .m-text {
-  display: none;
+  flex: 0 1 auto;
+  min-width: 8px;
 }
 
 .meta-line .m-repo {
