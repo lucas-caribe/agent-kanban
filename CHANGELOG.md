@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.11.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.10.0...v0.11.0) (2026-12-20)
+
+
+### Features
+
+* Add four card-writing rules to the guide ([#106](https://github.com/lucas-caribe/agent-kanban/issues/106)) ([b67cb7e](https://github.com/lucas-caribe/agent-kanban/commit/b67cb7ec50e1ba54a54f48bb3fcab704bafd183b))
+* Open a card's actions from a right-click menu ([#103](https://github.com/lucas-caribe/agent-kanban/issues/103)) ([14166e2](https://github.com/lucas-caribe/agent-kanban/commit/14166e2669345825fbe0908f94a119b09f4561ea))
+* Record who did the work on a card ([#104](https://github.com/lucas-caribe/agent-kanban/issues/104)) ([6315d3e](https://github.com/lucas-caribe/agent-kanban/commit/6315d3e22038693a82d56d5b723f427bdc5e780f))
+* Show and edit card sizes in the pages ([#101](https://github.com/lucas-caribe/agent-kanban/issues/101)) ([a9d9738](https://github.com/lucas-caribe/agent-kanban/commit/a9d9738dc99e9d3f614fd80bc106aab74c8e30f8))
+* Size cards from XS to XL ([#99](https://github.com/lucas-caribe/agent-kanban/issues/99)) ([438083f](https://github.com/lucas-caribe/agent-kanban/commit/438083f774142eff3a02c477b99f286406b4143d))
+* Split kanban prime into on-demand parts ([#97](https://github.com/lucas-caribe/agent-kanban/issues/97)) ([8efcbf6](https://github.com/lucas-caribe/agent-kanban/commit/8efcbf61e77498a642ddee593038dcf79a73d0a4))
+
+
+### Bug Fixes
+
+* Give every card the same two meta lines ([#102](https://github.com/lucas-caribe/agent-kanban/issues/102)) ([533aad0](https://github.com/lucas-caribe/agent-kanban/commit/533aad068753f6a4513fcfe3d0364465a89febf8))
+* Refuse unknown models in set ([#100](https://github.com/lucas-caribe/agent-kanban/issues/100)) ([65915ff](https://github.com/lucas-caribe/agent-kanban/commit/65915ff3fa734364e41ed4e5daa3bebd95ee5808))
+
 ## [0.10.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.9.1...v0.10.0) (2026-12-19)
 
 
