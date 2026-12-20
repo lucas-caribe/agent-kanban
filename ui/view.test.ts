@@ -986,7 +986,10 @@ test('with sizes on, the detail has a Size row whose button opens the size menu;
   // While its write runs it shows the spinner and stays enabled, so it keeps focus; other writes
   // leave it as it is.
   const saving = detailHtml([sized], sized, { ...on, busy: true, pending: 'size' })
-  assert.match(saving, /id="size-pick"[^>]*aria-busy="true"><span class="spinner"/)
+  assert.match(
+    saving,
+    /id="size-pick"[^>]*aria-busy="true"><span class="m-size"[^>]*>XL<\/span><span class="spinner"[^>]*><\/span><\/button>/,
+  )
   assert.ok(!/id="size-pick"[^>]*disabled/.test(saving))
   const noting = detailHtml([sized], sized, { ...on, busy: true, pending: 'note' })
   assert.ok(!/id="size-pick"[^>]*aria-busy/.test(noting))

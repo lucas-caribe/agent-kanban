@@ -1117,8 +1117,9 @@ function sizeButton(c: Card, s: DetailState): string {
   const size = c.size && SIZES.includes(c.size) ? c.size : null
   const shown = size ? sizePill(size, ' aria-hidden="true"') : '<span>Set size</span>'
   // Never disabled, so it keeps focus through its own write: while a write runs it opens no menu.
+  // Its spinner takes the chevron's place, so the pill stays put.
   const saving = s.pending === 'size'
-  return `<button class="size-pick${size ? '' : ' is-none'}" type="button" id="size-pick" data-menu="size" aria-haspopup="listbox" aria-expanded="false" aria-label="Size: ${size ?? 'none'}" title="Change the size"${saving ? ' aria-busy="true"' : ''}>${saving ? spinner : ''}${shown}${ICON.chevron}</button>`
+  return `<button class="size-pick${size ? '' : ' is-none'}" type="button" id="size-pick" data-menu="size" aria-haspopup="listbox" aria-expanded="false" aria-label="Size: ${size ?? 'none'}" title="Change the size"${saving ? ' aria-busy="true"' : ''}>${shown}${saving ? spinner : ICON.chevron}</button>`
 }
 
 const prop = (name: string, value: string, top = false) =>
