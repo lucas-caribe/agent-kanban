@@ -21,6 +21,27 @@
         />
         <kbd>/</kbd>
       </label>
+      <div class="display">
+        <button
+          id="display-toggle"
+          class="icon-btn"
+          type="button"
+          title="Sort and filter"
+          aria-label="Sort and filter"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="display-panel"
+        >
+          <span data-icon="sliders"></span><i class="display-dot" aria-hidden="true"></i>
+        </button>
+        <div
+          id="display-panel"
+          class="display-panel"
+          role="dialog"
+          aria-label="Sort and filter"
+          hidden
+        ></div>
+      </div>
       <div id="summary" class="head-summary"></div>
       <div class="head-actions">
         <label class="toggle" title="Show the archived column">
@@ -34,6 +55,7 @@
         </button>
       </div>
     </header>
+    <div id="chips" class="chips-row"></div>
     <div id="phases" class="ph-row"></div>
     <div id="error-slot" class="error-slot"></div>
     <div class="workspace">

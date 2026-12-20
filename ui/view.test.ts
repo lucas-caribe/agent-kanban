@@ -3,6 +3,14 @@ import { assert, test } from 'orca/testing'
 import type { Card, Status } from './model'
 import { phaseSteps } from './model'
 import {
+  chipsHtml,
+  displayActive,
+  displayPanelHtml,
+  emptyHtml,
+  sizesText,
+  sortMenuGroups,
+  whoMenuGroups,
+  whoText,
   cardHtml,
   cardMenuGroups,
   cardSizeFooter,
@@ -1137,4 +1145,85 @@ test('the card menu footer is the size, one pressed, set from any item', () => {
   assert.deepEqual(set, ['S'])
   // No option is pressed for a card without a size.
   assert.equal(cardSizeFooter({}, () => {}).value, '')
+})
+
+// Sort and filter.
+const view = (
+  extra: Partial<{ sort: 'id' | 'small' | 'large' | 'recent'; sizes: boolean }> = {},
+) => ({
+  sort: 'id' as const,
+  sizes: true,
+  filters: { sizes: [], who: [], ready: false },
+  ...extra,
+})
+
+test('the panel has a row per choice with its value, and Reset only while something is set', () => {
+  const idle = displayPanelHtml(view())
+  for (const label of ['Sort: ID', 'Size: Any', 'Who: Anyone'])
+    assert.ok(idle.includes(`aria-label="${label}"`), label)
+  assert.ok(idle.includes('data-menu="display-sort"'))
+  assert.ok(idle.includes('role="switch" aria-checked="false" data-action="ready"'))
+  assert.ok(/data-action="reset-display" disabled/.test(idle))
+  const set = displayPanelHtml({
+    sort: 'large',
+    sizes: true,
+    filters: { sizes: ['', 'XS', 'M'], who: ['opus', 'you'], ready: true },
+  })
+  assert.ok(set.includes('aria-label="Sort: Largest first"'))
+  assert.ok(set.includes('aria-label="Size: XS, M, No size"'))
+  assert.ok(set.includes('aria-label="Who: you, opus"'))
+  assert.ok(set.includes('aria-checked="true" data-action="ready"'))
+  assert.ok(!/data-action="reset-display" disabled/.test(set))
+})
+
+test('with sizes off the panel has no Size row and the Sort list no size sorts', () => {
+  const off = displayPanelHtml(view({ sizes: false }))
+  assert.ok(!off.includes('display-size'))
+  assert.ok(off.includes('display-who'))
+  const labels = (sizes: boolean) =>
+    sortMenuGroups(sizes).flatMap((g) => g.items.map((it) => it.label))
+  assert.deepEqual(labels(false), ['ID', 'Recent activity'])
+  assert.deepEqual(labels(true), ['ID', 'Smallest first', 'Largest first', 'Recent activity'])
+})
+
+test('a chip per choice set, each opening its list and dropped by its x, then Clear', () => {
+  assert.equal(chipsHtml(view()), '')
+  assert.equal(displayActive(view()), false)
+  assert.equal(displayActive(view({ sort: 'recent' })), true)
+  const h = chipsHtml({
+    sort: 'small',
+    sizes: true,
+    filters: { sizes: ['S', 'XS'], who: [''], ready: true },
+  })
+  assert.ok(/data-menu="chip-sort"[^>]*>Smallest first</.test(h))
+  assert.ok(/data-menu="chip-size"[^>]*>Size XS, S</.test(h))
+  assert.ok(/data-menu="chip-who"[^>]*>Who No model</.test(h))
+  assert.ok(h.includes('<span class="chip-text">Ready to start</span>'))
+  for (const drop of ['drop-sort', 'drop-size', 'drop-who', 'drop-ready'])
+    assert.ok(h.includes(`data-action="${drop}"`), drop)
+  assert.ok(h.includes('aria-label="Remove Size XS, S"'))
+  assert.ok(/data-action="reset-display">Clear</.test(h))
+})
+
+test('the lists name sizes and models in order, with No size and No model last', () => {
+  assert.equal(sizesText(['', 'XL', 'XS']), 'XS, XL, No size')
+  assert.equal(whoText(['sonnet', '', 'main', 'you']), 'you, main, sonnet, No model')
+  const items = whoMenuGroups(['you', 'opus', ''])[0].items
+  assert.deepEqual(
+    items.map((it) => [it.value, it.label]),
+    [
+      ['you', 'you'],
+      ['opus', 'opus'],
+      ['', 'No model'],
+    ],
+  )
+  assert.ok(items[0].icon)
+})
+
+test('filters that hide every card say so and offer to clear them; a search speaks first', () => {
+  const h = emptyHtml('next', '', true)
+  assert.ok(h.includes('No cards match the filters'))
+  assert.ok(h.includes('data-action="clear-filters"'))
+  assert.ok(emptyHtml('next', 'zzz', true).includes('data-action="clear-search"'))
+  assert.ok(emptyHtml('next', '').includes('Nothing waiting'))
 })

@@ -30,11 +30,13 @@ export type MenuFooter = {
   said?(value: string): string
 }
 /** What a menu holds when it opens: its name (for screen readers), the groups, the current value
- * (marked, and where the keyboard starts), and what a pick does. */
+ * (marked, and where the keyboard starts), and what a pick does. A list of values as `current`
+ * makes a multi-check menu: each value in it is checked, and a pick checks or unchecks one item
+ * with the menu left open. */
 export type MenuSpec = {
   label: string
   groups: MenuGroup[]
-  current: string | null
+  current: string | readonly string[] | null
   pick(value: string): void
   footer?: MenuFooter
   /** A muted line at the very bottom of the popover, below the footer: not an option, never reached
@@ -56,9 +58,14 @@ const CHECK =
 export const itemsOf = (groups: readonly MenuGroup[]): MenuItem[] => groups.flatMap((g) => g.items)
 export const optionId = (menu: string, i: number) => `${menu}-opt-${i}`
 
-/** Where the keyboard starts: the current item, else the first that can be picked; -1 for none. */
-export function startIndex(items: readonly MenuItem[], current: string | null): number {
-  const at = items.findIndex((it) => it.value === current && !it.disabled)
+/** Whether `value` is marked: the current one, or one of the checked ones of a multi-check menu. */
+export const isChecked = (current: MenuSpec['current'], value: string): boolean =>
+  Array.isArray(current) ? current.includes(value) : value === current
+
+/** Where the keyboard starts: the current item (the first checked one), else the first that can be
+ * picked; -1 for none. */
+export function startIndex(items: readonly MenuItem[], current: MenuSpec['current']): number {
+  const at = items.findIndex((it) => isChecked(current, it.value) && !it.disabled)
   return at >= 0 ? at : items.findIndex((it) => !it.disabled)
 }
 
@@ -134,7 +141,8 @@ export function footerKey(
 }
 
 /** The open list: a listbox whose active option is named by aria-activedescendant (focus stays on
- * the list), the current one selected and checked, each group under its header. */
+ * the list), the current one selected and checked (each checked one, in a multi-check menu), each
+ * group under its header. */
 export function menuListHtml(
   menu: string,
   spec: Pick<MenuSpec, 'label' | 'groups' | 'current' | 'describe'>,
@@ -150,7 +158,7 @@ export function menuListHtml(
       const items = g.items
         .map((it) => {
           const n = i++
-          const on = it.value === spec.current
+          const on = isChecked(spec.current, it.value)
           const cls = `menu-item${n === active ? ' is-active' : ''}${on ? ' is-current' : ''}`
           const detail = it.detail ? `<span class="menu-detail">${esc(it.detail)}</span>` : ''
           const desc = it.describe
@@ -170,7 +178,8 @@ export function menuListHtml(
     ? `<span class="menu-sr" id="${menu}-hint">${esc(spec.describe)}</span>`
     : ''
   const by = spec.describe ? ` aria-describedby="${menu}-hint"` : ''
-  return `<div class="menu" id="${menu}-list" role="listbox" tabindex="-1" aria-label="${esc(spec.label)}"${by}${activeAttr}>${groups}${hint}</div>`
+  const multi = Array.isArray(spec.current) ? ' aria-multiselectable="true"' : ''
+  return `<div class="menu" id="${menu}-list" role="listbox" tabindex="-1" aria-label="${esc(spec.label)}"${multi}${by}${activeAttr}>${groups}${hint}</div>`
 }
 
 /** Where the popover goes for a button at `r` in a window `w` x `h`: under it (over it when there
@@ -235,7 +244,12 @@ export function createMenus(doc: Document = document) {
     if (!l) open.pop.appendChild(fresh)
     else {
       l.innerHTML = fresh.innerHTML
-      for (const a of ['aria-label', 'aria-describedby', 'aria-activedescendant']) {
+      for (const a of [
+        'aria-label',
+        'aria-describedby',
+        'aria-activedescendant',
+        'aria-multiselectable',
+      ]) {
         const v = fresh.getAttribute(a)
         if (v === null) l.removeAttribute(a)
         else l.setAttribute(a, v)
@@ -330,9 +344,32 @@ export function createMenus(doc: Document = document) {
   }
   function pick(i: number) {
     if (!open || !open.items[i] || open.items[i].disabled) return
+    // A multi-check menu stays open on the item, with its checks read again.
+    if (Array.isArray(open.spec.current)) {
+      open.active = i
+      open.spec.pick(open.items[i].value)
+      return refresh()
+    }
     // The pick first: it may redraw the button, and focus goes back to the one on screen after.
     open.spec.pick(open.items[i].value)
     close(true)
+  }
+
+  /** The open menu follows its redrawn button or element and reads its items again; it closes when
+   * that is gone or its spec is null. */
+  function refresh() {
+    if (!open) return
+    const t = anchorOf(open)
+    const spec = specs.get(open.id)?.()
+    if (!t || (!open.anchor && (t as HTMLButtonElement).disabled) || !spec) return close(false)
+    if (!open.anchor) t.setAttribute('aria-expanded', 'true')
+    const value = open.items[open.active]?.value
+    open.spec = spec
+    open.items = itemsOf(spec.groups)
+    const again = open.items.findIndex((it) => it.value === value && !it.disabled)
+    open.active = again >= 0 ? again : startIndex(open.items, spec.current)
+    draw()
+    place()
   }
 
   doc.addEventListener('click', (e) => {
@@ -444,19 +481,6 @@ export function createMenus(doc: Document = document) {
     },
     /** After a render: the open menu follows its redrawn button or element and reads its items again;
      * it closes when that is gone or its spec is null. */
-    sync() {
-      if (!open) return
-      const t = anchorOf(open)
-      const spec = specs.get(open.id)?.()
-      if (!t || (!open.anchor && (t as HTMLButtonElement).disabled) || !spec) return close(false)
-      if (!open.anchor) t.setAttribute('aria-expanded', 'true')
-      const value = open.items[open.active]?.value
-      open.spec = spec
-      open.items = itemsOf(spec.groups)
-      const again = open.items.findIndex((it) => it.value === value && !it.disabled)
-      open.active = again >= 0 ? again : startIndex(open.items, spec.current)
-      draw()
-      place()
-    },
+    sync: refresh,
   }
 }

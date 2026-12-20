@@ -3,14 +3,23 @@
 // renders them without a browser, so a markup change the fixtures no longer match fails CI.
 import { readFileSync } from 'node:fs'
 import {
+  NO_FILTERS,
   STATUSES,
   TABS,
+  filterCards,
+  filtersInForce,
+  isFiltering,
   matches,
   phaseSteps,
+  sortCards,
+  sortInForce,
+  whoChoices,
   type Card,
   type CardSize,
+  type Filters,
   type Phase,
   type PhaseChoice,
+  type SortBy,
   type Status,
   type Tab,
 } from '../../ui/model'
@@ -100,6 +109,9 @@ const SIZE_OF: Record<string, CardSize> = {
   'web-8': 'XS',
 }
 const sizedCards = cards.map((c) => ({ ...c, size: SIZE_OF[c.id] ?? null }))
+// The sized board with more models, for the Who filter: you, main, opus, haiku, sonnet and none.
+const MODEL_OF: Record<string, string> = { 'web-3': 'opus', 'web-5': 'haiku' }
+const whoCards = sizedCards.map((c) => (MODEL_OF[c.id] ? { ...c, model: MODEL_OF[c.id] } : c))
 // The board with an archived card, for the Archived column and the All tab.
 const withArchived = [
   ...cards,
@@ -519,6 +531,7 @@ export function cardMenuOpen(
  * each opening tag, up to its closing bracket. */
 const UNDER_MODAL = [
   '<header class="head"',
+  '<div id="chips" class="chips-row"',
   '<div id="phases" class="ph-row"',
   '<div id="error-slot" class="error-slot"',
   '<div id="board-frame" class="board-frame"',
@@ -552,8 +565,66 @@ export function builders(cssUrl: string) {
     /** The archive is still loading: the done and archived lists show their count from the board's
      * summary and wait for their cards. */
     archiveLoading?: boolean
+    /** The sort and filters set, and what of their controls is drawn open. */
+    display?: Display
+  }
+  /** The sort and filter controls (renderDisplay in ui/app.ts): what is set, whether the panel is
+   * open, and a list drawn open from its row in the panel or from its chip. */
+  type Display = {
+    sort?: SortBy
+    filters?: Partial<Filters>
+    open?: boolean
+    list?: `${'display' | 'chip'}-${'sort' | 'size' | 'who'}`
   }
   const finished = (s: Status) => s === 'done' || s === 'archived'
+  /** The sort and filters in force, as the app reads them with sizes on or off. */
+  const inForce = (d: Display = {}, sizes: boolean): v.DisplayView => ({
+    sort: sortInForce(d.sort ?? 'id', sizes),
+    filters: filtersInForce({ ...NO_FILTERS, ...d.filters }, sizes),
+    sizes,
+  })
+  /** `list` as the lists show it: filtered, then in the sort's order. */
+  const arranged = (all: Card[], list: Card[], d: v.DisplayView): Card[] =>
+    sortCards(filterCards(all, list, d.filters), d.sort)
+  /** Draws the sort and filter button (`on` while there are cards), the chips, the open panel and
+   * the open list. */
+  function drawDisplay(h: string, all: Card[], d: Display = {}, sizes: boolean, on: boolean) {
+    if (!on) return swap(h, 'id="display-toggle"', 'id="display-toggle" disabled')
+    const view = inForce(d, sizes)
+    if (v.displayActive(view)) {
+      const toggle = /id="display-toggle"\s+class="icon-btn/.exec(h)
+      if (!toggle) throw new Error('the page has no sort and filter button')
+      h = swap(h, toggle[0], `${toggle[0]} is-on`)
+      h = fill(h, 'chips', v.chipsHtml(view))
+    }
+    if (d.open) {
+      const panel = /(<div\s+id="display-panel"[^>]*?)\s+hidden(\s*>)/.exec(h)
+      if (!panel) throw new Error('the page has no sort and filter panel')
+      h = swap(h, panel[0], `${panel[1]}${panel[2]}${v.displayPanelHtml(view)}`)
+      h = h.replace(
+        /aria-expanded="false"(\s+aria-controls="display-panel")/,
+        'aria-expanded="true"$1',
+      )
+    }
+    if (d.list) {
+      const kind = d.list.split('-')[1]
+      const f = view.filters
+      const spec =
+        kind === 'sort'
+          ? { label: 'Sort', groups: v.sortMenuGroups(sizes), current: view.sort }
+          : kind === 'size'
+            ? { label: 'Size', groups: v.sizeMenuGroups(), current: f.sizes }
+            : { label: 'Who', groups: v.whoMenuGroups(whoChoices(all, f.who)), current: f.who }
+      const list = menuListHtml(d.list, spec, startIndex(itemsOf(spec.groups), spec.current))
+      h = swap(
+        h,
+        `data-menu="${d.list}" aria-haspopup="listbox" aria-expanded="false"`,
+        `data-menu="${d.list}" aria-haspopup="listbox" aria-expanded="true"`,
+      )
+      h = swap(h, '</body>', `<div class="menu-pop">${list}</div></body>`)
+    }
+    return h
+  }
   /** The cards the picked phase shows. */
   const scoped = (all: Card[], load: Load): Card[] => {
     const choice = load.phases?.choice
@@ -656,7 +727,12 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )
     } else {
-      const inScope = scoped(all, load).filter((c) => matches(c, query))
+      const view = inForce(load.display, sizes)
+      const inScope = arranged(
+        all,
+        scoped(all, load).filter((c) => matches(c, query)),
+        view,
+      )
       // Until the archive loads, its counts come from the summary and its rows are on the way.
       const shown = load.archiveLoading ? inScope.filter((c) => !finished(c.status)) : inScope
       const count = (s: Status) => inScope.filter((c) => c.status === s).length
@@ -682,7 +758,7 @@ export function builders(cssUrl: string) {
       list =
         listed || waiting
           ? groups.join('') + (waiting ? v.skeletonHtml('rows') : '')
-          : v.emptyHtml(all.length ? tab : null, query)
+          : v.emptyHtml(all.length ? tab : null, query, isFiltering(view.filters))
       h = fill(h, 'error-slot', load.error ? v.errorHtml(load.error, 'dismiss') : '')
     }
     h = fill(h, 'list', list)
@@ -715,6 +791,7 @@ export function builders(cssUrl: string) {
         `<section id="list-view" class="${classes.join(' ')}">`,
       )
     }
+    h = drawDisplay(h, all ?? [], load.display, sizes, !!all && board)
     if (dialog) h = withDialog(h, dialog)
     return finish(h, focus)
   }
@@ -774,9 +851,11 @@ export function builders(cssUrl: string) {
     } else {
       const statuses: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
       if (archivedOn) statuses.push('archived')
+      const view = inForce(load.display, sizes)
+      const shown = arranged(all, scoped(all, load), view)
       const columns = statuses
         .map((s) => {
-          const list = scoped(all, load).filter((c) => c.status === s)
+          const list = shown.filter((c) => c.status === s)
           const waiting = load.archiveLoading && finished(s)
           return v.columnHtml(all, s, waiting ? [] : list, {
             ...opts,
@@ -790,9 +869,11 @@ export function builders(cssUrl: string) {
           })
         })
         .join('')
-      board = `<div class="columns">${columns}</div>`
+      const none = !shown.length && isFiltering(view.filters)
+      board = `<div class="columns">${columns}</div>${none ? `<div class="board-message">${v.emptyHtml(null, '', true)}</div>` : ''}`
     }
     h = fill(h, 'board', board)
+    h = drawDisplay(h, all ?? [], load.display, sizes, !!all && load.board !== false)
     if (detail) {
       h = swap(
         h,
@@ -1785,6 +1866,156 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({ detail: d(sectionsCard) }),
       ),
     ].flatMap(themed),
+    // Sort and filter: the panel, each list open, the chips with the pressed button, filters that
+    // hide every card, and sizes off (no Size row). The idle button shows in every other state.
+    ...[
+      page(
+        'display-panel',
+        360,
+        700,
+        'class="dp-row"',
+        sidebar({ cards: whoCards, sizes: true, tab: 'all', display: { open: true } }),
+      ),
+      page(
+        'display-sort',
+        360,
+        700,
+        'id="display-sort-list"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          tab: 'all',
+          display: { sort: 'small', open: true, list: 'display-sort' },
+        }),
+      ),
+      page(
+        'display-size',
+        360,
+        700,
+        'id="display-size-list"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { sizes: ['XS', 'S', ''] }, open: true, list: 'display-size' },
+        }),
+      ),
+      page(
+        'display-who',
+        360,
+        700,
+        'id="display-who-list"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { who: ['you', 'opus', ''] }, open: true, list: 'display-who' },
+        }),
+      ),
+      page(
+        'display-chips',
+        360,
+        900,
+        'class="chips"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          tab: 'all',
+          display: { sort: 'large', filters: { sizes: ['XS', 'S', 'M'], ready: true } },
+        }),
+      ),
+      page(
+        'display-chip-list',
+        360,
+        700,
+        'id="chip-who-list"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { who: ['sonnet'] }, list: 'chip-who' },
+        }),
+      ),
+      page(
+        'display-no-match',
+        360,
+        700,
+        'data-action="clear-filters"',
+        sidebar({
+          cards: whoCards,
+          sizes: true,
+          display: { filters: { sizes: ['XL'], who: ['you'] } },
+        }),
+      ),
+      page(
+        'display-sizes-off',
+        360,
+        700,
+        'data-menu="display-who"',
+        sidebar({ cards: whoCards, tab: 'all', display: { sort: 'small', open: true } }),
+      ),
+      page(
+        'display-tab-panel',
+        1280,
+        800,
+        'class="dp-row"',
+        tab({
+          cards: whoCards,
+          sizes: true,
+          display: { sort: 'recent', filters: { who: ['sonnet', 'you'] }, open: true },
+        }),
+      ),
+      page(
+        'display-tab-size',
+        1280,
+        800,
+        'id="display-size-list"',
+        tab({
+          cards: whoCards,
+          sizes: true,
+          display: { filters: { sizes: ['M', 'L'] }, open: true, list: 'display-size' },
+        }),
+      ),
+      page(
+        'display-tab-chips',
+        1280,
+        800,
+        'class="chips"',
+        tab({
+          cards: whoCards,
+          sizes: true,
+          display: { sort: 'small', filters: { who: ['sonnet', 'haiku', ''], ready: true } },
+        }),
+      ),
+      page(
+        'display-tab-no-match',
+        1280,
+        800,
+        'data-action="clear-filters"',
+        tab({
+          cards: whoCards,
+          sizes: true,
+          display: { filters: { sizes: ['XL'], who: ['you'] } },
+        }),
+      ),
+    ].flatMap(themed),
+    // A narrow sidebar: the panel inside the window and the chips wrapping.
+    page(
+      'display-narrow',
+      280,
+      700,
+      'class="dp-row"',
+      sidebar({
+        cards: whoCards,
+        sizes: true,
+        tab: 'all',
+        display: {
+          sort: 'recent',
+          filters: { sizes: ['XS', 'S', 'M', 'L', 'XL', ''], who: ['you', 'main', 'opus'] },
+          open: true,
+        },
+      }),
+    ),
     // Kanban tab.
     page('tab-board', 1280, 800, 'class="columns"', tab({})),
     page('tab-folded', 1280, 800, 'class="columns"', tab({ folded: ['review', 'done'] })),

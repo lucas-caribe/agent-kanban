@@ -14,15 +14,20 @@ import {
   projectHue,
   SEND_EXTRA_MAX,
   SIZES,
+  SORTS,
+  sortsFor,
   STATUS_LABEL,
   STATUS_SHORT,
   TABS,
   unmetDeps,
+  whoChoices,
   type Card,
   type CardSize,
+  type Filters,
   type Phase,
   type PhaseChoice,
   type PhaseStep,
+  type SortBy,
   type Status,
   type Tab,
   type TallyRow,
@@ -115,6 +120,9 @@ export const ICON = {
   warn: svg('<path d="M8 2.75 14 13H2z"/><path d="M8 6.75v2.75M8 11.25v.25"/>'),
   board: svg(
     '<rect x="2.5" y="3" width="11" height="10" rx="1.75"/><path d="M6.25 3v10M10 3v6.5"/>',
+  ),
+  sliders: svg(
+    '<path d="M2.5 5h5.25M12.25 5h1.25M2.5 11h1.25M8.25 11h5.25"/><circle cx="10" cy="5" r="1.75"/><circle cx="6" cy="11" r="1.75"/>',
   ),
 }
 
@@ -237,6 +245,82 @@ export function cardSizeFooter(c: Pick<Card, 'size'>, set: (size: CardSize) => v
     },
     said: (v) => `Size ${v}`,
   }
+}
+
+/** What the sort and filter controls show: the sort and filters in force (see `sortInForce` and
+ * `filtersInForce`) and whether sizes are on, which brings the Size row and the size sorts. */
+export type DisplayView = { sort: SortBy; filters: Filters; sizes: boolean }
+
+const sortLabel = (sort: SortBy): string => SORTS.find((s) => s.id === sort)?.label ?? 'ID'
+
+/** The sizes checked, smallest first, then No size: `XS, S, No size`. */
+export const sizesText = (sizes: readonly (CardSize | '')[]): string =>
+  [...SIZES.filter((s) => sizes.includes(s)), ...(sizes.includes('') ? ['No size'] : [])].join(', ')
+
+/** The models checked, in the Who list's order: `you, opus, No model`. */
+export const whoText = (who: readonly string[]): string =>
+  whoChoices([], who)
+    .map((m) => m || 'No model')
+    .join(', ')
+
+/** The Sort list: ID, then the size sorts while sizes are on, then Recent activity. */
+export const sortMenuGroups = (sizes: boolean): MenuGroup[] => [
+  { items: sortsFor(sizes).map((s) => ({ value: s.id, label: s.label })) },
+]
+
+/** The Who list: each model offered (see `whoChoices`), `you` with its icon; '' is No model. */
+export function whoMenuGroups(models: readonly string[]): MenuGroup[] {
+  return [
+    {
+      items: models.map((m) => ({
+        value: m,
+        label: m || 'No model',
+        ...(m === 'you' ? { icon: ICON.you } : {}),
+      })),
+    },
+  ]
+}
+
+/** Whether anything is set: a filter, or a sort other than ID. */
+export const displayActive = (d: DisplayView): boolean =>
+  d.sort !== 'id' || d.filters.sizes.length > 0 || d.filters.who.length > 0 || d.filters.ready
+
+/** A row of the sort and filter panel: its name, and its value as a button that opens its list. */
+const displayRow = (key: string, label: string, value: string) =>
+  `<div class="dp-row"><span class="dp-label" aria-hidden="true">${label}</span><button class="dp-value" type="button" data-menu="display-${key}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(`${label}: ${value}`)}"><span class="dp-value-text">${esc(value)}</span>${ICON.chevron}</button></div>`
+
+/** The sort and filter panel: Sort, Size (while sizes are on), Who and the Ready to start switch,
+ * then a line on what is kept and the Reset button. */
+export function displayPanelHtml(d: DisplayView): string {
+  const f = d.filters
+  const rows = [
+    displayRow('sort', 'Sort', sortLabel(d.sort)),
+    d.sizes ? displayRow('size', 'Size', f.sizes.length ? sizesText(f.sizes) : 'Any') : '',
+    displayRow('who', 'Who', f.who.length ? whoText(f.who) : 'Anyone'),
+    `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done"></button></div>`,
+  ]
+  return `${rows.join('')}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
+}
+
+/** One chip: its text, which opens its list (`menu`), or plain text without one; then its x. */
+const chip = (text: string, menu: string | null, drop: string) => {
+  const body = menu
+    ? `<button class="chip-btn" type="button" data-menu="${menu}" aria-haspopup="listbox" aria-expanded="false">${esc(text)}</button>`
+    : `<span class="chip-text">${esc(text)}</span>`
+  return `<span class="chip">${body}<button class="chip-x" type="button" data-action="${drop}" aria-label="${esc(`Remove ${text}`)}" title="Remove">${ICON.close}</button></span>`
+}
+
+/** The chips of what is set, one per choice, then Clear; '' while nothing is. */
+export function chipsHtml(d: DisplayView): string {
+  const f = d.filters
+  const chips = [
+    d.sort !== 'id' ? chip(sortLabel(d.sort), 'chip-sort', 'drop-sort') : '',
+    f.sizes.length ? chip(`Size ${sizesText(f.sizes)}`, 'chip-size', 'drop-size') : '',
+    f.who.length ? chip(`Who ${whoText(f.who)}`, 'chip-who', 'drop-who') : '',
+    f.ready ? chip('Ready to start', null, 'drop-ready') : '',
+  ].join('')
+  if (!chips) return ''
+  return `<div class="chips" role="group" aria-label="Sort and filters">${chips}<button class="link-btn chip-clear" type="button" data-action="reset-display">Clear</button></div>`
 }
 
 const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
@@ -703,9 +787,14 @@ export function skeletonHtml(kind: 'rows' | 'columns'): string {
   return `<div class="columns skeleton" aria-busy="true" aria-label="Loading board">${[3, 2, 1, 1, 3].map((n) => `<div class="column"><span class="sk sk-head"></span>${SKELETON_CARD.repeat(n)}</div>`).join('')}</div>`
 }
 
-export function emptyHtml(tab: Tab | null, query: string): string {
+/** The list's empty state: for a search, for filters (`filtered`) that hide every card, or for
+ * the tab's statuses (`tab`, null for the board without cards). */
+export function emptyHtml(tab: Tab | null, query: string, filtered = false): string {
   if (query.trim()) {
     return `<div class="empty">${ICON.search}<p class="empty-title">No cards match “${esc(query.trim())}”</p><button class="link-btn" type="button" data-action="clear-search">Clear search</button></div>`
+  }
+  if (filtered) {
+    return `<div class="empty">${ICON.sliders}<p class="empty-title">No cards match the filters</p><button class="link-btn" type="button" data-action="clear-filters">Clear filters</button></div>`
   }
   const text: Record<Tab, [string, string]> = {
     active: ['Nothing in flight', 'Cards in progress, in review or blocked show here.'],

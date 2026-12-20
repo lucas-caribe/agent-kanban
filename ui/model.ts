@@ -99,6 +99,107 @@ export function matches(c: Card, query: string): boolean {
   )
 }
 
+/** The list's order, one at a time: by id (the default), by size either way, or newest note first. */
+export type SortBy = 'id' | 'small' | 'large' | 'recent'
+export const SORTS: { id: SortBy; label: string }[] = [
+  { id: 'id', label: 'ID' },
+  { id: 'small', label: 'Smallest first' },
+  { id: 'large', label: 'Largest first' },
+  { id: 'recent', label: 'Recent activity' },
+]
+export const isSortBy = (v: unknown): v is SortBy => SORTS.some((s) => s.id === v)
+/** The sorts that read a card's size: off the list while sizes are off. */
+const SIZE_SORTS: readonly SortBy[] = ['small', 'large']
+export const sortsFor = (sizes: boolean): typeof SORTS =>
+  SORTS.filter((s) => sizes || !SIZE_SORTS.includes(s.id))
+
+/** What the list keeps: the sizes checked ('' is No size), the models checked ('' is No model), and
+ * only the cards ready to start. An empty list keeps every card. */
+export type Filters = { sizes: (CardSize | '')[]; who: string[]; ready: boolean }
+export const NO_FILTERS: Filters = { sizes: [], who: [], ready: false }
+
+/** The sort in force: a size sort stays remembered while sizes are off, and the list goes by id. */
+export const sortInForce = (sort: SortBy, sizes: boolean): SortBy =>
+  !sizes && SIZE_SORTS.includes(sort) ? 'id' : sort
+
+/** The filters in force: while sizes are off a size filter is ignored. */
+export const filtersInForce = (f: Filters, sizes: boolean): Filters =>
+  sizes ? f : { ...f, sizes: [] }
+
+export const isFiltering = (f: Filters): boolean =>
+  f.sizes.length > 0 || f.who.length > 0 || f.ready
+
+/** The cards of `list` the filters keep; `all` tells which dependencies are done. */
+export function filterCards(all: readonly Card[], list: readonly Card[], f: Filters): Card[] {
+  if (!isFiltering(f)) return [...list]
+  return list.filter(
+    (c) =>
+      (!f.sizes.length || f.sizes.includes(c.size && SIZES.includes(c.size) ? c.size : '')) &&
+      (!f.who.length || f.who.includes(c.model ?? '')) &&
+      (!f.ready || unmetDeps(all, c).length === 0),
+  )
+}
+
+/** An id's project part and number: `bac-86` is `bac` and 86; an id without a number has NaN. */
+function idParts(id: string): [string, number] {
+  const m = /^(.*)-(\d+)$/.exec(id)
+  return m ? [m[1], Number(m[2])] : [id, Number.NaN]
+}
+
+/** By project, then card number: bac-86, bac-88, red-18, tct-1, vv-40. */
+export function byIdOrder(a: Card, b: Card): number {
+  const [pa, na] = idParts(a.id)
+  const [pb, nb] = idParts(b.id)
+  if (pa !== pb) return pa < pb ? -1 : 1
+  if (na !== nb && !Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/** A card's place among the sizes, smallest first; a card without one goes after every size. */
+const sizeRank = (c: Card): number => {
+  const i = c.size ? SIZES.indexOf(c.size) : -1
+  return i < 0 ? SIZES.length : i
+}
+
+/** `list` in the order `sort` names. Done and archived cards keep their order: their lists show
+ * newest first whatever the sort (see `capped`). Ties go by id; Recent activity's by file position. */
+export function sortCards(list: readonly Card[], sort: SortBy): Card[] {
+  const open = list.filter((c) => c.status !== 'done' && c.status !== 'archived')
+  const shut = list.filter((c) => c.status === 'done' || c.status === 'archived')
+  let sorted: Card[]
+  if (sort === 'recent') sorted = newest(open)
+  else if (sort === 'id') sorted = [...open].sort(byIdOrder)
+  else {
+    const dir = sort === 'small' ? 1 : -1
+    sorted = [...open].sort((a, b) => {
+      const ra = sizeRank(a)
+      const rb = sizeRank(b)
+      if (ra !== rb) {
+        // Without a size goes last both ways.
+        if (ra === SIZES.length || rb === SIZES.length) return ra - rb
+        return (ra - rb) * dir
+      }
+      return byIdOrder(a, b)
+    })
+  }
+  return [...sorted, ...shut]
+}
+
+/** The models the Who filter offers: those of `cards` and those already checked, `you` first, then
+ * `main`, then the rest alphabetically; '' (No model) last, when a card has none or it is checked. */
+export function whoChoices(cards: readonly Card[], checked: readonly string[] = []): string[] {
+  const names = new Set([...cards.map((c) => c.model ?? ''), ...checked])
+  const rank = (m: string) => (m === 'you' ? 0 : m === 'main' ? 1 : 2)
+  const named = [...names]
+    .filter(Boolean)
+    .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+  return names.has('') ? [...named, ''] : named
+}
+
+/** `values` with `value` added, or taken out when it is there. */
+export const toggled = <T>(values: readonly T[], value: T): T[] =>
+  values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
+
 export const inProject = (cards: readonly Card[], project: string): Card[] =>
   cards.filter((c) => !project || c.project === project)
 

@@ -1855,17 +1855,25 @@ html:has(.surface-sidebar) {
   color: var(--primary-fg);
 }
 
-/* The size menu shows each size as its pill; the option's label stays for screen readers. */
-#size-list .menu-icon {
+/* The size menus (the detail's and the Size filter's) show each size as its pill; the option's label
+   stays for screen readers. The pill keeps the fill it has on the menu, on a hovered row too. */
+#size-list .menu-icon,
+#display-size-list .menu-icon,
+#chip-size-list .menu-icon {
   width: auto;
   height: auto;
 }
 
-#size-list .menu-icon .m-size {
+#size-list .menu-icon .m-size,
+#display-size-list .menu-icon .m-size,
+#chip-size-list .menu-icon .m-size {
   margin-left: 0;
+  background: color-mix(in srgb, var(--sz) 15%, var(--menu));
 }
 
-#size-list .menu-icon + .menu-text {
+#size-list .menu-icon + .menu-text,
+#display-size-list .menu-icon + .menu-text,
+#chip-size-list .menu-icon + .menu-text {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1874,7 +1882,9 @@ html:has(.surface-sidebar) {
   white-space: nowrap;
 }
 
-#size-list .menu-check {
+#size-list .menu-check,
+#display-size-list .menu-check,
+#chip-size-list .menu-check {
   margin-left: auto;
 }
 
@@ -4079,4 +4089,228 @@ html.dark .dialog-backdrop {
   font-weight: 550;
   line-height: 16px;
   vertical-align: 0.5px;
+}
+
+/* Sort and filter: the header's button (pressed, with a dot, while anything is set), its panel of
+   rows like the menus' popover, and the chips of what is set under the summary (sidebar) or the
+   header (tab). */
+
+.display {
+  display: flex;
+}
+
+.surface-sidebar .head {
+  position: relative;
+}
+
+.surface-tab .display {
+  position: relative;
+  flex: none;
+}
+
+#display-toggle {
+  position: relative;
+}
+
+#display-toggle.is-on {
+  background: var(--active);
+  color: var(--fg);
+}
+
+.display-dot {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fg);
+}
+
+#display-toggle.is-on .display-dot {
+  display: block;
+}
+
+.display-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 30;
+  width: 264px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  border: 1px solid var(--menu-border);
+  border-radius: 8px;
+  background: var(--menu);
+  box-shadow: var(--float-shadow);
+  animation: menu-in 90ms ease-out;
+}
+
+.surface-sidebar .display-panel {
+  right: 0;
+}
+
+.surface-tab .display-panel {
+  left: 0;
+}
+
+.dp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding-left: 8px;
+}
+
+.dp-label {
+  flex: none;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+.dp-row .switch {
+  margin-right: 8px;
+}
+
+.dp-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dp-value:hover,
+.dp-value[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.dp-value-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dp-value svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
+}
+
+.dp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px -4px -4px;
+  padding: 4px 4px 4px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.dp-note {
+  color: var(--fg-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.dp-foot .link-btn {
+  flex: none;
+}
+
+.dp-foot .link-btn:disabled {
+  color: var(--fg-2);
+  text-decoration: none;
+  background: none;
+}
+
+.chips-row:empty {
+  display: none;
+}
+
+.surface-sidebar .chips-row {
+  margin-top: 8px;
+}
+
+.surface-tab .chips-row {
+  flex: none;
+  padding: 0 20px 12px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: color-mix(in srgb, var(--fg-2) 80%, var(--fg));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chip-btn,
+.chip-text {
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 4px 0 12px;
+  border-radius: 999px 0 0 999px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chip-text {
+  line-height: 24px;
+}
+
+.chip-btn {
+  cursor: pointer;
+}
+
+.chip-btn:hover,
+.chip-btn[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.chip-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 100%;
+  border-radius: 0 999px 999px 0;
+}
+
+.chip-x:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.chip-x svg.i {
+  width: 12px;
+  height: 12px;
+}
+
+.chip-clear {
+  flex: none;
+}
+
+.surface-tab .search + .display {
+  margin-left: -8px;
 }

@@ -280,3 +280,18 @@ test('a menu with a description names it on the listbox for a screen reader', ()
   assert.equal(plain.includes('aria-describedby="m-hint"'), false)
   assert.equal(plain.includes('m-hint'), false)
 })
+
+test('a multi-check menu marks each checked item and starts on the first of them', () => {
+  assert.equal(startIndex(items, ['c', 'n']), 2)
+  assert.equal(startIndex(items, []), 0)
+  const html = menuListHtml('who', { label: 'Who', groups, current: ['a', 'n'] }, 0)
+  assert.ok(html.includes('aria-multiselectable="true"'))
+  assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 2)
+  assert.equal((html.match(/<svg/g) ?? []).length, 2)
+  assert.ok(/id="who-opt-3"[^>]*aria-selected="true"/.test(html))
+  // A single-pick menu says nothing about several.
+  assert.ok(!menuListHtml('p', { label: 'P', groups, current: 'a' }, 0).includes('multiselectable'))
+  // The keyboard model stays: Enter and Space pick the active item, Esc closes.
+  assert.deepEqual(menuKey(items, 2, ' '), { active: 2, act: 'pick' })
+  assert.deepEqual(menuKey(items, 2, 'Escape'), { active: 2, act: 'close' })
+})
