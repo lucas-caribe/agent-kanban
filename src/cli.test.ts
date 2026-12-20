@@ -843,6 +843,7 @@ test(
       'stays pending, and its description gives context and facts, no design picks',
       'Name the outcome, never a review step',
       `replaces one named to you or added by you in this conversation, archive the old one with a pointer to the new: ${launcher} move <old id> archived "Replaced by <new id>"`,
+      `Point the cards that name the old id in their deps or parent at the new one: ${launcher} set <id> deps <its deps, the new id in place of the old>, ${launcher} set <id> parent <new id>.`,
     ]) {
       assert.ok(text.includes(words), words)
     }

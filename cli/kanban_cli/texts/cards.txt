@@ -10,7 +10,9 @@ Add one card per piece of work, then tell the user the ids.
 - Project: the repo's folder name, unless {L} list -a shows the board already uses another for it.
 - Replacing a card: when a new card you add replaces one named to you or added by you in this
   conversation, archive the old one with a pointer to the new: {L} move <old id> archived
-  "Replaced by <new id>".
+  "Replaced by <new id>". Point the cards that name the old id in their deps or parent at the
+  new one: {L} set <id> deps <its deps, the new id in place of the old>, {L} set <id> parent
+  <new id>.
 
 Writing a card (the panel renders Markdown in the description and the check):
 - Title: the work's name in a few words, like a commit subject, at most 60 characters
