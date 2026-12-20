@@ -8,6 +8,9 @@ Add one card per piece of work, then tell the user the ids.
   in the root of the repo or workspace (it registers that folder with a new board), then add the
   cards.
 - Project: the repo's folder name, unless {L} list -a shows the board already uses another for it.
+- Replacing a card: when a new card you add replaces one named to you or added by you in this
+  conversation, archive the old one with a pointer to the new: {L} move <old id> archived
+  "Replaced by <new id>".
 
 Writing a card (the panel renders Markdown in the description and the check):
 - Title: the work's name in a few words, like a commit subject, at most 60 characters
@@ -16,9 +19,9 @@ Writing a card (the panel renders Markdown in the description and the check):
   the description. add refuses titles over 60.
 - Description: what the work is and why, for whoever picks the card up: context, cause,
   files, plan. Short paragraphs, a list for several points, `code` for commands, paths and ids.
-  A card for work that comes later (say, "brainstorm X with me") is written for the agent that
-  will pick it up: it stays pending, and its description gives context and facts, no design picks
-  (those choices are the user's and that agent's).
+  A card for work whose choices the user will make later with the agent that picks it up (say,
+  "brainstorm X with me") stays pending, and its description gives context and facts, no design
+  picks.
 - Check: how to tell it is done: one sentence, or a short list of testable conditions. Name the
   outcome, never a review step (a second read, a review pass by another agent): the session that
   works the card takes the check as its definition of done and would run that review itself.
@@ -36,6 +39,3 @@ Writing a card (the panel renders Markdown in the description and the check):
   opus for design, or decisions that cross several files or systems; main when the session
   that works the card should do it itself (back-and-forth with the user, coordination); fable
   only when the user asks for it. Set it on every card; a model the user names wins.
-- Replacing a card: when a new card you add replaces one named to you or added by you in this
-  conversation, archive the old one with a pointer to the new: {L} move <old id> archived
-  "Replaced by <new id>".
