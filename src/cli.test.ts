@@ -838,6 +838,11 @@ test(
       "Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's link",
       'Model (--model): who should do the work',
       'Set it on every card',
+      'the tier that fits it, not the cheapest',
+      'A card for work that comes later',
+      'it stays pending, and its description gives context and facts, no design picks',
+      'Name the outcome, never a review step',
+      `replaces one named to you or added by you in this conversation, archive the old one with a pointer to the new: ${launcher} move <old id> archived "Replaced by <new id>"`,
     ]) {
       assert.ok(text.includes(words), words)
     }
