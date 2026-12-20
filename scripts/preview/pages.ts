@@ -335,6 +335,50 @@ const agentCards: Card[] = [
     sessions: [term(7, '2026-12-09 14:05')],
   }),
 ]
+// The fullest cards, in the all-projects view with sizes on: each line holds all it can, with long
+// refs, repos and ids, and next to them a card with only a size and one with nothing.
+const fullCards: Card[] = [
+  card('api-128', 'progress', {
+    project: 'api',
+    title: 'Fix the crash when a session expires mid-request and the retry loop restarts',
+    ref: REF.url,
+    sessions: [term(2, '2026-12-12 09:40')],
+    deps: ['api-90', 'api-91', 'api-97'],
+    repo: 'baseapp-compose-template',
+    size: 'XL',
+  }),
+  card('web-42', 'blocked', {
+    title: 'Rate limit the login endpoint',
+    ref: REF.githubUrl,
+    model: 'opus',
+    sessions: [chatOf(1, '2026-12-12 10:02')],
+    deps: ['web-1', 'web-7'],
+    repo: 'tct-webapp-nextjs',
+    size: 'L',
+  }),
+  card('web-43', 'pending', {
+    title: 'Review the onboarding copy with design',
+    ref: REF.ticketUrl,
+    model: 'you',
+    deps: ['web-2'],
+    repo: 'camp-worker-app-react',
+    size: 'M',
+  }),
+  card('api-3', 'review', {
+    project: 'api',
+    title: 'Share the card renderer',
+    model: 'opus',
+    repo: 'api-server,web-app',
+    size: 'S',
+  }),
+  card('web-44', 'pending', {
+    title: 'A long title that wraps onto a second line with nothing under it',
+    model: null,
+    repo: null,
+    size: 'XS',
+  }),
+  card('web-6', 'pending', { title: 'Audit log export', model: null, repo: null }),
+]
 const agentDetail = (sessions: Session[]): Card => ({
   ...detailCard,
   status: 'progress',
@@ -478,6 +522,9 @@ export function builders(cssUrl: string) {
     /** The board's name and file, and the projects its picker offers, when not the defaults. */
     info?: { name: string; file: string }
     projects?: readonly string[]
+    /** The project picked, `web` unless given; '' is the all-projects view, where each card shows
+     * its project tag. */
+    project?: string
     /** The phases of the project in view, the current one and the one picked: draws the step row
      * and the phase's bar, and keeps only that phase's cards. */
     phases?: { list: Phase[]; current: number; choice: PhaseChoice }
@@ -508,7 +555,7 @@ export function builders(cssUrl: string) {
         ? v.titleHtml(
             board ? (load.info ?? boardInfo) : null,
             load.projects ?? ['web', 'api'],
-            'web',
+            load.project ?? 'web',
             ph && { all: ph.choice === 'all' },
           )
         : '<span class="sk sk-name"></span>',
@@ -601,7 +648,13 @@ export function builders(cssUrl: string) {
         .map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
         .map(([s, l]) =>
-          v.groupHtml(all, s, l, { ...opts, live: liveOn, sizes, collapsed: folded.includes(s) }),
+          v.groupHtml(all, s, l, {
+            ...opts,
+            project: load.project === '',
+            live: liveOn,
+            sizes,
+            collapsed: folded.includes(s),
+          }),
         )
       listed = groups.length > 0
       const waiting = !!load.archiveLoading && statuses.some((s) => finished(s) && count(s) > 0)
@@ -706,6 +759,7 @@ export function builders(cssUrl: string) {
           const waiting = load.archiveLoading && finished(s)
           return v.columnHtml(all, s, waiting ? [] : list, {
             ...opts,
+            project: load.project === '',
             live: liveOn,
             sizes,
             openId: open || null,
@@ -1544,7 +1598,24 @@ export function renderPages(cssUrl: string): Page[] {
     ),
     // Who does the work: a card for the main session (a subagent's card is detail-composer-rest).
     ...themed(page('detail-main', 360, 900, 'class="detail', sidebar({ detail: d(cards[1]) }))),
-    // Sizes on: each card's pill on its line, and the detail's Size row and menu.
+    // The fullest cards, and one with only a size and one with nothing, which keep both lines.
+    ...[
+      page(
+        'meta-full-list',
+        360,
+        900,
+        'class="m-project"',
+        sidebar({ cards: fullCards, tab: 'all', sizes: true, live, project: '' }),
+      ),
+      page(
+        'meta-full-tab',
+        1280,
+        800,
+        'class="m-project"',
+        tab({ cards: fullCards, sizes: true, live, project: '' }),
+      ),
+    ].flatMap(themed),
+    // Sizes on: each card's pill at the end of its second line, and the detail's Size row and menu.
     ...[
       page(
         'sizes-list',

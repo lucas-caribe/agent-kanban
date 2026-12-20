@@ -140,7 +140,7 @@ export const dot = (status: Status): string =>
   `<i class="dot" data-status="${esc(status)}" aria-hidden="true"></i>`
 
 export const projectTag = (name: string): string =>
-  `<span class="m-project"><i class="sq" data-hue="${projectHue(name)}" aria-hidden="true"></i><span class="m-text">${esc(name)}</span></span>`
+  `<span class="m-project" title="Project ${esc(name)}"><i class="sq" data-hue="${projectHue(name)}" aria-hidden="true"></i><span class="m-text">${esc(name)}</span></span>`
 
 /** The phase a card belongs to, shown in the all-phases view. */
 export const phaseTag = (n: number, phases: readonly Phase[]): string => {
@@ -228,26 +228,26 @@ export type MetaOpts = {
   sizes?: boolean
 }
 
-/** The line under a title: project, ref, model, the live state of the session the card is on, a
- * red deps chip while a dependency is not done, the repo, and the size. */
+/** The two lines under a title, on every card, empty or not, so that a card's height depends only
+ * on its title. The first says who works the card and how it stands: the model, the live state of
+ * the session the card is on, and a red deps chip while a dependency is not done. The second says
+ * what it points at: project, phase, ref and repo, with the size at its right end. Neither line
+ * wraps: ui/app.css sets the order in which items give way. */
 export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
-  // The repo comes after the other items: it is the one that gives way (ellipsis) when the line is
-  // full. The size follows it, at the right end of the last line.
-  const items = [
+  const who = [modelTag(c.model), agentChip(liveSession(c, opts.live)), depsChip(all, c)]
+  const where = [
     opts.project !== false ? projectTag(c.project) : '',
     opts.phases && c.phase != null ? phaseTag(c.phase, opts.phases) : '',
     c.ref
       ? `<span class="m-item m-ref" title="${esc(`Ref ${c.ref}`)}">${refBody(refView(c.ref))}</span>`
       : '',
-    modelTag(c.model),
-    agentChip(liveSession(c, opts.live)),
-    depsChip(all, c),
     c.repo
       ? `<span class="m-item m-repo" title="Repo ${esc(c.repo)}">${ICON.repo}<span class="m-text">${esc(c.repo)}</span></span>`
       : '',
     opts.sizes ? sizeTag(c.size) : '',
-  ].filter(Boolean)
-  return items.length ? `<span class="meta">${items.join('')}</span>` : ''
+  ]
+  const line = (items: string[]) => `<span class="meta-line">${items.join('')}</span>`
+  return `<span class="meta">${line(who)}${line(where)}</span>`
 }
 
 const finished = (s: Status) => s === 'done' || s === 'archived'

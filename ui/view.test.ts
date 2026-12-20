@@ -950,7 +950,7 @@ test('with sizes on, a sized card shows its size as the last item of its line, o
     groupHtml([sized], 'pending', [sized], { showAll: false, project: false, sizes: true }),
   ]) {
     assert.ok(html.includes(pill), html)
-    assert.ok(html.includes(`${pill}</span>`), 'the pill closes the line')
+    assert.ok(html.includes(`${pill}</span></span>`), 'the pill closes the second line')
   }
   // Sizes off, or a card without a size, or with a size the pages do not know: no pill.
   const unsized = card('web-2', 'pending', { model: 'sonnet' })
@@ -960,9 +960,47 @@ test('with sizes on, a sized card shows its size as the last item of its line, o
   assert.ok(!rowHtml([unsized], unsized, { sizes: true }).includes('m-size'))
   assert.ok(!rowHtml([odd], odd, { sizes: true }).includes('m-size'))
   assert.equal(sizeTag(null), '')
-  // A sized card with nothing else on its line still has one, holding only the pill.
+  // A sized card with nothing else holds the pill alone, at the end of its second line.
   const bare = card('web-4', 'pending', { size: 'XS' })
-  assert.ok(rowHtml([bare], bare, { project: false, sizes: true }).includes('class="meta"'))
+  assert.ok(
+    rowHtml([bare], bare, { project: false, sizes: true }).includes(
+      '<span class="meta"><span class="meta-line"></span><span class="meta-line"><span class="m-size" data-size="XS" title="Size XS">XS</span></span></span>',
+    ),
+  )
+})
+
+test('every card has two lines under its title: who works it and how it stands, then what it points at', () => {
+  const all = [
+    card('web-1', 'pending'),
+    card('web-2', 'progress', {
+      model: 'sonnet',
+      deps: ['web-1'],
+      ref: 'ACME-1',
+      repo: 'site-backend',
+      phase: 2,
+      size: 'L',
+    }),
+  ]
+  const opts = { phases: [{ n: 2, name: 'Account settings' }], sizes: true }
+  for (const html of [rowHtml(all, all[1], opts), cardHtml(all, all[1], opts)]) {
+    const second = html.indexOf('<span class="meta-line">', html.indexOf('class="meta-line"') + 1)
+    const at = (name: string) => html.indexOf(`class="${name}"`)
+    assert.ok(html.includes('<span class="meta"><span class="meta-line"><span class="m-model"'))
+    assert.ok(at('m-model') < at('m-deps') && at('m-deps') < second, 'model and deps first')
+    assert.ok(second < at('m-project'), 'then the project')
+    for (const [a, b] of [
+      ['m-project', 'm-item m-phase'],
+      ['m-item m-phase', 'm-item m-ref'],
+      ['m-item m-ref', 'm-item m-repo'],
+      ['m-item m-repo', 'm-size'],
+    ])
+      assert.ok(at(a) < at(b), `${a} before ${b}`)
+  }
+  // A card with none of these keeps both lines, empty, so it is as tall as one that fills them.
+  const empty =
+    '<span class="meta"><span class="meta-line"></span><span class="meta-line"></span></span>'
+  assert.ok(rowHtml(all, all[0], { project: false }).endsWith(`${empty}</span></button>`))
+  assert.ok(cardHtml(all, all[0], { project: false, sizes: true }).endsWith(`${empty}</button>`))
 })
 
 test('with sizes on, the detail has a Size row whose button opens the size menu; off, it has none', () => {
