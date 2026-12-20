@@ -410,7 +410,7 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),W=innerWidth,w=Math.min(Math.max(mp.offsetWidth,r.width),W-16),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:Math.min(Math.max(8,r.left),W-8-w)+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:Math.min(r.width,w)+'px',maxWidth:w+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),W=innerWidth,w=Math.min(Math.max(Math.ceil(mp.getBoundingClientRect().width),r.width),W-16),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:Math.min(Math.max(8,r.left),W-8-w)+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:Math.min(r.width,w)+'px',maxWidth:w+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
@@ -434,6 +434,20 @@ function withDialog(html: string, inner: string): string {
     ? swap(h, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(h, '<main class="app">', '<main class="app" inert>')
   return fill(h, 'dialog-box', inner)
+}
+
+/** The sidebar detail's size menu drawn open on `current`, as ui/menu.ts draws it: the popover at the
+ * end of the body, which the page's script places under the Size button. */
+export function sizeMenuOpen(html: string, current: CardSize | ''): string {
+  const groups = v.sizeMenuGroups()
+  const active = groups.flatMap((g) => g.items).findIndex((it) => it.value === current)
+  const list = menuListHtml('size', { label: 'Size', groups, current }, active)
+  const open = swap(
+    html,
+    'data-menu="size" aria-haspopup="listbox" aria-expanded="false"',
+    'data-menu="size" aria-haspopup="listbox" aria-expanded="true"',
+  )
+  return swap(open, '</body>', `<div class="menu-pop">${list}</div></body>`)
 }
 
 /** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts):
@@ -751,20 +765,6 @@ export function renderPages(cssUrl: string): Page[] {
       '<div class="dialog-backdrop"></div>',
       `<div class="dialog-backdrop"></div>${pop}`,
     )
-  }
-  /** The detail's size menu drawn open on `current`, as ui/menu.ts draws it: the popover at the end of
-   * the body (inside the tab's card modal in the app), which the page's script places under the Size
-   * button. */
-  const sizeMenuOpen = (html: string, current: CardSize | '') => {
-    const groups = v.sizeMenuGroups()
-    const active = groups.flatMap((g) => g.items).findIndex((it) => it.value === current)
-    const list = menuListHtml('size', { label: 'Size', groups, current }, active)
-    const open = swap(
-      html,
-      'data-menu="size" aria-haspopup="listbox" aria-expanded="false"',
-      'data-menu="size" aria-haspopup="listbox" aria-expanded="true"',
-    )
-    return swap(open, '</body>', `<div class="menu-pop">${list}</div></body>`)
   }
   const page = (name: string, width: number, height: number, key: string, html: string): Page => ({
     name,

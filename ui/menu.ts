@@ -243,9 +243,14 @@ export function createMenus(doc: Document = document) {
     const foot =
       (open.pop.querySelector<HTMLElement>('.menu-foot')?.offsetHeight ?? 0) +
       (open.pop.querySelector<HTMLElement>('.menu-note')?.offsetHeight ?? 0)
+    // The width rounded up: offsetWidth rounds to the nearest pixel, and a max-width a fraction short
+    // of the content cuts the widest label with an ellipsis.
     const p = placeMenu(
       t.getBoundingClientRect(),
-      { width: open.pop.offsetWidth, height: l.scrollHeight + 2 + foot },
+      {
+        width: Math.ceil(open.pop.getBoundingClientRect().width),
+        height: l.scrollHeight + 2 + foot,
+      },
       doc.documentElement.clientWidth,
       doc.documentElement.clientHeight,
     )
