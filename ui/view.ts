@@ -198,6 +198,47 @@ export function sizeMenuGroups(): MenuGroup[] {
   ]
 }
 
+/** A card's right-click menu: Move to (the board's statuses, the card's own checked; Done opens a
+ * dialog, so it ends in an ellipsis), then Send to agent (for a card that is not done or
+ * archived, on a board the worker resolved) and Copy ID. Values are `move:<status>`, `send` and `copy`. */
+export function cardMenuGroups(
+  c: Pick<Card, 'status'>,
+  statuses: readonly Status[],
+  canSend: boolean,
+): MenuGroup[] {
+  const live = c.status !== 'done' && c.status !== 'archived'
+  return [
+    {
+      label: 'Move to',
+      items: statuses.map((st) => ({
+        value: `move:${st}`,
+        label: st === 'done' ? `${STATUS_LABEL[st]}…` : STATUS_LABEL[st],
+        icon: `<span aria-hidden="true">${statusIcon(st)}</span>`,
+      })),
+    },
+    {
+      items: [
+        ...(canSend && live ? [{ value: 'send', label: 'Send to agent…', icon: ICON.send }] : []),
+        { value: 'copy', label: 'Copy ID', icon: ICON.copy },
+      ],
+    },
+  ]
+}
+
+/** The card menu's footer: the card's size, one of XS to XL pressed (none for a card without one).
+ * Left and Right step through it from any item. */
+export function cardSizeFooter(c: Pick<Card, 'size'>, set: (size: CardSize) => void): MenuFooter {
+  return {
+    label: 'Size',
+    value: c.size ?? '',
+    options: SIZES.map((s) => ({ value: s, label: s })),
+    set: (v) => {
+      if (SIZES.includes(v as CardSize)) set(v as CardSize)
+    },
+    said: (v) => `Size ${v}`,
+  }
+}
+
 const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
 
 /** A live session's state: a dot and a word. Nothing for a closed session, or one whose state is

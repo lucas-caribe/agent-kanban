@@ -15,7 +15,7 @@ import {
   type Tab,
 } from '../../ui/model'
 import type { AgentsState, LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
-import { menuFooterHtml, menuListHtml, menuNoteHtml } from '../../ui/menu'
+import { itemsOf, menuFooterHtml, menuListHtml, menuNoteHtml, startIndex } from '../../ui/menu'
 import * as v from '../../ui/view'
 
 export type Page = {
@@ -454,7 +454,7 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),W=innerWidth,w=Math.min(Math.max(Math.ceil(mp.getBoundingClientRect().width),r.width),W-16),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:Math.min(Math.max(8,r.left),W-8-w)+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:Math.min(r.width,w)+'px',maxWidth:w+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]'),ov=mp&&mp.dataset.over?document.querySelector(mp.dataset.over):null;if(mp&&(mt||ov)){const o=ov&&ov.getBoundingClientRect(),dx=Number(mp.dataset.dx||0),y=o&&o.top+o.height/2,x=o&&(dx<0?o.right+dx:o.left+dx),r=mt?mt.getBoundingClientRect():{left:x,top:y,bottom:y,width:0},W=document.documentElement.clientWidth,w=Math.min(Math.max(Math.ceil(mp.getBoundingClientRect().width),r.width),W-16),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:Math.min(Math.max(8,r.left),W-8-w)+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:Math.min(r.width,w)+'px',maxWidth:w+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
@@ -492,6 +492,27 @@ export function sizeMenuOpen(html: string, current: CardSize | ''): string {
     'data-menu="size" aria-haspopup="listbox" aria-expanded="true"',
   )
   return swap(open, '</body>', `<div class="menu-pop">${list}</div></body>`)
+}
+
+/** A card's right-click menu drawn open, as ui/menu.ts draws it for an element: the popover at the end
+ * of the body, which the page's script places at a point over the card `over` (a selector), `dx`
+ * pixels from its left edge, or from its right edge when negative, with the room a pointer leaves. */
+export function cardMenuOpen(
+  html: string,
+  c: Card,
+  o: { over: string; dx: number; sizes: boolean },
+): string {
+  const groups = v.cardMenuGroups(c, detailBase.statuses, true)
+  const current = `move:${c.status}`
+  const spec = { label: `Actions for ${c.id}`, groups, current }
+  const list = menuListHtml(
+    'card',
+    o.sizes ? { ...spec, describe: 'Left and Right change the size.' } : spec,
+    startIndex(itemsOf(groups), current),
+  )
+  const footer = o.sizes ? menuFooterHtml(v.cardSizeFooter(c, () => {})) : ''
+  const at = `data-over="${o.over}" data-dx="${o.dx}"`
+  return swap(html, '</body>', `<div class="menu-pop" ${at}>${list}${footer}</div></body>`)
 }
 
 /** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts):
@@ -1613,6 +1634,54 @@ export function renderPages(cssUrl: string): Page[] {
         800,
         'class="m-project"',
         tab({ cards: fullCards, sizes: true, live, project: '' }),
+      ),
+    ].flatMap(themed),
+    // A card's right-click menu: at a point over its row, for a done card, with sizes off, and in the
+    // tab near the window's right edge.
+    ...[
+      page(
+        'card-menu',
+        360,
+        700,
+        'class="menu-pop"',
+        cardMenuOpen(sidebar({ cards: sizedCards, sizes: true, tab: 'active' }), sizedCards[0], {
+          over: "#list .row[data-open='web-1']",
+          dx: 150,
+          sizes: true,
+        }),
+      ),
+      page(
+        'card-menu-done',
+        360,
+        700,
+        'class="menu-pop"',
+        cardMenuOpen(sidebar({ cards: sizedCards, sizes: true, tab: 'done' }), sizedCards[6], {
+          over: "#list .row[data-open='web-7']",
+          dx: 150,
+          sizes: true,
+        }),
+      ),
+      page(
+        'card-menu-no-sizes',
+        360,
+        700,
+        'class="menu-pop"',
+        cardMenuOpen(sidebar({ cards, tab: 'active' }), cards[0], {
+          over: "#list .row[data-open='web-1']",
+          dx: 150,
+          sizes: false,
+        }),
+      ),
+      page(
+        'card-menu-tab',
+        1280,
+        800,
+        'class="menu-pop"',
+        cardMenuOpen(tab({ cards: sizedCards, sizes: true }), sizedCards[6], {
+          over: "#board .card[data-open='web-7']",
+          dx: -24,
+          sizes: true,
+        }),
       ),
     ].flatMap(themed),
     // Sizes on: each card's pill at the end of its second line, and the detail's Size row and menu.

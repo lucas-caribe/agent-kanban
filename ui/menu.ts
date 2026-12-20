@@ -18,8 +18,8 @@ export type MenuItem = {
 /** Items under an optional header. */
 export type MenuGroup = { label?: string; items: MenuItem[] }
 /** A row under the list: a muted label and a segmented control of options, one pressed. Clicking an
- * option calls `set` and leaves the menu open. While the item `forItem` is the active one, Left and
- * Right step through the options. `icon` is trusted markup. */
+ * option calls `set` and leaves the menu open. While the item `forItem` is the active one (any item
+ * when there is no `forItem`), Left and Right step through the options. `icon` is trusted markup. */
 export type MenuFooter = {
   label: string
   options: { value: string; label: string; icon?: string; title?: string; disabled?: boolean }[]
@@ -40,6 +40,9 @@ export type MenuSpec = {
   /** A muted line at the very bottom of the popover, below the footer: not an option, never reached
    * by the keyboard. */
   note?: string
+  /** Read after the list's name by a screen reader (`aria-describedby`): a hint on keys the list
+   * does not announce itself. */
+  describe?: string
 }
 
 const esc = (s: string) =>
@@ -114,14 +117,15 @@ export function chooseFooter(f: MenuFooter, value: string): string | null {
   return f.said?.(value) ?? `${f.label} ${o.label}`
 }
 
-/** The option a Left or Right key picks in the footer while `active` is its `forItem`: null when the key
- * is not for the footer, the current option when it is already at that end. */
+/** The option a Left or Right key picks in the footer while `active` is its `forItem` (or whatever
+ * `active` is, without one): null when the key is not for the footer, the current option when it is
+ * already at that end. */
 export function footerKey(
   f: MenuFooter | undefined,
   active: string | undefined,
   key: string,
 ): string | null {
-  if (!f || f.forItem === undefined || active !== f.forItem) return null
+  if (!f || (f.forItem !== undefined && active !== f.forItem)) return null
   if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null
   const at = f.options.findIndex((o) => o.value === f.value)
   const to = Math.max(0, Math.min(f.options.length - 1, at + (key === 'ArrowRight' ? 1 : -1)))
@@ -133,7 +137,7 @@ export function footerKey(
  * the list), the current one selected and checked, each group under its header. */
 export function menuListHtml(
   menu: string,
-  spec: Pick<MenuSpec, 'label' | 'groups' | 'current'>,
+  spec: Pick<MenuSpec, 'label' | 'groups' | 'current' | 'describe'>,
   active: number,
 ): string {
   let i = 0
@@ -162,11 +166,16 @@ export function menuListHtml(
     })
     .join('<div class="menu-sep" role="separator"></div>')
   const activeAttr = active >= 0 ? ` aria-activedescendant="${optionId(menu, active)}"` : ''
-  return `<div class="menu" id="${menu}-list" role="listbox" tabindex="-1" aria-label="${esc(spec.label)}"${activeAttr}>${groups}</div>`
+  const hint = spec.describe
+    ? `<span class="menu-sr" id="${menu}-hint">${esc(spec.describe)}</span>`
+    : ''
+  const by = spec.describe ? ` aria-describedby="${menu}-hint"` : ''
+  return `<div class="menu" id="${menu}-list" role="listbox" tabindex="-1" aria-label="${esc(spec.label)}"${by}${activeAttr}>${groups}${hint}</div>`
 }
 
 /** Where the popover goes for a button at `r` in a window `w` x `h`: under it (over it when there
- * is more room above), at least as wide as the button, and inside the window with an 8px margin. */
+ * is more room above), at least as wide as the button, and inside the window with an 8px margin.
+ * A point (the pointer) is an anchor with no width: `{ left: x, top: y, bottom: y, width: 0 }`. */
 export function placeMenu(
   r: { left: number; top: number; bottom: number; width: number },
   size: { width: number; height: number },
@@ -184,8 +193,9 @@ export function placeMenu(
   return { left, top, width, maxHeight }
 }
 
-/** Wires every `[data-menu]` button of the page to its spec. Call `sync()` after each render: a
- * redraw replaces the buttons, and an open menu follows the new one or closes when it is gone. */
+/** Wires every `[data-menu]` button of the page to its spec, and opens a menu for any other element
+ * (`openFor`, a right-click menu). Call `sync()` after each render: a redraw replaces the buttons
+ * and elements, and an open menu follows the new one or closes when it is gone. */
 export function createMenus(doc: Document = document) {
   const specs = new Map<string, () => MenuSpec | null>()
   let open: {
@@ -194,10 +204,25 @@ export function createMenus(doc: Document = document) {
     items: MenuItem[]
     active: number
     pop: HTMLElement
+    /** A menu opened for an element that is no menu button: the selector that finds it again after
+     * a redraw, and the pointer's point when it opened there (else it opens under the element). */
+    anchor: { selector: string; at?: { x: number; y: number } } | null
   } | null = null
 
   const trigger = (id: string) =>
     doc.querySelector<HTMLButtonElement>(`[data-menu="${CSS.escape(id)}"]`)
+  /** What the open menu hangs from: its button, or the element its selector finds now. */
+  const anchorOf = (o: NonNullable<typeof open>) =>
+    o.anchor ? doc.querySelector<HTMLElement>(o.anchor.selector) : trigger(o.id)
+  /** Where the popover is placed from: the button's box; for an element, a point with no width, so
+   * the popover takes its own width, at the pointer or at the element's left edge. */
+  function anchorRect(o: NonNullable<typeof open>, el: HTMLElement) {
+    const r = el.getBoundingClientRect()
+    const at = o.anchor?.at
+    if (at) return { left: at.x, top: at.y, bottom: at.y, width: 0 }
+    if (o.anchor) return { left: r.left, top: r.top, bottom: r.bottom, width: 0 }
+    return r
+  }
   const list = () => open?.pop.querySelector<HTMLElement>('[role="listbox"]') ?? null
 
   /** Draws the items into the list, which stays the same element so it keeps focus. */
@@ -210,7 +235,7 @@ export function createMenus(doc: Document = document) {
     if (!l) open.pop.appendChild(fresh)
     else {
       l.innerHTML = fresh.innerHTML
-      for (const a of ['aria-label', 'aria-activedescendant']) {
+      for (const a of ['aria-label', 'aria-describedby', 'aria-activedescendant']) {
         const v = fresh.getAttribute(a)
         if (v === null) l.removeAttribute(a)
         else l.setAttribute(a, v)
@@ -236,17 +261,20 @@ export function createMenus(doc: Document = document) {
   }
   function place() {
     if (!open) return
-    const t = trigger(open.id)
+    const t = anchorOf(open)
     if (!t) return close(false)
     const l = list()!
     l.style.maxHeight = ''
+    // Measured at its natural size, not at the size a last placement left it.
+    Object.assign(open.pop.style, { left: '0px', minWidth: '', maxWidth: '' })
     const foot =
       (open.pop.querySelector<HTMLElement>('.menu-foot')?.offsetHeight ?? 0) +
       (open.pop.querySelector<HTMLElement>('.menu-note')?.offsetHeight ?? 0)
     // The width rounded up: offsetWidth rounds to the nearest pixel, and a max-width a fraction short
     // of the content cuts the widest label with an ellipsis.
+    const at = anchorRect(open, t)
     const p = placeMenu(
-      t.getBoundingClientRect(),
+      at,
       {
         width: Math.ceil(open.pop.getBoundingClientRect().width),
         height: l.scrollHeight + 2 + foot,
@@ -257,26 +285,27 @@ export function createMenus(doc: Document = document) {
     Object.assign(open.pop.style, {
       left: `${p.left}px`,
       top: `${p.top}px`,
-      minWidth: `${Math.min(t.getBoundingClientRect().width, p.width)}px`,
+      minWidth: `${Math.min(at.width, p.width)}px`,
       maxWidth: `${p.width}px`,
     })
     l.style.maxHeight = `${Math.max(40, p.maxHeight - foot)}px`
     // Once the list has its final height, the current option is scrolled into it.
     reveal()
   }
-  function show(id: string) {
+  function show(id: string, anchor: NonNullable<typeof open>['anchor'] = null) {
     const spec = specs.get(id)?.()
-    const t = trigger(id)
-    if (!spec || !t || t.disabled) return
+    const t = anchor ? doc.querySelector<HTMLElement>(anchor.selector) : trigger(id)
+    if (!spec || !t || (!anchor && (t as HTMLButtonElement).disabled)) return
     close(false)
     const items = itemsOf(spec.groups)
     const pop = doc.createElement('div')
     pop.className = 'menu-pop'
     pop.innerHTML = '<div class="menu-sr" role="status" aria-live="polite" data-live></div>'
-    // Inside the tab's modal or a dialog the list and its announcements stay in it.
-    ;(t.closest('#card-dialog, #detail-modal') ?? doc.body).appendChild(pop)
-    open = { id, spec, items, active: startIndex(items, spec.current), pop }
-    t.setAttribute('aria-expanded', 'true')
+    // Inside the tab's modal or a dialog the list and its announcements stay in it; a menu for an
+    // element is the page's own (a card is never inside either).
+    ;(anchor ? doc.body : (t.closest('#card-dialog, #detail-modal') ?? doc.body)).appendChild(pop)
+    open = { id, spec, items, active: startIndex(items, spec.current), pop, anchor }
+    if (!anchor) t.setAttribute('aria-expanded', 'true')
     draw()
     place()
     list()?.focus({ preventScroll: true })
@@ -284,11 +313,11 @@ export function createMenus(doc: Document = document) {
   /** `refocus`: give focus back to the button (a pick, Esc, Tab); an outside click keeps its own. */
   function close(refocus: boolean) {
     if (!open) return
-    const id = open.id
+    const { id, anchor } = open
     open.pop.remove()
     open = null
-    const t = trigger(id)
-    t?.setAttribute('aria-expanded', 'false')
+    const t = anchor ? doc.querySelector<HTMLElement>(anchor.selector) : trigger(id)
+    if (!anchor) t?.setAttribute('aria-expanded', 'false')
     if (refocus) t?.focus({ preventScroll: true })
   }
   /** A footer choice, said aloud by the menu's polite live region. */
@@ -371,7 +400,8 @@ export function createMenus(doc: Document = document) {
     (e) => {
       if (!open) return
       const el = e.target as Element
-      if (open.pop.contains(el) || el.closest?.(`[data-menu="${CSS.escape(open.id)}"]`)) return
+      if (open.pop.contains(el)) return
+      if (!open.anchor && el.closest?.(`[data-menu="${CSS.escape(open.id)}"]`)) return
       close(false)
     },
     true,
@@ -379,7 +409,11 @@ export function createMenus(doc: Document = document) {
   doc.addEventListener('focusout', (e) => {
     if (!open) return
     const next = (e as FocusEvent).relatedTarget as Element | null
-    if (next && (open.pop.contains(next) || next.closest?.(`[data-menu="${CSS.escape(open.id)}"]`)))
+    if (
+      next &&
+      (open.pop.contains(next) ||
+        (!open.anchor && next.closest?.(`[data-menu="${CSS.escape(open.id)}"]`)))
+    )
       return
     // Focus left for another control (not a click inside, which keeps focus on the list).
     if (next) close(false)
@@ -402,13 +436,20 @@ export function createMenus(doc: Document = document) {
       return open?.id ?? null
     },
     close: () => close(false),
-    /** After a render: the open menu follows its redrawn button and reads its items again. */
+    /** Opens menu `id` for the element `selector` finds, which is no menu button: at the point `at`
+     * (the pointer), else under the element at its left edge. The element gets no `aria-expanded`;
+     * Esc and a pick give focus back to what the selector finds then. */
+    openFor(id: string, selector: string, at?: { x: number; y: number }) {
+      show(id, { selector, ...(at ? { at } : {}) })
+    },
+    /** After a render: the open menu follows its redrawn button or element and reads its items again;
+     * it closes when that is gone or its spec is null. */
     sync() {
       if (!open) return
-      const t = trigger(open.id)
+      const t = anchorOf(open)
       const spec = specs.get(open.id)?.()
-      if (!t || t.disabled || !spec) return close(false)
-      t.setAttribute('aria-expanded', 'true')
+      if (!t || (!open.anchor && (t as HTMLButtonElement).disabled) || !spec) return close(false)
+      if (!open.anchor) t.setAttribute('aria-expanded', 'true')
       const value = open.items[open.active]?.value
       open.spec = spec
       open.items = itemsOf(spec.groups)

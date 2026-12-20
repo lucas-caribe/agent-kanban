@@ -167,7 +167,12 @@ test('Left and Right switch the footer only while its item is active, stopping a
   assert.equal(footerKey(footer(), 'n', 'ArrowDown'), null)
   assert.equal(footerKey(footer(), 'n', 'Enter'), null)
   assert.equal(footerKey(undefined, 'n', 'ArrowRight'), null)
-  assert.equal(footerKey({ ...footer(), forItem: undefined }, 'n', 'ArrowRight'), null)
+  // Without a `forItem` the footer takes the keys from any item.
+  const any = { ...footer('chat'), forItem: undefined }
+  assert.equal(footerKey(any, 'a', 'ArrowRight'), 'terminal')
+  assert.equal(footerKey(any, undefined, 'ArrowRight'), 'terminal')
+  assert.equal(footerKey({ ...any, value: 'terminal' }, 'zz', 'ArrowLeft'), 'chat')
+  assert.equal(footerKey(any, 'a', 'ArrowDown'), null)
   assert.equal(footerKey(footer(), undefined, 'ArrowRight'), null)
   // The list keys are unchanged by it: menuKey still ignores Left and Right.
   assert.deepEqual(menuKey(items, 3, 'ArrowRight'), { active: 3, act: 'none' })
@@ -239,4 +244,39 @@ test('the note is one muted line outside the listbox, drawn only when there is o
   assert.ok(!note.includes('role='))
   const list = menuListHtml('m', { label: 'L', groups, current: null }, 0)
   assert.ok(!list.includes('menu-note'))
+})
+
+test('a point anchor has no width: the popover keeps its own and stays 8px inside the window', () => {
+  const at = (x: number, y: number) => ({ left: x, top: y, bottom: y, width: 0 })
+  const size = { width: 200, height: 150 }
+  // In the open: its top left corner at the point, 4px under it.
+  assert.deepEqual(placeMenu(at(100, 100), size, 400, 600), {
+    left: 100,
+    top: 104,
+    width: 200,
+    maxHeight: 488,
+  })
+  // Near the right edge it moves left, near the left edge it stays 8px in.
+  assert.equal(placeMenu(at(390, 100), size, 400, 600).left, 192)
+  assert.equal(placeMenu(at(2, 100), size, 400, 600).left, 8)
+  // Near the bottom, with more room above, it opens upward from the point.
+  const low = placeMenu(at(100, 560), size, 400, 600)
+  assert.equal(low.top, 560 - 4 - 150)
+  // Near the top there is no room above: it stays below, scrolling in what it has.
+  assert.equal(placeMenu(at(100, 4), { width: 200, height: 900 }, 400, 600).top, 8)
+  // A window narrower than the popover: the popover takes the window less the margins.
+  assert.deepEqual(placeMenu(at(50, 100), { width: 500, height: 150 }, 300, 600).width, 284)
+})
+
+test('a menu with a description names it on the listbox for a screen reader', () => {
+  const spec = { label: 'Card <x>', groups, current: null }
+  const html = menuListHtml('m', { ...spec, describe: 'Left and <Right> change it.' }, 0)
+  assert.match(
+    html,
+    /role="listbox" tabindex="-1" aria-label="Card &lt;x&gt;" aria-describedby="m-hint"/,
+  )
+  assert.match(html, /<span class="menu-sr" id="m-hint">Left and &lt;Right&gt; change it\.<\/span>/)
+  const plain = menuListHtml('m', spec, 0)
+  assert.equal(plain.includes('aria-describedby="m-hint"'), false)
+  assert.equal(plain.includes('m-hint'), false)
 })

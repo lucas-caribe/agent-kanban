@@ -1,7 +1,7 @@
 // The shared state and writes (ui/store.ts) against a stand-in worker.
 import { assert, test } from 'orca/testing'
 import { neighbour, type Card, type Status } from './model'
-import { createStore, UNSURE, type Api, type Sent } from './store'
+import { createStore, UNSURE, type Api, type Sent, type State } from './store'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
@@ -387,6 +387,19 @@ test('a drop on another column moves the card there, shown in its new column whi
   ])
   assert.equal(store.state.moving, null)
   assert.equal(store.state.cards?.find((c) => c.id === 'web-1')?.status, 'progress')
+})
+
+test("a drop with the board's statuses as the columns, as the card menu does in the sidebar", async () => {
+  const { store, sent } = dropStore()
+  await store.load()
+  await store.drop('web-1', 'review', store.state.statuses)
+  assert.deepEqual(sent, [
+    { name: 'kanban.move', input: { id: 'web-1', status: 'review', board: B.file } },
+  ])
+  assert.equal(await store.drop('web-1', 'review', store.state.statuses), 'same')
+  assert.equal(await store.drop('web-1', 'done', store.state.statuses), 'ask')
+  assert.equal(store.state.closing?.id, 'web-1')
+  assert.equal(await store.drop('web-1', 'nowhere' as Status, store.state.statuses), 'refused')
 })
 
 test('a drop on its own column, or on a column not on screen, does nothing', async () => {
@@ -1678,6 +1691,196 @@ test('a send outcome belongs to its board: another board with the same card id d
   assert.equal(sentOf(store)?.id, 'web-1')
 })
 
+test('Send to agent on a card that is not open: its receipt goes to its dialog, not to the card', async () => {
+  const gate = deferred<void>()
+  const { api, calls } = sendApi(gate.promise)
+  const store = createStore(api)
+  await store.load()
+  assert.equal(store.state.openId, null)
+  assert.equal(await store.startSend('web-2'), true)
+  assert.equal(store.state.sending?.id, 'web-2')
+  assert.equal(store.state.sending?.loading, false)
+  assert.equal(store.sendDialogCard()?.id, 'web-2')
+  assert.equal(await store.startSend('nope-1'), false)
+  const sending = store.send()
+  assert.equal(store.state.sending?.pending, true)
+  // The dialog cannot be shut, nor the card sent again, while it is out.
+  assert.equal(store.cancelSend(), false)
+  assert.equal(await store.send(), false)
+  gate.resolve()
+  assert.equal(await sending, true)
+  assert.equal(store.state.sending, null)
+  assert.equal(sentOf(store)?.id, 'web-2')
+  assert.equal(store.sendDialogCard()?.id, 'web-2')
+  assert.equal(calls.filter((n) => n === 'kanban.send').length, 1)
+  // Opening the card later finds no second receipt waiting.
+  store.dismissSent()
+  await store.open('web-2')
+  assert.equal(store.state.sent, null)
+})
+
+test('a failed send of a card that is not open shows its error in the page, with fresh targets', async () => {
+  const gate = deferred<void>()
+  const { api, calls } = sendApi(gate.promise, { fail: new Error('That target is gone') })
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const sending = store.send()
+  gate.resolve()
+  assert.equal(await sending, false)
+  assert.equal(store.state.error, 'That target is gone')
+  assert.equal(store.state.sending?.pending, false)
+  assert.equal(calls.filter((n) => n === 'kanban.sendPreview').length, 2)
+  assert.equal(store.cancelSend(), true)
+})
+
+test('a send whose dialog was shut by a board switch settles for the card, not for the page', async () => {
+  const gate = deferred<void>()
+  const other = { file: '/work/other/.kanban.json', name: 'other' }
+  const { api, showBoard } = sendApi(gate.promise, { boards: [B, other] })
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const sending = store.send()
+  showBoard(1)
+  await store.changed(1, other.file)
+  assert.equal(store.state.sending, null)
+  gate.resolve()
+  assert.equal(await sending, true)
+  assert.equal(store.state.sent, null)
+  store.closeDetail()
+  showBoard(0)
+  await store.changed(1, B.file)
+  await store.open('web-1')
+  assert.equal(sentOf(store)?.id, 'web-1')
+})
+
+const OTHER = { file: '/work/other/.kanban.json', name: 'other' }
+/** The board switched away and back, which shuts the send dialog. */
+async function awayAndBack(
+  store: ReturnType<typeof createStore>,
+  showBoard: (i: number) => void,
+): Promise<void> {
+  showBoard(1)
+  await store.changed(1, OTHER.file)
+  showBoard(0)
+  await store.changed(1, B.file)
+}
+const sendRequests = (calls: string[]) => calls.filter((n) => n === 'kanban.send').length
+
+test('a card sent from its menu, the board switched away and back, then sent again: one send, one receipt', async () => {
+  const gate = deferred<void>()
+  const { api, calls, showBoard } = sendApi(gate.promise, { boards: [B, OTHER] })
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const first = store.send()
+  await awayAndBack(store, showBoard)
+  assert.equal(store.state.sending, null)
+  await store.startSend('web-1')
+  assert.equal((store.state as State).sending?.pending, true)
+  assert.equal(await store.send(), false)
+  gate.resolve()
+  assert.equal(await first, true)
+  assert.equal(store.state.sending, null)
+  assert.equal(sentOf(store)?.id, 'web-1')
+  assert.equal(sendRequests(calls), 1)
+  // Nothing is left to show when the card opens.
+  store.dismissSent()
+  await store.open('web-1')
+  assert.equal(store.state.sent, null)
+  assert.equal(store.state.error, '')
+})
+
+test('a send that settled while its board was away shows its receipt on the next menu send, once', async () => {
+  const gate = deferred<void>()
+  const { api, calls, showBoard } = sendApi(gate.promise, { boards: [B, OTHER] })
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const first = store.send()
+  showBoard(1)
+  await store.changed(1, OTHER.file)
+  gate.resolve()
+  assert.equal(await first, true)
+  showBoard(0)
+  await store.changed(1, B.file)
+  const previews = calls.filter((n) => n === 'kanban.sendPreview').length
+  assert.equal(await store.startSend('web-1'), true)
+  assert.equal(store.state.sending, null)
+  assert.equal(sentOf(store)?.id, 'web-1')
+  assert.equal(store.sendDialogCard()?.id, 'web-1')
+  assert.equal(calls.filter((n) => n === 'kanban.sendPreview').length, previews)
+  // The next Send opens a fresh preview, and the card shows no stale receipt.
+  store.dismissSent()
+  assert.equal(await store.startSend('web-1'), true)
+  assert.equal((store.state as State).sending?.id, 'web-1')
+  assert.equal(calls.filter((n) => n === 'kanban.sendPreview').length, previews + 1)
+  assert.equal(store.cancelSend(), true)
+  await store.open('web-1')
+  assert.equal(store.state.sent, null)
+  assert.equal(sendRequests(calls), 1)
+})
+
+test('a send that timed out while its board was away shows its warning on the next menu send, with no dialog', async () => {
+  const gate = deferred<void>()
+  const { api, calls, showBoard } = sendApi(gate.promise, {
+    boards: [B, OTHER],
+    fail: Object.assign(new Error('Request timed out'), { code: 'timeout' }),
+  })
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const first = store.send()
+  showBoard(1)
+  await store.changed(1, OTHER.file)
+  gate.resolve()
+  assert.equal(await first, false)
+  showBoard(0)
+  await store.changed(1, B.file)
+  assert.equal(store.state.error, '')
+  assert.equal(await store.startSend('web-1'), true)
+  assert.equal(store.state.sending, null)
+  assert.equal(store.state.sent, null)
+  assert.match(store.state.error, /^web-1: Orca did not hear back in time/)
+  assert.equal(store.sendDialogCard(), undefined)
+  // Opening the card afterwards shows nothing more, and nothing went out twice.
+  store.cancelSend()
+  await store.open('web-1')
+  assert.equal(store.state.error, '')
+  assert.equal(sendRequests(calls), 1)
+})
+
+test('the send dialog keeps drawing its card after the board stops listing it', async () => {
+  const gate = deferred<void>()
+  let cards = [card('web-1', 'pending'), card('web-2', 'pending')]
+  const api: Api = {
+    request: async (name, input: any) => {
+      if (name === 'kanban.list') return { updated: 'u', mtime: 1, cards, board: B }
+      if (name === 'kanban.sendPreview') return { prompt: 'p', targets: [SEND_TARGET] }
+      if (name === 'kanban.send') {
+        await gate.promise
+        return { target: SEND_TARGET, terminalId: 't9' }
+      }
+      throw new Error(`unexpected ${name} ${input.id}`)
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.startSend('web-1')
+  const sending = store.send()
+  cards = [cards[1]]
+  await store.load({ quiet: true })
+  assert.equal(store.cardOf('web-1'), undefined)
+  assert.equal(store.sendDialogCard()?.title, 'Card web-1')
+  gate.resolve()
+  await sending
+  assert.equal(sentOf(store)?.id, 'web-1')
+  assert.equal(store.sendDialogCard()?.id, 'web-1')
+  store.dismissSent()
+  assert.equal(store.sendDialogCard(), undefined)
+})
+
 /** A stand-in worker for a board whose done and archived cards sit in its archive: `active` is what
  * kanban.list answers, `archived` what kanban.archive answers, `chunk` cards at a time, with `stamp`.
  * kanban.move and kanban.close move the card between the two and give the board a new stamp. */
@@ -1933,6 +2136,38 @@ test('sizes: the list turns them on, and the size menu sets or clears the open c
   sizes = false
   await store.load()
   assert.equal(store.state.sizes, false)
+})
+
+test('setSize takes the card id: a card that is not open can be sized, the open one stays the default', async () => {
+  const sent: any[] = []
+  let cards = [card('web-1', 'pending'), card('web-2', 'review', { size: 'S' })]
+  const api: Api = {
+    request: async (name, input: any) => {
+      if (name === 'kanban.list') return { updated: 'u', mtime: 1, cards, board: B, sizes: true }
+      if (name === 'kanban.show') return { card: cards.find((c) => c.id === input.id) }
+      sent.push([name, input])
+      cards = cards.map((c) => (c.id === input.id ? { ...c, size: input.size || null } : c))
+      return { card: cards.find((c) => c.id === input.id), mtime: 2 }
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  assert.equal(store.state.detail, null)
+  assert.equal(await store.setSize('L'), false)
+  assert.equal(await store.setSize('L', 'web-1'), true)
+  assert.equal(store.state.cards?.find((c) => c.id === 'web-1')?.size, 'L')
+  // The card's own size, or a card the board does not list: nothing is written.
+  assert.equal(await store.setSize('S', 'web-2'), false)
+  assert.equal(await store.setSize('M', 'nope-1'), false)
+  assert.equal(await store.setSize('XXL' as any, 'web-2'), false)
+  await store.open('web-2')
+  assert.equal(await store.setSize('XL'), true)
+  assert.equal(await store.setSize('XS', 'web-1'), true)
+  assert.deepEqual(sent, [
+    ['kanban.setSize', { id: 'web-1', size: 'L', board: B.file }],
+    ['kanban.setSize', { id: 'web-2', size: 'XL', board: B.file }],
+    ['kanban.setSize', { id: 'web-1', size: 'XS', board: B.file }],
+  ])
 })
 
 test('a size write runs one at a time and marks the detail pending while it runs', async () => {
