@@ -34,7 +34,7 @@ Agents reach your boards through a Claude skill that you turn on in the panel: p
 
 ## Sizes
 
-Sizes are off by default. Ask an agent to turn on card sizes, or run `~/.local/share/agent-kanban/bin/kanban sizes on`. From then on, agents give each card they add a size from XS to XL, and the board shows it on the card. You change a size from the Size row of a card's detail. Sizing asks a little more of agents: they read a short size guide when they add cards, and set a size on each one. The same command with `off` turns them off again.
+Sizes are off by default. Ask an agent to turn on card sizes, or run `kanban sizes on`. From then on, agents give each card they add a size from XS to XL, and the board shows it on the card. You change a size from the Size row of a card's detail. Sizing asks a little more of agents: they read a short size guide when they add cards, and set a size on each one. `kanban sizes off` turns it off again.
 
 ## Your data
 
@@ -42,7 +42,7 @@ Boards live in `~/.local/share/agent-kanban`, outside your repos. A repo gets on
 
 ## Learn more
 
-Agents drive the board through a bundled command, `~/.local/share/agent-kanban/bin/kanban`, and its `-h` lists everything. The [CLI reference](docs/cli.md), which also shows how to call it as plain `kanban`, and [how the plugin works](docs/internals.md) go deeper.
+Agents drive the board through a bundled `kanban` command, and `kanban -h` lists everything. The [CLI reference](docs/cli.md) and [how the plugin works](docs/internals.md) go deeper.
 
 ## Develop
 
