@@ -8,6 +8,11 @@ Add one card per piece of work, then tell the user the ids.
   in the root of the repo or workspace (it registers that folder with a new board), then add the
   cards.
 - Project: the repo's folder name, unless {L} list -a shows the board already uses another for it.
+- Replacing a card: when a new card you add replaces one named to you or added by you in this
+  conversation, archive the old one with a pointer to the new: {L} move <old id> archived
+  "Replaced by <new id>". Point the cards that name the old id in their deps or parent at the
+  new one: {L} set <id> deps <its deps, the new id in place of the old>, {L} set <id> parent
+  <new id>.
 
 Writing a card (the panel renders Markdown in the description and the check):
 - Title: the work's name in a few words, like a commit subject, at most 60 characters
@@ -16,7 +21,12 @@ Writing a card (the panel renders Markdown in the description and the check):
   the description. add refuses titles over 60.
 - Description: what the work is and why, for whoever picks the card up: context, cause,
   files, plan. Short paragraphs, a list for several points, `code` for commands, paths and ids.
-- Check: how to tell it is done: one sentence, or a short list of testable conditions.
+  A card for work whose choices the user will make later with the agent that picks it up (say,
+  "brainstorm X with me") stays pending, and its description gives context and facts, no design
+  picks.
+- Check: how to tell it is done: one sentence, or a short list of testable conditions. Name the
+  outcome, never a review step (a second read, a review pass by another agent): the session that
+  works the card takes the check as its definition of done and would run that review itself.
 - Repo (--repo): the folder name of the git repo the work happens in, usually the one you are
   in; several, comma separated. Set it whenever the work is in a repo: the panel uses it to show
   a workspace its project's cards.
@@ -25,7 +35,7 @@ Writing a card (the panel renders Markdown in the description and the check):
   another URL (a doc, an error report) or a GitHub owner/repo#12. Leave it out otherwise. The
   card it comes from goes in --parent, the cards it waits on in --deps (their ids), and the files
   it reads or changes (a plan, a spec) in the description. add and set refuse any other ref.
-- Model (--model): who should do the work, the cheapest that will finish it in one go:
+- Model (--model): who should do the work, the tier that fits it, not the cheapest:
   you when only the user can do it (a decision, a login, a purchase); haiku for mechanical
   edits whose every change is spelled out; sonnet for a build with a spec and a clear check;
   opus for design, or decisions that cross several files or systems; main when the session
