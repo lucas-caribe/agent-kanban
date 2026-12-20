@@ -20,6 +20,8 @@ import {
   phasesHtml,
   projectMenuGroups,
   rowHtml,
+  sizeMenuGroups,
+  sizeTag,
   summaryHtml,
   tabsHtml,
   titleHtml,
@@ -931,4 +933,85 @@ test('a done card shows the verdict as Markdown inside the Completed box', () =>
     ),
   )
   assert.equal(box.includes('`'), false)
+})
+
+test('with sizes on, a sized card shows its size as the last item of its line, on the row and the card', () => {
+  const sized = card('web-1', 'pending', { repo: 'web-app', model: 'sonnet', size: 'M' })
+  const pill = '<span class="m-size" data-size="M" title="Size M">M</span>'
+  for (const html of [
+    rowHtml([sized], sized, { sizes: true }),
+    cardHtml([sized], sized, { sizes: true }),
+    columnHtml([sized], 'pending', [sized], {
+      showAll: false,
+      project: false,
+      openId: null,
+      sizes: true,
+    }),
+    groupHtml([sized], 'pending', [sized], { showAll: false, project: false, sizes: true }),
+  ]) {
+    assert.ok(html.includes(pill), html)
+    assert.ok(html.includes(`${pill}</span>`), 'the pill closes the line')
+  }
+  // Sizes off, or a card without a size, or with a size the pages do not know: no pill.
+  const unsized = card('web-2', 'pending', { model: 'sonnet' })
+  const odd = card('web-3', 'pending', { model: 'sonnet', size: 'XXL' as any })
+  assert.ok(!rowHtml([sized], sized).includes('m-size'))
+  assert.ok(!cardHtml([sized], sized, { sizes: false }).includes('m-size'))
+  assert.ok(!rowHtml([unsized], unsized, { sizes: true }).includes('m-size'))
+  assert.ok(!rowHtml([odd], odd, { sizes: true }).includes('m-size'))
+  assert.equal(sizeTag(null), '')
+  // A sized card with nothing else on its line still has one, holding only the pill.
+  const bare = card('web-4', 'pending', { size: 'XS' })
+  assert.ok(rowHtml([bare], bare, { project: false, sizes: true }).includes('class="meta"'))
+})
+
+test('with sizes on, the detail has a Size row whose button opens the size menu; off, it has none', () => {
+  const sized = card('web-1', 'pending', { model: 'sonnet', size: 'XL' })
+  const unsized = card('web-2', 'pending', { model: 'sonnet' })
+  const on = { ...detail, sizes: true }
+  const row = detailHtml([sized], sized, on)
+  assert.ok(row.includes('<dt>Size</dt>'))
+  assert.match(
+    row,
+    /<button class="size-pick" type="button" id="size-pick" data-menu="size" aria-haspopup="listbox" aria-expanded="false" aria-label="Size: XL"/,
+  )
+  assert.ok(row.includes('<span class="m-size" data-size="XL" aria-hidden="true">XL</span>'))
+  // Under Done by, above the repo and ref.
+  assert.ok(row.indexOf('<dt>Done by</dt>') < row.indexOf('<dt>Size</dt>'))
+  const none = detailHtml([unsized], unsized, on)
+  assert.ok(none.includes('class="size-pick is-none"'))
+  assert.ok(none.includes('aria-label="Size: none"'))
+  assert.ok(none.includes('<span>Set size</span>'))
+  assert.ok(!detailHtml([sized], sized, detail).includes('Size'))
+  // While its write runs it shows the spinner and stays enabled, so it keeps focus; other writes
+  // leave it as it is.
+  const saving = detailHtml([sized], sized, { ...on, busy: true, pending: 'size' })
+  assert.match(saving, /id="size-pick"[^>]*aria-busy="true"><span class="spinner"/)
+  assert.ok(!/id="size-pick"[^>]*disabled/.test(saving))
+  const noting = detailHtml([sized], sized, { ...on, busy: true, pending: 'note' })
+  assert.ok(!/id="size-pick"[^>]*aria-busy/.test(noting))
+})
+
+test('the size menu offers the five sizes as pills, smallest first, then No size', () => {
+  const groups = sizeMenuGroups()
+  assert.deepEqual(
+    groups.map((g) => g.items.map((it) => it.value)),
+    [['XS', 'S', 'M', 'L', 'XL'], ['']],
+  )
+  assert.deepEqual(
+    groups.flatMap((g) => g.items.map((it) => it.label)),
+    ['XS', 'S', 'M', 'L', 'XL', 'No size'],
+  )
+  const list = menuListHtml('size', { label: 'Size', groups, current: 'L' }, 3)
+  assert.ok(list.includes('id="size-list"'))
+  assert.ok(
+    list.includes(
+      '<span class="menu-icon"><span class="m-size" data-size="L" aria-hidden="true">L</span></span>',
+    ),
+  )
+  assert.match(
+    list,
+    /aria-selected="true"[^>]*><span class="menu-icon"><span class="m-size" data-size="L"/,
+  )
+  assert.ok(!list.includes('menu-detail'), 'no descriptions')
 })

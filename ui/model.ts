@@ -1,9 +1,9 @@
 // What both surfaces compute from the cards: filters, tabs, groups, the done cap, dependencies and
 // progress. Pure functions, so the tests run them in Node.
-import type { ArchiveSummary, Card, Phase, ProjectPhases, Status } from '../src/protocol'
+import type { ArchiveSummary, Card, CardSize, Phase, ProjectPhases, Status } from '../src/protocol'
 import { refView } from './ref'
 
-export type { Card, Note, Phase, ProjectPhases, Status } from '../src/protocol'
+export type { Card, CardSize, Note, Phase, ProjectPhases, Status } from '../src/protocol'
 
 /** The most characters the send dialog's "Add to the prompt" field takes. The worker refuses more
  * (`EXTRA_MAX` in src/send.ts); a test keeps the two equal. */
@@ -12,6 +12,9 @@ export const SEND_EXTRA_MAX = 2000
 /** Board order: the kanban's columns, then archived. */
 export const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
 export const COLUMNS: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
+
+/** A card's sizes, smallest first (the CLI's SIZES, and the worker's). */
+export const SIZES: CardSize[] = ['XS', 'S', 'M', 'L', 'XL']
 
 export const STATUS_LABEL: Record<Status, string> = {
   pending: 'Pending',

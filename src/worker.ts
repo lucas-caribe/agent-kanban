@@ -27,6 +27,7 @@ import type {
   ArchiveSummary,
   BoardRef,
   Card,
+  CardSize,
   LiveSessions,
   ProjectPhases,
   SendChoice,
@@ -98,6 +99,8 @@ type Failure = Error & {
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const STATUSES: Status[] = ['pending', 'progress', 'review', 'blocked', 'done', 'archived']
+/** The CLI's sizes (SIZES in cli/kanban_cli/model.py), smallest first. */
+const SIZES: CardSize[] = ['XS', 'S', 'M', 'L', 'XL']
 const MAX_TEXT = 4000
 /** How much of the archive one `kanban.archive` answer carries, in bytes of its JSON as UTF-8: well
  * under Orca's 1 MiB cap on an answer. */
@@ -437,6 +440,7 @@ export default function activate(
     updated: string
     cards: Card[]
     projects?: Record<string, ProjectPhases>
+    sizes?: true
     archive: Omit<ArchiveSummary, 'stamp'>
   }
   /** What a file looked like at a read: the cache key. The file's nanosecond mtime, so a change is
@@ -448,7 +452,19 @@ export default function activate(
       return '-'
     }
   }
-  const stampOf = (b: Resolved): string => stampOfFile(b.file)
+  /** The store's settings (cli/kanban_cli/storage.py settings_path): whether sizes are on. */
+  const settingsFile = (): string | null => {
+    try {
+      return join(home(), '.settings.json')
+    } catch {
+      return null
+    }
+  }
+  /** A board's list also carries the store's settings: a change to either is a new read. */
+  const stampOf = (b: Resolved): string => {
+    const settings = settingsFile()
+    return `${stampOfFile(b.file)}:${settings ? stampOfFile(settings) : '-'}`
+  }
   /** The board's archive file (done and archived cards), beside its board file. */
   const archiveFile = (b: Resolved): string => `${b.file}.archive`
   /** One read per board file and stamp: concurrent and back-to-back lists (the panel and the tab, a
@@ -495,9 +511,14 @@ export default function activate(
     return withRev((await board(b.file, ['show', id, '--json'])) as Card)
   }
 
+  const msOf = (file: string | null): number =>
+    file && existsSync(file) ? Math.floor(statSync(file).mtimeMs) : 0
+  /** What the pages compare to tell a change: the newer of the board file and the store's settings,
+   * so turning sizes on or off reaches them like a write. */
   const mtimeOf = (b: Resolved | null): number => {
     if (!b) return 0
-    return existsSync(b.file) ? Math.floor(statSync(b.file).mtimeMs) : 0
+    const m = msOf(b.file)
+    return m ? Math.max(m, msOf(settingsFile())) : 0
   }
 
   const rootOf = (input: unknown): unknown =>
@@ -567,13 +588,13 @@ export default function activate(
     return { card: await showOf(board, id) }
   })
 
-  // The only writes: move, note and close. Each names the board it targets, which must be one this
-  // worker resolved; checks the card against what the CLI lists there now, runs the CLI with an
+  // The only writes: move, size, note and close. Each names the board it targets, which must be one
+  // this worker resolved; checks the card against what the CLI lists there now, runs the CLI with an
   // argument array, then tells every open surface to reload.
   async function write(
     b: unknown,
     id: string,
-    kind: 'move' | 'note' | 'close',
+    kind: 'move' | 'note' | 'close' | 'size',
     value: string,
     rev?: string,
   ): Promise<WriteResult> {
@@ -599,6 +620,7 @@ export default function activate(
       return { card: current, mtime: null, changed: changedFields(rev, current) }
     // A blank verdict closes without text.
     if (kind === 'close' && !value.trim()) await boardRaw(file, ['close', id])
+    else if (kind === 'size') await boardRaw(file, ['set', id, 'size', value])
     // A note or verdict goes after --, so one that reads as an option (-h, --help, --board) is saved as typed.
     else await boardRaw(file, kind === 'move' ? [kind, id, value] : [kind, id, '--', value])
     // The write has happened. Whatever fails from here on must not read as a failed write, or a retry
@@ -623,6 +645,11 @@ export default function activate(
   orca.panels.handle('kanban.move', ({ id, status, board: b }) => {
     if (!STATUSES.includes(status)) throw new Error(`Status must be one of ${STATUSES.join(', ')}`)
     return write(b, id, 'move', status)
+  })
+  orca.panels.handle('kanban.setSize', ({ id, size, board: b }) => {
+    if (size !== '' && !SIZES.includes(size))
+      throw new Error(`Size must be one of ${SIZES.join(', ')}, or empty to clear it`)
+    return write(b, id, 'size', size)
   })
   orca.panels.handle('kanban.note', ({ id, text: t, board: b }) =>
     write(b, id, 'note', text(t, 'Note')),

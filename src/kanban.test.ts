@@ -49,6 +49,14 @@ test('a kanban list maps each phased project to its phases and current one; a bo
   assert.equal(old.updated, '')
 })
 
+test('a kanban list carries sizes only when the CLI says true, and each card keeps its size', () => {
+  const on = mapKanban({ updated: 'u', sizes: true, cards: [card('web-1', { size: 'M' })] })
+  assert.equal(on.sizes, true)
+  assert.equal(on.cards[0].size, 'M')
+  for (const sizes of [false, 'true', 1, null, undefined])
+    assert.equal('sizes' in mapKanban({ updated: 'u', sizes, cards: [] }), false, String(sizes))
+})
+
 test('projects named constructor and __proto__ map as plain keys', () => {
   const json = JSON.parse(
     '{"updated":"u","cards":[],"projects":{"constructor":{"phases":[{"n":1,"name":"A"}],"current":1},"__proto__":{"phases":[{"n":1,"name":"B"}],"current":1}}}',

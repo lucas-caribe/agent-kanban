@@ -92,6 +92,13 @@
   --st-archived: #868991;
   --you: #3c6fe0;
   --danger: var(--st-blocked);
+  /* The sizes, calm to hot: a status colour where one has the hue, and teal and orange at the status
+     colours' OKLCH lightness and chroma. */
+  --size-xs: #0b8e87;
+  --size-s: var(--st-done);
+  --size-m: var(--st-progress);
+  --size-l: #c15d11;
+  --size-xl: var(--st-blocked);
   /* A solid green button: dark enough for white text. */
   --success: color-mix(in srgb, var(--st-done) 88%, #000);
 
@@ -149,6 +156,8 @@ html.dark {
   --st-done: #4fb57d;
   --st-archived: #646873;
   --you: #7ea3ff;
+  --size-xs: #2fbbb2;
+  --size-l: #ed8b51;
   --success: color-mix(in srgb, var(--st-done) 70%, #000);
   color-scheme: dark;
 }
@@ -988,6 +997,45 @@ kbd {
   stroke-width: 1.7;
 }
 
+/* A card's size: a pill in its colour, at the right end of the line (the last item). */
+.m-size {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sz) 15%, transparent);
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+
+html.dark .m-size {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.m-size[data-size='XS'] {
+  --sz: var(--size-xs);
+}
+.m-size[data-size='S'] {
+  --sz: var(--size-s);
+}
+.m-size[data-size='M'] {
+  --sz: var(--size-m);
+}
+.m-size[data-size='L'] {
+  --sz: var(--size-l);
+}
+.m-size[data-size='XL'] {
+  --sz: var(--size-xl);
+}
+
 .more {
   display: flex;
   align-items: center;
@@ -1709,6 +1757,61 @@ html:has(.surface-sidebar) {
 
 .ref-link:hover .m-text {
   text-decoration-color: currentColor;
+}
+
+/* The Size row: the card's pill (or Set size) and a chevron, opening the size menu. */
+.size-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.size-pick:hover,
+.size-pick[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.size-pick.is-none {
+  color: var(--fg-2);
+}
+
+.size-pick .m-size {
+  margin-left: 0;
+}
+
+.size-pick svg.i {
+  width: 12px;
+  height: 12px;
+  color: var(--fg-2);
+}
+
+/* The size menu shows each size as its pill; the option's label stays for screen readers. */
+#size-list .menu-icon {
+  width: auto;
+  height: auto;
+}
+
+#size-list .menu-icon .m-size {
+  margin-left: 0;
+}
+
+#size-list .menu-icon + .menu-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#size-list .menu-check {
+  margin-left: auto;
 }
 
 .prop-top {

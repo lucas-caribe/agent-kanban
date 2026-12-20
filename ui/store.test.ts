@@ -1862,3 +1862,68 @@ test("the page's own move to Archived shows the write's card until a newer archi
   await store.load()
   assert.deepEqual(statuses('web-1'), ['pending'])
 })
+
+test('sizes: the list turns them on, and the size menu sets or clears the open card size', async () => {
+  const sent: unknown[] = []
+  let sizes = false
+  let c = card('web-1', 'pending', { size: 'M' })
+  const api: Api = {
+    request: async (name, input: any) => {
+      if (name === 'kanban.list')
+        return { updated: 'u', mtime: 1, cards: [c], board: B, ...(sizes ? { sizes: true } : {}) }
+      if (name === 'kanban.show') return { card: c }
+      sent.push([name, input])
+      c = { ...c, size: input.size || null }
+      return { card: c, mtime: 2 }
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  assert.equal(store.state.sizes, false)
+  // Sizes off: the menu writes nothing.
+  assert.equal(await store.setSize('S'), false)
+  sizes = true
+  await store.load()
+  assert.equal(store.state.sizes, true)
+  // The size the card has already, or one the board does not take, writes nothing.
+  assert.equal(await store.setSize('M'), false)
+  assert.equal(await store.setSize('XXL' as any), false)
+  assert.equal(await store.setSize('S'), true)
+  assert.equal(store.state.detail?.size, 'S')
+  assert.equal(await store.setSize(''), true)
+  assert.equal(store.state.detail?.size, null)
+  assert.deepEqual(sent, [
+    ['kanban.setSize', { id: 'web-1', size: 'S', board: B.file }],
+    ['kanban.setSize', { id: 'web-1', size: '', board: B.file }],
+  ])
+  sizes = false
+  await store.load()
+  assert.equal(store.state.sizes, false)
+})
+
+test('a size write runs one at a time and marks the detail pending while it runs', async () => {
+  const gate = deferred<void>()
+  const sent: unknown[] = []
+  const c = card('web-1', 'pending')
+  const api: Api = {
+    request: async (name, input: any) => {
+      if (name === 'kanban.list')
+        return { updated: 'u', mtime: 1, cards: [c], board: B, sizes: true }
+      if (name === 'kanban.show') return { card: c }
+      sent.push([name, input])
+      await gate.promise
+      return { card: { ...c, size: input.size }, mtime: 2 }
+    },
+  }
+  const store = createStore(api)
+  await store.load()
+  await store.open('web-1')
+  const first = store.setSize('L')
+  assert.equal(store.state.pending, 'size')
+  assert.equal(await store.setSize('XS'), false)
+  gate.resolve()
+  assert.equal(await first, true)
+  assert.equal(store.state.pending, null)
+  assert.deepEqual(sent, [['kanban.setSize', { id: 'web-1', size: 'L', board: B.file }]])
+})

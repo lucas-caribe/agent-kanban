@@ -13,11 +13,13 @@ import {
   progress as progressOf,
   projectHue,
   SEND_EXTRA_MAX,
+  SIZES,
   STATUS_LABEL,
   STATUS_SHORT,
   TABS,
   unmetDeps,
   type Card,
+  type CardSize,
   type Phase,
   type PhaseChoice,
   type PhaseStep,
@@ -178,6 +180,24 @@ export function modelTag(model: string | null): string {
   return `<span class="m-model" title="${esc(who)}">${esc(model)}</span>`
 }
 
+/** A size as a pill in its colour (`.m-size` in ui/app.css); `attrs` are trusted markup. */
+const sizePill = (size: CardSize, attrs: string) =>
+  `<span class="m-size" data-size="${size}"${attrs}>${size}</span>`
+
+/** A card's size on its line; nothing for a card without one, or with a size the pages do not know. */
+export function sizeTag(size: CardSize | null | undefined): string {
+  return size && SIZES.includes(size) ? sizePill(size, ` title="Size ${size}"`) : ''
+}
+
+/** The detail's size menu: the five sizes as their pills, then No size (the value ''). Each pill is
+ * hidden from screen readers, which read the option's label (ui/app.css hides it from sight). */
+export function sizeMenuGroups(): MenuGroup[] {
+  return [
+    { items: SIZES.map((s) => ({ value: s, label: s, icon: sizePill(s, ' aria-hidden="true"') })) },
+    { items: [{ value: '', label: 'No size' }] },
+  ]
+}
+
 const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
 
 /** A live session's state: a dot and a word. Nothing for a closed session, or one whose state is
@@ -200,13 +220,19 @@ export function depsChip(all: readonly Card[], c: Card): string {
 }
 
 /** What a card's line shows besides its own fields: its project, its phase in the all-phases view,
- * and the live state of its sessions. */
-export type MetaOpts = { project?: boolean; phases?: readonly Phase[]; live?: LiveSessions }
+ * the live state of its sessions, and its size while sizes are on. */
+export type MetaOpts = {
+  project?: boolean
+  phases?: readonly Phase[]
+  live?: LiveSessions
+  sizes?: boolean
+}
 
 /** The line under a title: project, ref, model, the live state of the session the card is on, a
- * red deps chip while a dependency is not done, and the repo. */
+ * red deps chip while a dependency is not done, the repo, and the size. */
 export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
-  // The repo goes last: it is the one item that gives way (ellipsis) when the line is full.
+  // The repo comes after the other items: it is the one that gives way (ellipsis) when the line is
+  // full. The size follows it, at the right end of the last line.
   const items = [
     opts.project !== false ? projectTag(c.project) : '',
     opts.phases && c.phase != null ? phaseTag(c.phase, opts.phases) : '',
@@ -219,6 +245,7 @@ export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): st
     c.repo
       ? `<span class="m-item m-repo" title="Repo ${esc(c.repo)}">${ICON.repo}<span class="m-text">${esc(c.repo)}</span></span>`
       : '',
+    opts.sizes ? sizeTag(c.size) : '',
   ].filter(Boolean)
   return items.length ? `<span class="meta">${items.join('')}</span>` : ''
 }
@@ -280,6 +307,7 @@ export type ColumnOpts = {
   /** Set in the all-phases view: each card shows its phase. */
   phases?: readonly Phase[]
   live?: LiveSessions
+  sizes?: boolean
   openId: string | null
   /** A dropped card whose write is running, shown first. */
   pendingId?: string | null
@@ -318,6 +346,7 @@ export function columnHtml(
         project: opts.project,
         phases: opts.phases,
         live: opts.live,
+        sizes: opts.sizes,
         open: c.id === opts.openId,
         pending: true,
       }),
@@ -327,6 +356,7 @@ export function columnHtml(
         project: opts.project,
         phases: opts.phases,
         live: opts.live,
+        sizes: opts.sizes,
         open: c.id === opts.openId,
       }),
     ),
@@ -653,7 +683,7 @@ export function emptyHtml(tab: Tab | null, query: string): string {
 export type DetailState = {
   busy: boolean
   /** The write in flight, so its button shows the spinner. */
-  pending: 'move' | 'note' | 'close' | null
+  pending: 'move' | 'size' | 'note' | 'close' | null
   noteDraft: string
   /** `Ctrl` or `⌘`, for the key hints. */
   mod: string
@@ -662,6 +692,8 @@ export type DetailState = {
   statuses: readonly Status[]
   /** The phases of the card's project, so the Phase row names the phase. */
   phases?: readonly Phase[]
+  /** Sizes are on: the Size row shows the card's size and opens the size menu. */
+  sizes?: boolean
   /** Send to agent: offered on a card of a board the worker resolved. */
   canSend: boolean
   /** The board's file: with the card id and the note's index, the key of its rendered Markdown. */
@@ -1080,6 +1112,15 @@ const phaseLabel = (n: number, phases: readonly Phase[]): string => {
   return name ? `${n} · ${name}` : String(n)
 }
 
+/** The Size row's button: the card's size, or Set size, opening the size menu (ui/menu.ts). */
+function sizeButton(c: Card, s: DetailState): string {
+  const size = c.size && SIZES.includes(c.size) ? c.size : null
+  const shown = size ? sizePill(size, ' aria-hidden="true"') : '<span>Set size</span>'
+  // Never disabled, so it keeps focus through its own write: while a write runs it opens no menu.
+  const saving = s.pending === 'size'
+  return `<button class="size-pick${size ? '' : ' is-none'}" type="button" id="size-pick" data-menu="size" aria-haspopup="listbox" aria-expanded="false" aria-label="Size: ${size ?? 'none'}" title="Change the size"${saving ? ' aria-busy="true"' : ''}>${saving ? spinner : ''}${shown}${ICON.chevron}</button>`
+}
+
 const prop = (name: string, value: string, top = false) =>
   `<div class="prop${top ? ' prop-top' : ''}"><dt>${name}</dt><dd>${value}</dd></div>`
 
@@ -1117,6 +1158,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       ? prop('Phase', `<span class="m-text">${esc(phaseLabel(c.phase, s.phases ?? []))}</span>`)
       : '',
     c.model ? prop('Done by', modelTag(c.model)) : '',
+    s.sizes ? prop('Size', sizeButton(c, s)) : '',
     c.ref ? prop('Ref', refHtml(c.ref)) : '',
     c.repo
       ? prop(
