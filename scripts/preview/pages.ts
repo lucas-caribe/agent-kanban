@@ -1589,6 +1589,23 @@ export function renderPages(cssUrl: string): Page[] {
       'Set size',
       sidebar({ cards: sizedCards, sizes: true, detail: d(sizedCards[5], { sizes: true }) }),
     ),
+    // A size saving under a typed note: Add note keeps its filled look.
+    page(
+      'sizes-detail-saving-draft',
+      360,
+      700,
+      'has-draft',
+      sidebar({
+        cards: sizedCards,
+        sizes: true,
+        detail: d(sizedCards[3], {
+          sizes: true,
+          busy: true,
+          pending: 'size',
+          noteDraft: 'Checked on staging',
+        }),
+      }),
+    ),
     page(
       'sizes-detail-saving',
       360,

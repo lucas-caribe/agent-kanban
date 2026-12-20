@@ -1001,6 +1001,13 @@ test('with sizes on, the detail has a Size row whose button opens the size menu;
   assert.match(sizing, /class="btn outline close-card"[^>]*disabled/)
   assert.match(sizing, /id="note-draft"[^>]*disabled/)
   assert.ok(noting.startsWith('<article class="detail"'))
+  // Add note says whether it has a draft to send, so a size write keeps its filled look (ui/app.css).
+  const drafted = detailHtml([sized], sized, { ...on, busy: true, pending: 'size', noteDraft: 'x' })
+  assert.match(
+    drafted,
+    /<button class="btn primary has-draft" type="button" data-action="note" disabled>/,
+  )
+  assert.match(sizing, /<button class="btn primary" type="button" data-action="note" disabled>/)
   assert.ok(detailHtml([sized], sized, on).startsWith('<article class="detail"'))
 })
 

@@ -1178,7 +1178,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       grow(t as HTMLTextAreaElement)
       // Only the Add note button depends on the draft; a full redraw per key is not needed.
       const add = document.querySelector<HTMLButtonElement>('[data-action="note"]')
-      if (add) add.disabled = store.busy || !t.value.trim()
+      if (add) {
+        add.disabled = store.busy || !t.value.trim()
+        add.classList.toggle('has-draft', !!t.value.trim())
+      }
     }
   })
 

@@ -1799,6 +1799,12 @@ html:has(.surface-sidebar) {
   opacity: 1;
 }
 
+/* Add note with a draft stays the filled button it was, not the one with nothing to send. */
+.detail.is-sizing .btn.primary.has-draft:disabled {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
 /* The size menu shows each size as its pill; the option's label stays for screen readers. */
 #size-list .menu-icon {
   width: auto;
