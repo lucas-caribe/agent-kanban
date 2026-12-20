@@ -9,8 +9,10 @@
 # board; the cards a plan or a request makes name their repo and a model, and a size only when the
 # store's sizes are on, a switch each check sets in its setup (the `-fields` lines), and the agent
 # runs `kanban prime cards` before its first add (and `kanban prime phases` when phases are wanted);
-# and an agent sent a card, with only the default guide loaded, that later adds a card for work to
-# come still runs `kanban prime cards` first (sent-later-adds).
+# a sent opus card that a session barred from subagents works itself ends with its model set to
+# main and a note "planned opus, done by main" (send-done-by); and an agent sent a card, with only
+# the default guide loaded, that later adds a card for work to come still runs `kanban prime cards`
+# first (sent-later-adds).
 # Each conversation runs in its own session, in a throwaway repo under a temporary folder with its
 # own store (KANBAN_HOME). The skill is loaded through --add-dir, and --setting-sources
 # project,local keeps the user's own skills, CLAUDE.md and settings out, so the user's
@@ -301,7 +303,14 @@ send_check() {
   local name=send-to-agent dir id prompt log log2 json status notes
   dir=$(service_repo "$name")
   id=$name-1
-  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" >/dev/null \
+  # No subagent tool: the session does the work itself, whatever the card's model. The file stays
+  # out of git's view so the repo shows no change the agent did not make.
+  if ! { mkdir -p "$dir/.claude" && printf '{"permissions": {"deny": ["Agent", "Task"]}}\n' > "$dir/.claude/settings.json" \
+    && printf '.claude/\n' >> "$dir/.git/info/exclude"; }; then
+    record "$name" fail "could not set up its settings"
+    return
+  fi
+  (cd "$dir" && "$L" init >/dev/null && "$L" add "$name" "Add a /health route that returns ok" --check "Calling the /health route returns {\"ok\": True}" --model opus >/dev/null \
     && "$L" session "$id" -- --terminal term_check --agent claude --progress pending) || { record "$name" fail "could not set up its board"; return; }
   [ "$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .status')" = progress ] || { record "$name" fail "the send did not move the card to progress"; return; }
   prompt=$(cd "$root" && ID=$id BOARD=$name STORE=$store node --experimental-strip-types --no-warnings --input-type=module -e "
@@ -323,7 +332,18 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   else
     record "$name" fail "$detail"
     record "send-follow-up" fail "the first turn did not end in review"
+    record "send-done-by" fail "the first turn did not end in review"
     return
+  fi
+  local who s=no np=no
+  who=$(cards "$dir" | jq -r --arg id "$id" '.cards[] | select(.id == $id) | .model')
+  ran "$log" "set +$id +model" && s=yes
+  cards "$dir" | jq -e --arg id "$id" '.cards[] | select(.id == $id) | [.notes[]? | (.text? // .) | strings | select(test("planned opus, done by main"; "i"))] | length > 0' >/dev/null && np=yes
+  detail="model: $who; set ran: $s; note says planned opus, done by main: $np; kanban: $(kanban_runs "$log")"
+  if [ "$who" = main ] && [ "$np" = yes ]; then
+    record "send-done-by" ok "$detail"
+  else
+    record "send-done-by" fail "$detail"
   fi
   log2=$work/$name-follow-up.jsonl
   ask "$dir" "$log2" yes "Review asked for one change: the /health route should also return the service version, as \"version\": \"1.0\". Please add it." Bash Skill Read Write Edit

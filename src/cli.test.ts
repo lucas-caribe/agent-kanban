@@ -741,6 +741,8 @@ test(
       'look for a card on it before you investigate',
       'Never go from progress straight to done',
       "only when the card's check holds",
+      'if the card\'s model did not do the work, end that note with "planned <model>, done by <who>"',
+      'set <id> model <who> (main for yourself, you for the user; this set needs no prime cards)',
       "Who does the work, from the card's model",
       'hand it to one subagent on that model',
       'Never move, note or close a card that was not named to you or added by you in this conversation',
@@ -761,7 +763,7 @@ test(
     // How to write a card and the phase commands are in the parts, not in the guide.
     for (const words of [
       `${launcher} add`,
-      `${launcher} set`,
+      `${launcher} set <id> <field>`,
       `${launcher} init`,
       `${launcher} phase`,
       '--repo',
@@ -783,7 +785,7 @@ test(
       .join('~/.local/share/agent-kanban/bin/kanban')
       .split(root)
       .join('~/Documents/x')
-    assert.ok(real.length < 5600, `${real.length} characters`)
+    assert.ok(real.length < 5800, `${real.length} characters`)
     // --board is not needed and changes nothing; -h prints its usage line.
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime']).code, 0)
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime', 'cards']).code, 0)
