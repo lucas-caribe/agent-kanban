@@ -900,9 +900,9 @@ kbd {
   font-weight: 400;
 }
 
-/* The two lines under a title, on every card: who works it and how it stands (model, live session,
-   deps), then what it points at (project, phase, ref, repo) with the size at the right end. Neither
-   wraps, so a card's height depends only on its title. */
+/* The two lines under a title, on every card: who works it and how it stands (model, deps, live
+   session), then what it points at (project, phase, ref, repo) with the size at the right end.
+   Neither wraps, so a card's height depends only on its title. */
 .meta {
   display: flex;
   flex-direction: column;
@@ -923,27 +923,30 @@ kbd {
   overflow: hidden;
 }
 
-/* A full line gives way one item at a time, each down to its minimum before the next starts. On the
-   first line the model goes first, then the chips. On the second, the repo, then the ref (never
-   wider than half the line), then the phase, each down to its icon and an ellipsis. The size never
-   gives way. The shrink factors are orders of magnitude apart: with closer ones, the next item would
-   lose a fraction of a pixel and show an ellipsis too. The full values stay in the titles and the
-   card's detail. */
+/* The first line never cuts a chip: one that does not fit drops whole onto a second row, which the
+   line's height hides, the live chip before the deps chip. The model starts at its minimum and grows
+   into the room the chips leave, so it gives way first, with an ellipsis. The full values stay in
+   the titles and the card's detail. */
+.meta-line:first-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
 .meta-line .m-model {
-  flex: 0 10000 auto;
+  flex: 1 1 16px;
   min-width: 16px;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.meta-line :is(.m-you, .m-agent, .m-deps) {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
+/* The second line gives way one item at a time, each down to its minimum before the next starts:
+   the repo, then the ref (never wider than half the line), then the phase, each down to its icon and
+   an ellipsis. The size never gives way. The shrink factors are orders of magnitude apart: with
+   closer ones, the next item would lose a fraction of a pixel and show an ellipsis too.
 
-/* On a card the project tag is its colour square: the card's id names the project, and the tag's
+   On a card the project tag is its colour square: the card's id names the project, and the tag's
    title holds its name. */
 .meta-line .m-project {
   flex: none;

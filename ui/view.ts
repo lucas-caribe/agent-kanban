@@ -229,12 +229,12 @@ export type MetaOpts = {
 }
 
 /** The two lines under a title, on every card, empty or not, so that a card's height depends only
- * on its title. The first says who works the card and how it stands: the model, the live state of
- * the session the card is on, and a red deps chip while a dependency is not done. The second says
+ * on its title. The first says who works the card and how it stands: the model, a red deps chip
+ * while a dependency is not done, and the live state of the session the card is on. The second says
  * what it points at: project, phase, ref and repo, with the size at its right end. Neither line
  * wraps: ui/app.css sets the order in which items give way. */
 export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
-  const who = [modelTag(c.model), agentChip(liveSession(c, opts.live)), depsChip(all, c)]
+  const who = [modelTag(c.model), depsChip(all, c), agentChip(liveSession(c, opts.live))]
   const where = [
     opts.project !== false ? projectTag(c.project) : '',
     opts.phases && c.phase != null ? phaseTag(c.phase, opts.phases) : '',
