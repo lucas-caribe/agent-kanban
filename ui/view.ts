@@ -1134,10 +1134,9 @@ export function findBarHtml(query: string, mod: string): string {
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
-  // A write disables the other write controls while it runs, except a size write: it is quick, its
-  // own button shows it, and the store drops any other write until it is done.
-  const locked = s.busy && s.pending !== 'size'
-  const writes = locked ? ' disabled' : ''
+  // A write disables the other write controls while it runs: the store takes one at a time. A size
+  // write takes a moment, so they keep their look then (`.is-sizing` in ui/app.css).
+  const writes = s.busy ? ' disabled' : ''
   // Send to agent sits in the header, in reach however long the notes run; it opens the send dialog.
   const sendBtn =
     s.canSend && !finished(c.status)
@@ -1195,7 +1194,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       ? `<div class="verdict">${ICON.checkCircle}<div class="verdict-body"><div class="verdict-label">Completed</div>${c.verdict ? `<div class="verdict-text md">${md('verdict', c.verdict)}</div>` : ''}</div></div>`
       : ''
 
-  const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${locked || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
+  const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
   const notes = c.notes.length
     ? `<ol class="timeline">${c.notes
         .map(
@@ -1210,7 +1209,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     ? ''
     : `<button class="btn outline close-card" type="button" data-action="start-close" aria-haspopup="dialog"${writes}>${ICON.checkCircle}Close card</button>`
 
-  return `<article class="detail" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
+  return `<article class="detail${s.pending === 'size' ? ' is-sizing' : ''}" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
 }
 
 /** The detail while its card loads: same frame, placeholder lines. */

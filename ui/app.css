@@ -1791,6 +1791,14 @@ html:has(.surface-sidebar) {
   color: var(--fg-2);
 }
 
+/* While a size saves, the controls its write holds disabled keep their look: it takes a moment, and
+   the rest of the card stays still. */
+.detail.is-sizing .choice:disabled,
+.detail.is-sizing .btn:disabled,
+.detail.is-sizing .input:disabled {
+  opacity: 1;
+}
+
 /* The size menu shows each size as its pill; the option's label stays for screen readers. */
 #size-list .menu-icon {
   width: auto;
