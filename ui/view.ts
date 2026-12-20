@@ -1134,7 +1134,10 @@ export function findBarHtml(query: string, mod: string): string {
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
-  const writes = s.busy ? ' disabled' : ''
+  // A write disables the other write controls while it runs, except a size write: it is quick, its
+  // own button shows it, and the store drops any other write until it is done.
+  const locked = s.busy && s.pending !== 'size'
+  const writes = locked ? ' disabled' : ''
   // Send to agent sits in the header, in reach however long the notes run; it opens the send dialog.
   const sendBtn =
     s.canSend && !finished(c.status)
@@ -1192,7 +1195,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
       ? `<div class="verdict">${ICON.checkCircle}<div class="verdict-body"><div class="verdict-label">Completed</div>${c.verdict ? `<div class="verdict-text md">${md('verdict', c.verdict)}</div>` : ''}</div></div>`
       : ''
 
-  const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
+  const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary" type="button" data-action="note"${locked || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
   const notes = c.notes.length
     ? `<ol class="timeline">${c.notes
         .map(

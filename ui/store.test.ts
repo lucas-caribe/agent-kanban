@@ -616,6 +616,39 @@ test('a board read started before a refused close does not put the old card back
   assert.equal(store.state.closing?.rev, 'r2')
 })
 
+test("a list reload keeps the open card's linked cards until its own read answers", async () => {
+  const dep = {
+    id: 'web-9',
+    title: 'Done dep',
+    status: 'done' as Status,
+    why: null,
+    delivery: 'delivered' as const,
+    warning: null,
+  }
+  const c = card('web-1', 'review', { deps: ['web-9'], linkCards: [dep] })
+  const show = deferred<{ card: Card }>()
+  let reads = 0
+  const store = createStore({
+    request: async (name) => {
+      if (name === 'kanban.list') {
+        const { linkCards: _links, ...listed } = c
+        return { updated: 'u', mtime: 1, cards: [listed], board: B }
+      }
+      if (name === 'kanban.show') return reads++ ? show.promise : { card: c }
+      throw new Error(name)
+    },
+  })
+  await store.load()
+  await store.open('web-1')
+  assert.deepEqual(store.state.detail?.linkCards, [dep])
+  // The reload answers before the card's own read: the dep stays as it was read.
+  await store.load()
+  assert.deepEqual(store.state.detail?.linkCards, [dep])
+  show.resolve({ card: { ...c, linkCards: [{ ...dep, title: 'Renamed dep' }] } })
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(store.state.detail?.linkCards?.[0].title, 'Renamed dep')
+})
+
 test("a list reload keeps the open card's definition from one revision until a full read replaces it", async () => {
   let c = card('web-1', 'review', { rev: 'r1', check: 'Old check' })
   let failShow = false

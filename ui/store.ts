@@ -272,7 +272,8 @@ export function createStore(
       if (fresh) {
         // The list never carries the long fields: the open card keeps its whole definition (title, check,
         // description and rev) from one revision, the one its own read answered, until the next read replaces it.
-        // The rest (status, notes, sessions) comes from the list.
+        // So do the cards it names (linkCards), which only its own read carries: a done dep keeps its
+        // row. The rest (status, notes, sessions) comes from the list.
         const prev = state.detail?.id === fresh.id ? state.detail : null
         state.detail = prev
           ? {
@@ -281,6 +282,7 @@ export function createStore(
               check: prev.check,
               description: prev.description,
               rev: prev.rev,
+              ...(prev.linkCards ? { linkCards: prev.linkCards } : {}),
             }
           : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)

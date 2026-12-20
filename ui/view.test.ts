@@ -993,6 +993,18 @@ test('with sizes on, the detail has a Size row whose button opens the size menu;
   assert.ok(!/id="size-pick"[^>]*disabled/.test(saving))
   const noting = detailHtml([sized], sized, { ...on, busy: true, pending: 'note' })
   assert.ok(!/id="size-pick"[^>]*aria-busy/.test(noting))
+  // A size write leaves the other write controls as they are, so nothing else on the card changes.
+  const drafted = { ...on, noteDraft: 'x' }
+  assert.equal(
+    detailHtml([sized], sized, { ...drafted, busy: true, pending: 'size' }).replace(
+      /<button class="size-pick[^]*?<\/button>/,
+      '',
+    ),
+    detailHtml([sized], sized, drafted).replace(/<button class="size-pick[^]*?<\/button>/, ''),
+  )
+  assert.ok(
+    detailHtml([sized], sized, { ...drafted, busy: true, pending: 'note' }).includes(' disabled'),
+  )
 })
 
 test('the size menu offers the five sizes as pills, smallest first, then No size', () => {
