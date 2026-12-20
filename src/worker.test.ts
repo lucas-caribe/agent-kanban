@@ -270,6 +270,66 @@ else if (a[0] === 'show') { console.error('kanban: no card ' + a[1]); process.ex
   await worker.deactivate()
 })
 
+test("sizes: the list carries the store's switch, which moves the mtime, and kanban.setSize runs set <id> size", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-s-'))
+  const file = register(dir)
+  const log = join(dir, 'calls.json')
+  const settings = join(STORE, '.settings.json')
+  // A stand-in CLI: records each call's argv, answers list (with the store's switch) and show.
+  writeFileSync(
+    CLI,
+    `#!/usr/bin/env node
+const fs = require('fs'); const a = process.argv.slice(2)
+const calls = fs.existsSync(${JSON.stringify(log)}) ? JSON.parse(fs.readFileSync(${JSON.stringify(log)})) : []
+calls.push(a); fs.writeFileSync(${JSON.stringify(log)}, JSON.stringify(calls))
+const on = fs.existsSync(${JSON.stringify(settings)}) && JSON.parse(fs.readFileSync(${JSON.stringify(settings)})).sizes === true
+const card = { id: 'a-1', project: 'a', title: 't', status: 'pending', model: null, size: 'M', ref: null, repo: null, deps: [], check: null, parent: null, notes: [], verdict: null }
+if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', ...(on ? { sizes: true } : {}), cards: [card] }))
+else if (a[0] === 'show') console.log(JSON.stringify(card))
+`,
+  )
+  chmodSync(CLI, 0o755)
+  const worker = await mountWorker(stubbed, { host: hostAt(dir) })
+  try {
+    const off: any = await worker.request('kanban.list')
+    assert.equal('sizes' in off, false)
+    assert.equal(off.cards[0].size, 'M')
+    // Turning sizes on touches only the store's settings: the pages see a change and the next list
+    // is read again, not answered from the board file's cache.
+    writeFileSync(settings, JSON.stringify({ sizes: true }))
+    const later = new Date(Date.now() + 10_000)
+    utimesSync(settings, later, later)
+    assert.ok(statSync(settings).mtimeMs > statSync(file).mtimeMs)
+    assert.notEqual(((await worker.request('kanban.mtime')) as any).mtime, off.mtime)
+    const on: any = await worker.request('kanban.list')
+    assert.equal(on.sizes, true)
+    const board = on.board.file as string
+    const writes = () =>
+      JSON.parse(readFileSync(log, 'utf8')).filter((a: string[]) => a[0] === 'set')
+    await worker.request('kanban.setSize', { id: 'a-1', size: 'L', board })
+    await worker.request('kanban.setSize', { id: 'a-1', size: '', board })
+    assert.deepEqual(writes(), [
+      ['set', 'a-1', 'size', 'L'],
+      ['set', 'a-1', 'size', ''],
+    ])
+    for (const size of ['xs', 'XXL', ' M', 5, null])
+      await assert.rejects(
+        () => worker.request('kanban.setSize', { id: 'a-1', size: size as any, board }),
+        /Size must be one of XS, S, M, L, XL/,
+      )
+    await assert.rejects(
+      () =>
+        worker.request('kanban.setSize', { id: 'a-1', size: 'S', board: join(STORE, 'x.json') }),
+      /Unknown board/,
+    )
+    assert.equal(writes().length, 2)
+    assert.equal(worker.posts.filter((p) => p.event === 'kanban.changed').length, 2)
+  } finally {
+    unlinkSync(settings)
+    await worker.deactivate()
+  }
+})
+
 test('the CLI runs without the Orca session variables of the process the worker runs in', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-env-'))
   register(dir)

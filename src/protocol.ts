@@ -3,6 +3,9 @@ export {}
 
 export type Status = 'pending' | 'progress' | 'review' | 'blocked' | 'done' | 'archived'
 
+/** A card's t-shirt size, smallest first (the CLI's SIZES). */
+export type CardSize = 'XS' | 'S' | 'M' | 'L' | 'XL'
+
 export interface Note {
   at: string
   text: string
@@ -74,6 +77,8 @@ export interface Card {
   description?: string | null
   status: Status
   model: string | null
+  /** Absent from a CLI older than sizes. */
+  size?: CardSize | null
   ref: string | null
   repo: string | null
   deps: string[]
@@ -219,6 +224,8 @@ declare module 'orca' {
       output: {
         updated: string
         projects?: Record<string, ProjectPhases>
+        /** Sizes are on for every board of the store (`kanban sizes on`); absent when off. */
+        sizes?: true
         cards: Card[]
         archive: ArchiveSummary
         mtime: number
@@ -240,6 +247,11 @@ declare module 'orca' {
     // The writes name the board they target (a `file` the worker gave); any other path is refused.
     /** `kanban move <id> <status>`; answers the card as it is after the write. */
     'kanban.move': { input: { id: string; status: Status; board: string }; output: WriteResult }
+    /** `kanban set <id> size <size>`; an empty size clears it. Answers the card as it is after the write. */
+    'kanban.setSize': {
+      input: { id: string; size: CardSize | ''; board: string }
+      output: WriteResult
+    }
     /** `kanban note <id> <text>`. The text reaches the CLI verbatim. */
     'kanban.note': { input: { id: string; text: string; board: string }; output: WriteResult }
     /** `kanban close <id> [<verdict>]`: appends the verdict, if any (it may be blank), and moves the card to done.

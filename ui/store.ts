@@ -1,8 +1,16 @@
 // The state both surfaces share and every call they make to the worker (src/worker.ts): load,
-// open a card, the move, note and close writes, and a card dropped on another column of the tab.
+// open a card, the move, size, note and close writes, and a card dropped on another column of the tab.
 // No DOM here, so the tests drive it in Node.
 import { oneAtATime } from './gate'
-import { byId, STATUSES, type Card, type ProjectPhases, type Status } from './model'
+import {
+  byId,
+  SIZES,
+  STATUSES,
+  type Card,
+  type CardSize,
+  type ProjectPhases,
+  type Status,
+} from './model'
 import {
   applyStatus,
   mergeLive,
@@ -40,7 +48,7 @@ export type Api = {
  * gave up sooner would show a timeout while the worker went on, and a resend would start a second agent. */
 export const SEND_TIMEOUT_MS = 120_000
 
-export type WriteKind = 'move' | 'note' | 'close'
+export type WriteKind = 'move' | 'size' | 'note' | 'close'
 
 /** What one write did: `wrote` once the CLI took it, `reloaded` once the board was read after it. */
 type Done = { wrote: boolean; reloaded: boolean }
@@ -70,6 +78,8 @@ export type State = {
   updated: string
   /** The board's phases, for each project that has them. */
   projects: Record<string, ProjectPhases>
+  /** Sizes are on for every board (`kanban sizes on`): the cards show theirs and the detail edits it. */
+  sizes: boolean
   mtime: number
   loading: boolean
   error: string
@@ -183,6 +193,7 @@ export function createStore(
     archivedStamp: '',
     updated: '',
     projects: {},
+    sizes: false,
     mtime: 0,
     loading: false,
     error: '',
@@ -255,12 +266,14 @@ export function createStore(
       state.statuses = answer.statuses?.length ? answer.statuses : STATUSES
       state.updated = String(answer.updated ?? '')
       state.projects = answer.projects ?? {}
+      state.sizes = answer.sizes === true
       state.mtime = answer.mtime
       const fresh = state.openId ? byId(answer.cards, state.openId) : undefined
       if (fresh) {
         // The list never carries the long fields: the open card keeps its whole definition (title, check,
         // description and rev) from one revision, the one its own read answered, until the next read replaces it.
-        // The rest (status, notes, sessions) comes from the list.
+        // So do the cards it names (linkCards), which only its own read carries: a done dep keeps its
+        // row. The rest (status, notes, sessions) comes from the list.
         const prev = state.detail?.id === fresh.id ? state.detail : null
         state.detail = prev
           ? {
@@ -269,6 +282,7 @@ export function createStore(
               check: prev.check,
               description: prev.description,
               rev: prev.rev,
+              ...(prev.linkCards ? { linkCards: prev.linkCards } : {}),
             }
           : { ...fresh, check: fresh.check ?? null, description: fresh.description ?? null }
         void read(fresh.id, false)
@@ -749,6 +763,15 @@ export function createStore(
         return Promise.resolve(false)
       }
       return write('move', 'kanban.move', { id: c.id, status, board: b }).then((d) => d.wrote)
+    },
+    /** The size menu: sets the open card's size, or clears it (''). */
+    setSize(size: CardSize | ''): Promise<boolean> {
+      const c = state.detail
+      const b = state.board?.file
+      if (!c || !b || !state.sizes || (c.size ?? '') === size || gate.busy)
+        return Promise.resolve(false)
+      if (size !== '' && !SIZES.includes(size)) return Promise.resolve(false)
+      return write('size', 'kanban.setSize', { id: c.id, size, board: b }).then((d) => d.wrote)
     },
     note(): Promise<boolean> {
       const c = state.detail

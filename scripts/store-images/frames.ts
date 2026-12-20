@@ -7,7 +7,7 @@ import { buildPrompt } from '../../src/send'
 import type { SendTarget } from '../../src/protocol'
 import { projectsOf, type Card } from '../../ui/model'
 import * as v from '../../ui/view'
-import { builders, detailBase, sendBase } from '../preview/pages'
+import { builders, detailBase, sendBase, sizeMenuOpen } from '../preview/pages'
 import { BOARD, PHASES, REPO, SHOWN_LAUNCHER, type Demo } from './demo'
 
 export const WIDTH = 1600
@@ -22,6 +22,8 @@ const url = (path: string) =>
   pathToFileURL(fileURLToPath(new URL(path, import.meta.url))).href.replace(/'/g, '%27')
 const ICON = url('../../images/icon.svg')
 const FRAME_CSS = url('./frame.css')
+const STILL =
+  '<style>*,::before,::after{animation:none!important;transition:none!important}</style>'
 
 /** The page, once, in an iframe of `vw` by `vh` CSS pixels drawn at `scale`, inside a clipped box at
  * (left, top) that may reach past the frame's edge: what is cut off there is cropped by the frame. */
@@ -32,7 +34,9 @@ function panel(
   view: { vw: number; vh: number; scale: number },
 ): string {
   const file = `${c.name}-${c.pages.length + 1}.html`
-  c.pages.push({ file, html })
+  // A still shows the page at rest: with no animation (a menu's fade in) the shot never catches one
+  // part way.
+  c.pages.push({ file, html: html.replace('</head>', () => `${STILL}</head>`) })
   return `<div class="panel" style="left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px"><iframe src="./${file}" width="${view.vw}" height="${view.vh}" style="transform:scale(${view.scale})" scrolling="no"></iframe></div>`
 }
 
@@ -233,6 +237,49 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
         page,
         { left: 100, top: 300, width: 1502, height: 760 },
         { vw: 1388, vh: 700, scale: 1.08 },
+      )
+    )
+  }),
+
+  sizes: image('sizes', (f, { demo, cssUrl }) => {
+    const { sidebar, tab } = builders(cssUrl)
+    const cards = web(demo.sized)
+    const board = tab({
+      cards,
+      info,
+      projects: projectsOf(demo.sized),
+      phases: phased(2),
+      sizes: true,
+    })
+    const web6 = cards.find((c) => c.id === 'web-6')!
+    const card = sidebar({
+      cards,
+      info,
+      projects: projectsOf(demo.sized),
+      phases: phased(2),
+      sizes: true,
+      detail: v.detailHtml(cards, web6, {
+        ...detailBase,
+        surface: 'sidebar',
+        phases: PHASES,
+        sizes: true,
+      }),
+    })
+    // The sidebar stands in front of the board's last columns, and both run off the bottom: the
+    // board's right edge stays behind the sidebar.
+    return (
+      headline('Every card sized, by the agent or by you', 'left:100px;top:82px;width:820px') +
+      panel(
+        f,
+        board,
+        { left: 100, top: 300, width: 1250, height: 760 },
+        { vw: 1388, vh: 700, scale: 1.08 },
+      ) +
+      panel(
+        f,
+        sizeMenuOpen(card, web6.size ?? ''),
+        { left: 1017, top: 70, width: 433, height: 960 },
+        { vw: 360, vh: 800, scale: 1.2028 },
       )
     )
   }),

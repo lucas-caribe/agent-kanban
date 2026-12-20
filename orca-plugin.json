@@ -39,6 +39,11 @@
       "path": "images/sidebar.webp",
       "alt": "The sidebar panel on the demo board lumen, project web: its three phase steps, phase 2's progress bar and the Active tab listing the cards in progress",
       "caption": "It follows whatever you're working on"
+    },
+    {
+      "path": "images/sizes.webp",
+      "alt": "The kanban tab on the demo board lumen with a size from XS to XL on each card, beside card web-6 in the sidebar with its size menu open on M",
+      "caption": "Every card sized, by the agent or by you"
     }
   ],
   "engines": {

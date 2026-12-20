@@ -6,6 +6,8 @@ import { withRev } from './rev'
 /** What `kanban list --json` prints; `projects` only on a board where a project has phases. */
 export interface KanbanJson {
   updated?: string | null
+  /** Whether sizes are on for every board of the store. */
+  sizes?: unknown
   cards: Card[]
   projects?: Record<string, { phases?: unknown; current?: unknown }>
   archive?: { counts?: unknown; repos?: unknown }
@@ -47,6 +49,7 @@ export function mapKanban(json: KanbanJson): {
   updated: string
   cards: Card[]
   projects?: Record<string, ProjectPhases>
+  sizes?: true
   archive: Omit<ArchiveSummary, 'stamp'>
 } {
   const cards = json.cards.map((c): Card => {
@@ -67,7 +70,9 @@ export function mapKanban(json: KanbanJson): {
   const projects: Record<string, ProjectPhases> = Object.fromEntries(entries)
   const updated = String(json.updated ?? '')
   const archive = mapSummary(json.archive)
+  // Only an explicit true turns sizes on, as in the CLI; off, the answer is as before sizes.
+  const sizes = json.sizes === true ? { sizes: true as const } : {}
   return Object.keys(projects).length
-    ? { updated, cards, projects, archive }
-    : { updated, cards, archive }
+    ? { updated, cards, projects, archive, ...sizes }
+    : { updated, cards, archive, ...sizes }
 }

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Card, Phase } from '../../ui/model'
+import type { Card, CardSize, Phase } from '../../ui/model'
 
 const CLI = fileURLToPath(new URL('../../cli/kanban', import.meta.url))
 /** Where a person's launcher lives; the throwaway store's path is shown as this. */
@@ -28,20 +28,51 @@ type Seed = {
   ref?: string
   deps?: string
   check?: string
+  /** Set after the terminal steps, so only the sizes image shows it. */
+  size: CardSize
   phase: number
 }
 // In card order: web-1 to web-19. Phases 1 and 2 hold the work so far; phase 3 is still empty.
 const SEEDS: Seed[] = [
-  { title: 'Project setup and CI', status: 'done', model: 'sonnet', ref: 'LUM-101', phase: 1 },
-  { title: 'Sign-in and sessions', status: 'done', model: 'opus', ref: 'LUM-108', phase: 1 },
-  { title: 'Note editor', status: 'done', model: 'opus', ref: 'LUM-112', phase: 1 },
-  { title: 'Note list and search', status: 'done', model: 'sonnet', ref: 'LUM-118', phase: 1 },
-  { title: 'Autosave for notes', status: 'done', model: 'sonnet', ref: 'LUM-121', phase: 1 },
+  {
+    title: 'Project setup and CI',
+    status: 'done',
+    model: 'sonnet',
+    ref: 'LUM-101',
+    size: 'M',
+    phase: 1,
+  },
+  {
+    title: 'Sign-in and sessions',
+    status: 'done',
+    model: 'opus',
+    ref: 'LUM-108',
+    size: 'L',
+    phase: 1,
+  },
+  { title: 'Note editor', status: 'done', model: 'opus', ref: 'LUM-112', size: 'L', phase: 1 },
+  {
+    title: 'Note list and search',
+    status: 'done',
+    model: 'sonnet',
+    ref: 'LUM-118',
+    size: 'M',
+    phase: 1,
+  },
+  {
+    title: 'Autosave for notes',
+    status: 'done',
+    model: 'sonnet',
+    ref: 'LUM-121',
+    size: 'S',
+    phase: 1,
+  },
   {
     title: 'Share a note with a read-only link',
     status: 'progress',
     model: 'opus',
     ref: 'LUM-142',
+    size: 'M',
     phase: 2,
   },
   {
@@ -50,16 +81,32 @@ const SEEDS: Seed[] = [
     model: 'opus',
     ref: 'LUM-150',
     check: 'edits made offline sync on reconnect without conflicts',
+    size: 'L',
     phase: 2,
   },
-  { title: 'Image paste in notes', status: 'review', model: 'sonnet', ref: 'LUM-151', phase: 2 },
-  { title: 'Onboarding checklist', status: 'review', model: 'sonnet', ref: 'LUM-155', phase: 2 },
+  {
+    title: 'Image paste in notes',
+    status: 'review',
+    model: 'sonnet',
+    ref: 'LUM-151',
+    size: 'S',
+    phase: 2,
+  },
+  {
+    title: 'Onboarding checklist',
+    status: 'review',
+    model: 'sonnet',
+    ref: 'LUM-155',
+    size: 'M',
+    phase: 2,
+  },
   {
     title: 'Search across all notes',
     status: 'pending',
     model: 'opus',
     ref: 'LUM-147',
     deps: 'web-9',
+    size: 'L',
     phase: 2,
   },
   {
@@ -67,6 +114,7 @@ const SEEDS: Seed[] = [
     status: 'pending',
     model: 'sonnet',
     ref: 'LUM-160',
+    size: 'XL',
     phase: 2,
   },
   {
@@ -74,6 +122,7 @@ const SEEDS: Seed[] = [
     status: 'blocked',
     model: 'haiku',
     ref: 'LUM-163',
+    size: 'S',
     phase: 2,
   },
   {
@@ -81,6 +130,7 @@ const SEEDS: Seed[] = [
     status: 'pending',
     model: 'sonnet',
     ref: 'LUM-158',
+    size: 'M',
     phase: 2,
   },
   {
@@ -88,23 +138,40 @@ const SEEDS: Seed[] = [
     status: 'done',
     model: 'sonnet',
     ref: 'LUM-149',
+    size: 'M',
     phase: 2,
   },
-  { title: 'Release notes for the beta', status: 'pending', model: 'haiku', phase: 2 },
+  { title: 'Release notes for the beta', status: 'pending', model: 'haiku', size: 'XS', phase: 2 },
   {
     title: 'Comments on a shared note',
     status: 'pending',
     model: 'sonnet',
     ref: 'LUM-165',
+    size: 'L',
     phase: 2,
   },
-  { title: 'Dark mode contrast fixes', status: 'done', model: 'haiku', ref: 'LUM-157', phase: 2 },
-  { title: 'Keyboard shortcuts', status: 'done', model: 'haiku', ref: 'LUM-130', phase: 1 },
+  {
+    title: 'Dark mode contrast fixes',
+    status: 'done',
+    model: 'haiku',
+    ref: 'LUM-157',
+    size: 'S',
+    phase: 2,
+  },
+  {
+    title: 'Keyboard shortcuts',
+    status: 'done',
+    model: 'haiku',
+    ref: 'LUM-130',
+    size: 'S',
+    phase: 1,
+  },
   {
     title: 'Empty states for new accounts',
     status: 'done',
     model: 'sonnet',
     ref: 'LUM-134',
+    size: 'S',
     phase: 1,
   },
 ]
@@ -126,6 +193,8 @@ export type Demo = {
   planned: Card[]
   /** The cards after the agent in the terminal noted and moved web-7. */
   after: Card[]
+  /** The same cards with sizes on and each seed's size set. */
+  sized: Card[]
   /** Each `kanban add` of the plan: its arguments as typed, and the id the CLI printed. */
   adds: { args: string[]; id: string }[]
   /** What the terminal session shows: the typed command and the CLI's output, lines scrubbed. */
@@ -205,13 +274,13 @@ export function buildDemo(): Demo {
     step(['show', 'web-7'])
     step(['note', 'web-7', NOTE])
     step(['move', 'web-7', 'review'])
-    return {
-      cards: base,
-      planned,
-      after: cards().filter((c) => !adds.some((a) => a.id === c.id)),
-      adds,
-      terminal,
-    }
+    const unplanned = () => cards().filter((c) => !adds.some((a) => a.id === c.id))
+    const after = unplanned()
+
+    // Last, as `show` prints a card's size: the terminal above stays as it is without sizes.
+    run('sizes', 'on')
+    SEEDS.forEach((s, i) => run('set', `${PROJECT}-${i + 1}`, 'size', s.size))
+    return { cards: base, planned, after, sized: unplanned(), adds, terminal }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

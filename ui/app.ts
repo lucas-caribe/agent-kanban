@@ -23,6 +23,7 @@ import {
   TABS,
   toggleAllPhases,
   type Card,
+  type CardSize,
   type PhaseChoice,
   type PhaseChoices,
   type PhasesInView,
@@ -71,6 +72,7 @@ import {
   sendMenuFooter,
   TERMINALS_NOTE,
   sendMenuGroups,
+  sizeMenuGroups,
   ALL_PROJECTS,
   phasesHtml,
   titleHtml,
@@ -241,7 +243,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The board's projects: those of its active cards and of its archive's counts. */
   const projects = () => projectsOf(state.cards ?? [], state.archive)
 
-  // The two menus (ui/menu.ts): each reads what it holds when it opens and after each render.
+  // The menus (ui/menu.ts): each reads what it holds when it opens and after each render.
   const menus = createMenus()
   menus.define('project', () => {
     const all = projects()
@@ -268,6 +270,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       pick: (value) => store.pickTarget(value),
       footer: sendMenuFooter(s.targets, s.surface, (v) => store.pickSurface(v), s.canChat),
       ...(s.terminalsRunning ? { note: TERMINALS_NOTE } : {}),
+    }
+  })
+  menus.define('size', () => {
+    const c = state.detail
+    if (!c || !state.sizes || store.busy) return null
+    return {
+      label: 'Size',
+      groups: sizeMenuGroups(),
+      current: c.size ?? '',
+      pick: (value) => void store.setSize(value as CardSize | ''),
     }
   })
   /** The phases on show: those of the project in view (see phasesInView). */
@@ -321,6 +333,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     project: projects().length > 1 && !project(),
     phases: phase() === 'all' ? inView().phases : undefined,
     live: state.live,
+    sizes: state.sizes,
   })
   function pickPhase(choice: PhaseChoice) {
     if (!state.board) return
@@ -590,6 +603,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
           mod,
           surface,
           statuses: state.statuses,
+          sizes: state.sizes,
           phases: phasesInView(
             state,
             state.board?.file ?? '',
@@ -1164,7 +1178,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       grow(t as HTMLTextAreaElement)
       // Only the Add note button depends on the draft; a full redraw per key is not needed.
       const add = document.querySelector<HTMLButtonElement>('[data-action="note"]')
-      if (add) add.disabled = store.busy || !t.value.trim()
+      if (add) {
+        add.disabled = store.busy || !t.value.trim()
+        add.classList.toggle('has-draft', !!t.value.trim())
+      }
     }
   })
 

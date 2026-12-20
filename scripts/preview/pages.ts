@@ -8,6 +8,7 @@ import {
   matches,
   phaseSteps,
   type Card,
+  type CardSize,
   type Phase,
   type PhaseChoice,
   type Status,
@@ -88,6 +89,17 @@ const cards = [
   card('web-7', 'done', { title: 'Session cookie flags', ref: REF.key, verdict: verdictText }),
   card('web-8', 'done', { title: 'Remove the old login form', ref: REF.oldFile }),
 ]
+// The board with sizes on: every card sized but web-6, so one card shows none.
+const SIZE_OF: Record<string, CardSize> = {
+  'web-1': 'M',
+  'web-2': 'S',
+  'web-3': 'L',
+  'web-4': 'XL',
+  'web-5': 'XS',
+  'web-7': 'S',
+  'web-8': 'XS',
+}
+const sizedCards = cards.map((c) => ({ ...c, size: SIZE_OF[c.id] ?? null }))
 // The board with an archived card, for the Archived column and the All tab.
 const withArchived = [
   ...cards,
@@ -398,7 +410,7 @@ type Focus = {
 
 /** The one script every page carries: it reads the body's data attributes, so no page-specific
  * text ever reaches script code. */
-const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:r.left+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:r.width+'px',maxWidth:r.width+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
+const FOCUS_SCRIPT = `<script>addEventListener('load',()=>{const d=document.body.dataset;const mp=document.querySelector('.menu-pop'),mt=document.querySelector('[data-menu][aria-expanded="true"]');if(mp&&mt){const r=mt.getBoundingClientRect(),W=innerWidth,w=Math.min(Math.max(Math.ceil(mp.getBoundingClientRect().width),r.width),W-16),h=mp.offsetHeight,H=innerHeight,up=h>H-r.bottom-12&&r.top>H-r.bottom;Object.assign(mp.style,{left:Math.min(Math.max(8,r.left),W-8-w)+'px',top:(up?Math.max(8,r.top-4-h):r.bottom+4)+'px',minWidth:Math.min(r.width,w)+'px',maxWidth:w+'px'})}const sb=document.querySelector('.d-body');if(d.bodyScroll!==undefined&&sb)sb.scrollTop=Number(d.bodyScroll);if(d.find!==undefined){const q=d.find.toLowerCase(),r=[];for(const p of document.querySelectorAll('.d-title,.d-desc-body,.d-check,.verdict-text,.note-text')){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT),gs=new Map;for(let n=w.nextNode();n;n=w.nextNode()){let b=n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote');if(!b||!p.contains(b))b=p;gs.set(b,[...(gs.get(b)||[]),n])}for(const ns of gs.values()){const t=ns.map(n=>n.data).join('').toLowerCase();for(let i=q?t.indexOf(q):-1;i>=0;i=t.indexOf(q,i+q.length)){let o=0,g=document.createRange();for(const n of ns){const l=n.data.length;if(i>=o&&i<o+l)g.setStart(n,i-o);if(i+q.length>o&&i+q.length<=o+l){g.setEnd(n,i+q.length-o);break}o+=l}r.push(g)}}}const k=Math.min(Number(d.findAt||0),Math.max(r.length-1,0));if(r.length){CSS.highlights.set('find-match',new Highlight(...r));CSS.highlights.set('find-current',new Highlight(r[k]))}for(let e=r.length?r[k].startContainer.parentElement:null;e;e=e.parentElement)if(e.scrollWidth>e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)){const a=r[k].getBoundingClientRect();e.scrollLeft+=a.right-e.getBoundingClientRect().right+8}document.getElementById('find-count').textContent=r.length?k+1+' of '+r.length:'No matches'}if(!d.focus)return;const e=document.getElementById(d.focus);if(d.value!==undefined)e.value=d.value;e.focus();e.setSelectionRange?.(e.value.length,e.value.length);if(d.scroll!==undefined)scrollTo(0,document.body.scrollHeight)})</script>`
 
 /** Marks the field to focus on the body (HTML-escaped) and adds the script. */
 function finish(html: string, f?: Focus): string {
@@ -422,6 +434,20 @@ function withDialog(html: string, inner: string): string {
     ? swap(h, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(h, '<main class="app">', '<main class="app" inert>')
   return fill(h, 'dialog-box', inner)
+}
+
+/** The sidebar detail's size menu drawn open on `current`, as ui/menu.ts draws it: the popover at the
+ * end of the body, which the page's script places under the Size button. */
+export function sizeMenuOpen(html: string, current: CardSize | ''): string {
+  const groups = v.sizeMenuGroups()
+  const active = groups.flatMap((g) => g.items).findIndex((it) => it.value === current)
+  const list = menuListHtml('size', { label: 'Size', groups, current }, active)
+  const open = swap(
+    html,
+    'data-menu="size" aria-haspopup="listbox" aria-expanded="false"',
+    'data-menu="size" aria-haspopup="listbox" aria-expanded="true"',
+  )
+  return swap(open, '</body>', `<div class="menu-pop">${list}</div></body>`)
 }
 
 /** The tab's header, phases, alert and board, which stay inert under its card modal (ui/app.ts):
@@ -507,6 +533,7 @@ export function builders(cssUrl: string) {
   }
 
   const sidebar = ({
+    sizes = false,
     tab = 'next' as Tab,
     query = '',
     search = false,
@@ -519,6 +546,8 @@ export function builders(cssUrl: string) {
     folded = [] as Status[],
     ...load
   }: Load & {
+    /** Sizes are on: the rows show each card's size. */
+    sizes?: boolean
     /** The groups shown folded (the All tab's visit start folds every one). */
     folded?: Status[]
     /** The scroll cue's ends, as ui/scrollcue.ts sets them for the page's scroll: `start` is the
@@ -572,7 +601,7 @@ export function builders(cssUrl: string) {
         .map((s) => [s, shown.filter((c) => c.status === s)] as const)
         .filter(([, l]) => l.length)
         .map(([s, l]) =>
-          v.groupHtml(all, s, l, { ...opts, live: liveOn, collapsed: folded.includes(s) }),
+          v.groupHtml(all, s, l, { ...opts, live: liveOn, sizes, collapsed: folded.includes(s) }),
         )
       listed = groups.length > 0
       const waiting = !!load.archiveLoading && statuses.some((s) => finished(s) && count(s) > 0)
@@ -617,6 +646,7 @@ export function builders(cssUrl: string) {
   }
 
   const tab = ({
+    sizes = false,
     folded = [] as Status[],
     open = '',
     pendingId = null,
@@ -628,6 +658,8 @@ export function builders(cssUrl: string) {
     archived: archivedOn = false,
     ...load
   }: Load & {
+    /** Sizes are on: the cards show each card's size. */
+    sizes?: boolean
     /** The no-board screen's Turn on step: the skill's state, a write running, its error. */
     foot?: { agents?: AgentsState; busy?: boolean; error?: string }
     folded?: Status[]
@@ -675,6 +707,7 @@ export function builders(cssUrl: string) {
           return v.columnHtml(all, s, waiting ? [] : list, {
             ...opts,
             live: liveOn,
+            sizes,
             openId: open || null,
             pendingId,
             collapsed: folded.includes(s),
@@ -1511,6 +1544,79 @@ export function renderPages(cssUrl: string): Page[] {
     ),
     // Who does the work: a card for the main session (a subagent's card is detail-composer-rest).
     ...themed(page('detail-main', 360, 900, 'class="detail', sidebar({ detail: d(cards[1]) }))),
+    // Sizes on: each card's pill on its line, and the detail's Size row and menu.
+    ...[
+      page(
+        'sizes-list',
+        360,
+        1000,
+        'class="m-size"',
+        sidebar({ cards: sizedCards, tab: 'all', sizes: true }),
+      ),
+      page('sizes-tab', 1280, 800, 'class="m-size"', tab({ cards: sizedCards, sizes: true })),
+      page(
+        'sizes-detail',
+        360,
+        700,
+        'id="size-pick"',
+        sidebar({ cards: sizedCards, sizes: true, detail: d(sizedCards[3], { sizes: true }) }),
+      ),
+      page(
+        'sizes-menu',
+        360,
+        700,
+        'id="size-list"',
+        sizeMenuOpen(
+          sidebar({ cards: sizedCards, sizes: true, detail: d(sizedCards[3], { sizes: true }) }),
+          'XL',
+        ),
+      ),
+      page(
+        'sizes-menu-none',
+        360,
+        700,
+        'id="size-list"',
+        sizeMenuOpen(
+          sidebar({ cards: sizedCards, sizes: true, detail: d(sizedCards[5], { sizes: true }) }),
+          '',
+        ),
+      ),
+    ].flatMap(themed),
+    page(
+      'sizes-detail-none',
+      360,
+      700,
+      'Set size',
+      sidebar({ cards: sizedCards, sizes: true, detail: d(sizedCards[5], { sizes: true }) }),
+    ),
+    // A size saving under a typed note: Add note keeps its filled look.
+    page(
+      'sizes-detail-saving-draft',
+      360,
+      700,
+      'has-draft',
+      sidebar({
+        cards: sizedCards,
+        sizes: true,
+        detail: d(sizedCards[3], {
+          sizes: true,
+          busy: true,
+          pending: 'size',
+          noteDraft: 'Checked on staging',
+        }),
+      }),
+    ),
+    page(
+      'sizes-detail-saving',
+      360,
+      700,
+      'aria-busy="true"',
+      sidebar({
+        cards: sizedCards,
+        sizes: true,
+        detail: d(sizedCards[3], { sizes: true, busy: true, pending: 'size' }),
+      }),
+    ),
     // Description.
     page('desc-section', 360, 900, 'Description</h3>', sidebar({ detail: d(descCard) })),
     page(
@@ -1553,6 +1659,18 @@ export function renderPages(cssUrl: string): Page[] {
         open: 'web-4',
         detail: d(detailCard, { surface: 'tab' }),
         focus: { id: 'note-draft' },
+      }),
+    ),
+    page(
+      'tab-detail-size',
+      1280,
+      1000,
+      'id="size-pick"',
+      tab({
+        cards: sizedCards,
+        sizes: true,
+        open: 'web-4',
+        detail: d(sizedCards[3], { surface: 'tab', sizes: true }),
       }),
     ),
     page(
