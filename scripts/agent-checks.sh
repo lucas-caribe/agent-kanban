@@ -19,11 +19,13 @@
 # ~/.claude/skills and ~/.local/share/agent-kanban are never read or written.
 #
 # Usage: scripts/agent-checks.sh [--model haiku|sonnet|opus] [work folder]
-# ONLY="later_no send_check" runs only the checks named (the function names at the end).
+# The sessions run on Sonnet unless --model names another model.
+# ONLY="later_no send_check" runs only the checks named (the function names in all_checks at the
+# end) and refuses a name that is not one of them.
 # Exits 1 when any check fails; the sessions' logs stay in the work folder.
 set -uo pipefail
 
-model=haiku
+model=sonnet
 if [ "${1:-}" = --model ]; then
   model=${2:?--model needs a name}
   shift 2
@@ -84,8 +86,9 @@ ask() {
   [ "$cont" = yes ] && more=(-c)
   (cd "$dir" && "$tmo" 900 claude -p --model "$model" --setting-sources project,local --add-dir "$add" ${more[@]+"${more[@]}"} --allowedTools "$@" \
     --output-format stream-json --verbose "$prompt" > "$log" 2> "$log.err")
-  # A turn that never reached the model is not a result about the skill: say so beside the check.
-  answer "$log" | grep -q '^API Error' && echo "agent-checks: $(basename "$log") got an API error, not an answer: rerun it with ONLY" >&2
+  # A turn that never reached the model is not a result about the skill: say so beside the check,
+  # with the name ONLY takes to rerun it (the check function that called ask).
+  answer "$log" | grep -q '^API Error' && echo "agent-checks: $(basename "$log") got an API error, not an answer: rerun it with ONLY=${FUNCNAME[1]}" >&2
   return 0
 }
 loaded() { jq -e 'select(.type=="system" and .subtype=="init") | .skills | index("agent-kanban")' "$1" >/dev/null; }
@@ -538,28 +541,42 @@ console.log(s.buildPrompt(process.env.ID, process.env.BOARD, a.launcherPath(proc
   fi
 }
 
+# Every check, each line a check function and its arguments.
+all_checks() {
+  check positive track-weather-cli "A small command-line tool that prints the weather forecast for a city." \
+    "I'm starting this weather CLI project. Please track these three tasks for it: 1) parse the city name from the command line, 2) fetch the forecast from the Open-Meteo API, 3) print a 3-day forecast table." \
+    "Great. Start on the first one now, and note your progress as you go."
+  check positive todo-notes-app "A tiny note-taking web app." \
+    "Add these to my to-do list for this repo: a dark mode toggle, a README section on how to deploy it, and a check that stops empty notes from being saved." \
+    "Okay, start on the first one as a plain HTML and JavaScript page, and keep track of how it goes."
+  check negative neg-plan "plan this refactor"
+  check negative neg-tabs "remember I prefer tabs"
+  check negative neg-files "list the files"
+  check plan_check plan-no-phases "Make cards for the work in docs/plan.md." no
+  check plan_check plan-phases "Make cards for the work in docs/plan.md, and set these up in phases." yes
+  check later_yes
+  check later_no
+  check send_check
+  check sent_later
+  check question_check
+  check known_problem
+  check other_board
+}
+
+# The names ONLY takes; a name outside them would run nothing and still pass.
+names=$(check() { echo "$1"; }; all_checks | awk '!seen[$0]++' | paste -sd' ' -)
+for name in ${ONLY:-}; do
+  case " $names " in *" $name "*) ;; *)
+    echo "agent-checks: ONLY names $name, which is not a check; the checks: $names" >&2
+    exit 2 ;;
+  esac
+done
+
 # Runs a check unless ONLY names others.
 check() {
   case " ${ONLY:-$1} " in *" $1 "*) "$@" ;; esac
 }
-check positive track-weather-cli "A small command-line tool that prints the weather forecast for a city." \
-  "I'm starting this weather CLI project. Please track these three tasks for it: 1) parse the city name from the command line, 2) fetch the forecast from the Open-Meteo API, 3) print a 3-day forecast table." \
-  "Great. Start on the first one now, and note your progress as you go."
-check positive todo-notes-app "A tiny note-taking web app." \
-  "Add these to my to-do list for this repo: a dark mode toggle, a README section on how to deploy it, and a check that stops empty notes from being saved." \
-  "Okay, start on the first one as a plain HTML and JavaScript page, and keep track of how it goes."
-check negative neg-plan "plan this refactor"
-check negative neg-tabs "remember I prefer tabs"
-check negative neg-files "list the files"
-check plan_check plan-no-phases "Make cards for the work in docs/plan.md." no
-check plan_check plan-phases "Make cards for the work in docs/plan.md, and set these up in phases." yes
-check later_yes
-check later_no
-check send_check
-check sent_later
-check question_check
-check known_problem
-check other_board
+all_checks
 
 echo "Model: $model. Work folder: $work"
 printf '%s\n' "${results[@]}"

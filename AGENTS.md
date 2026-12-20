@@ -38,9 +38,12 @@ npm run store-images [name]  # redraws images/*.webp, see below
 `npm run check` needs `ruff` and `shellcheck` on PATH (`uv tool install ruff shellcheck-py`). Without
 `shellcheck` the launcher test skips with a message.
 
-`scripts/agent-checks.sh [--model haiku|sonnet|opus]` starts several real `claude` sessions in
-throwaway repos, so it spends tokens and takes minutes. Run it after changing the skill, `kanban prime`
-or the launcher, not on every edit.
+`scripts/agent-checks.sh [--model haiku|sonnet|opus]` starts real `claude` sessions in throwaway repos, on Sonnet
+unless `--model` names another model, so it spends tokens and takes minutes. After a change to the skill, `kanban
+prime` or the launcher, run the checks that change touches: `ONLY="<function> ..." scripts/agent-checks.sh`, where
+each function is the first word after `check` in `all_checks` at the end of the script (`ONLY="later_no send_check"`);
+any other name stops the script with the list of checks. Run the full suite only when a change reworks the guide or the
+skill broadly, and never on every edit.
 
 `npm run preview` renders every page state with the real markup and stylesheet and shoots them with one Chromium
 driven by Playwright core (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromium` or Chrome on PATH). It
