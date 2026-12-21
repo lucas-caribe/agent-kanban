@@ -96,7 +96,7 @@ export type State = {
   moving: { board: string; id: string; to: Status } | null
   sending: Sending | null
   sent: Sent | null
-  /** Whether agents know about the boards (Agent Kanban's Claude skill); null until the worker answers. */
+  /** Whether agents know about the boards (Agent Kanban's agent skill); null until the worker answers. */
   agents: AgentsState | null
   /** Add or Remove is out. */
   agentsBusy: boolean

@@ -339,12 +339,13 @@ declare module 'orca' {
       input: { id: string; board: string; resume: string }
       output: { terminalId: string; started: boolean; cardError?: string }
     }
-    /** Whether agents know about the boards: Agent Kanban's Claude skill is in place. `problem`: what
+    /** Whether agents know about the boards: Agent Kanban's agent skill is in place. `problem`: what
      * stands at the skill's path instead, which Agent Kanban never writes over or removes. */
     'kanban.agents': { input: undefined; output: AgentsState }
-    /** Turn on (`on: true`: write the skill, then keep the choice) or off (keep the choice and
-     * remove the skill); a start refreshes the skill only while the choice is on. Turning off while
-     * a copy is edited changes nothing and answers with `edited`, unless `discard` is true. */
+    /** Turn on (`on: true`: write the agent skill to each skills folder that can take it, then keep
+     * the choice once one holds it) or off (keep the choice and remove the skill from each); a start
+     * refreshes the skill only while the choice is on. Turning off while a copy is edited changes
+     * nothing and answers with `edited`, unless `discard` is true. */
     'kanban.setAgents': { input: { on: boolean; discard?: boolean }; output: AgentsState }
     /** The board file's mtime in ms and which board that is, resolved on each call. */
     'kanban.mtime': {
