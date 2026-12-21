@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-kanban",
   "name": "Agent Kanban",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "With agents doing the work, the hard part is knowing where it stands. Agent Kanban is the board they keep for you.",
   "author": {
     "name": "Lucas Caribé",
@@ -53,7 +53,11 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
-    "events": [{ "on": "agent.status.changed" }],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
     "panels": [
       {
         "id": "kanban",

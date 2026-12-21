@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.13.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.12.0...v0.13.0) (2026-12-21)
+
+
+### Features
+
+* Ask agents for short project keys in card ids ([#118](https://github.com/lucas-caribe/agent-kanban/issues/118)) ([cf7a55e](https://github.com/lucas-caribe/agent-kanban/commit/cf7a55e4a866094166f66519134d04a2680666ed))
+* Ask before turning off an edited skill ([#114](https://github.com/lucas-caribe/agent-kanban/issues/114)) ([2ce181c](https://github.com/lucas-caribe/agent-kanban/commit/2ce181c277160876c6a9b2254a560ed27def333c))
+* Resume sessions of any agent Orca resumes ([#111](https://github.com/lucas-caribe/agent-kanban/issues/111)) ([36cfbed](https://github.com/lucas-caribe/agent-kanban/commit/36cfbed3f5dbb31ca9afebbf7c66bb37b6cbb415))
+* Start any installed agent from Send to agent ([#110](https://github.com/lucas-caribe/agent-kanban/issues/110)) ([5092626](https://github.com/lucas-caribe/agent-kanban/commit/50926269e6ba45379570648d871f9f45723dd3dc))
+* Take card models from any provider ([#117](https://github.com/lucas-caribe/agent-kanban/issues/117)) ([605ea16](https://github.com/lucas-caribe/agent-kanban/commit/605ea166aee9b4432518e5ea7313b9a10d4f32cb))
+* Write the agent skill for agents other than Claude ([#112](https://github.com/lucas-caribe/agent-kanban/issues/112)) ([6459e8d](https://github.com/lucas-caribe/agent-kanban/commit/6459e8dddaba2136d60bc3871e78afdec67e974c))
+
+
+### Bug Fixes
+
+* Name a skill copy the panel cannot remove ([#116](https://github.com/lucas-caribe/agent-kanban/issues/116)) ([656aa78](https://github.com/lucas-caribe/agent-kanban/commit/656aa7833eec37ce7ca08baba12ea42997a6d167))
+* Show the resume spinner in place of the word ([#113](https://github.com/lucas-caribe/agent-kanban/issues/113)) ([1b84eee](https://github.com/lucas-caribe/agent-kanban/commit/1b84eeeac14525fb2192fbf1cf8b9528e6a83439))
+
 ## [0.12.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.11.0...v0.12.0) (2026-12-21)
 
 
