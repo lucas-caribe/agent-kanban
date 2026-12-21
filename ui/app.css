@@ -1277,6 +1277,10 @@ html:has(.surface-sidebar) {
   overflow-wrap: anywhere;
 }
 
+.foot-gap {
+  margin: 4px 0 0 20px;
+}
+
 .foot-error {
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 75%, var(--fg));

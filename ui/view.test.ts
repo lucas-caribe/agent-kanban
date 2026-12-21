@@ -785,6 +785,19 @@ test('the panel footer says whether agents know about the boards, with a switch,
     /Agents don't know about your boards: something else is at ~\/\.claude\/skills\/agent-kanban<\/span>/,
   )
   assert.ok(!/<button/.test(other))
+  // A folder left out while the other takes the skill: the switch stays, and a line below names
+  // the agents left out.
+  const gap = footHtml(
+    '',
+    true,
+    { on: true, problem: null, gap: "Claude Code won't find it: <x>", asked: true },
+    false,
+    '',
+  )
+  assert.match(
+    gap,
+    /aria-checked="true"[^>]*data-action="agents-off"[^>]*><\/button><\/div><p class="foot-gap">Claude Code won&#39;t find it: &lt;x&gt;<\/p>$/,
+  )
   // Until the worker answers there is no agents line.
   assert.equal(footHtml('', true, null, false, ''), '')
 })

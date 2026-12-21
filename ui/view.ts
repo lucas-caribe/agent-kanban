@@ -788,8 +788,8 @@ const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
 
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's agent skill),
- * with a switch that adds or removes the skill, in every state. Nothing for the agents line until
- * the worker answers. */
+ * with a switch that adds or removes the skill, in every state, and below it the agents left out of
+ * it, if any. Nothing for the agents line until the worker answers. */
 export function footHtml(
   updated: string,
   listed: boolean,
@@ -819,6 +819,7 @@ export function footHtml(
     parts.push(
       `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
+    if (agents.gap) parts.push(`<p class="foot-gap">${esc(agents.gap)}</p>`)
   }
   return parts.join('') + failed
 }

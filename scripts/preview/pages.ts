@@ -1562,6 +1562,22 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
       page(
+        'sidebar-foot-gap',
+        360,
+        640,
+        'class="foot-gap"',
+        sidebar({
+          foot: {
+            agents: {
+              on: true,
+              problem: null,
+              gap: "Codex, Gemini CLI and other agents won't find it: something else is at ~/.agents/skills/agent-kanban",
+              asked: true,
+            },
+          },
+        }),
+      ),
+      page(
         'sidebar-foot-error',
         360,
         640,

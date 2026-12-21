@@ -5,7 +5,9 @@
 // Only Node's own modules here, so a script can load this file outside Orca.
 import { createHash, randomBytes } from 'node:crypto'
 import {
+  accessSync,
   chmodSync,
+  constants,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -131,14 +133,14 @@ export function skillText(launcher: string): string {
 
 /** A folder agents read the user's own skills from. `create`: Agent Kanban creates its parent when it
  * is missing; otherwise the parent is an agent's own folder, and the skill is written only once that
- * agent has made it. */
-export type SkillsDir = { dir: string; create: boolean }
+ * agent has made it. `who`: the agents that read it, as the panel names them. */
+export type SkillsDir = { dir: string; create: boolean; who: string }
 /** The skills folders under `home`: Claude Code's (`~/.claude/skills`, only once `~/.claude` exists),
  * and the one Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor and most other agents read
  * (`~/.agents/skills`). Agents that read both load one copy; the two files are the same. */
 export const skillsDirsOf = (home: string): SkillsDir[] => [
-  { dir: join(home, '.claude', 'skills'), create: false },
-  { dir: join(home, '.agents', 'skills'), create: true },
+  { dir: join(home, '.claude', 'skills'), create: false, who: 'Claude Code' },
+  { dir: join(home, '.agents', 'skills'), create: true, who: 'Codex, Gemini CLI and other agents' },
 ]
 export const skillFolder = (skills: string): string => join(skills, SKILL_NAME)
 
@@ -197,15 +199,25 @@ const isFolder = (p: string): boolean => {
   }
 }
 
+const writable = (p: string): boolean => {
+  try {
+    accessSync(p, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Why the skill may not be written under `skills`: its parent (`~/.claude`) is missing and is not
- * one Agent Kanban creates (`no-parent`), it or the skills folder resolves outside `home`, or one of
- * them is there but is not a folder (`not-folder`). A missing parent that `create` allows is made
- * inside `home`. */
+ * one Agent Kanban creates (`no-parent`), it or the skills folder resolves outside `home`, one of
+ * them is there but is not a folder (`not-folder`), or the folder the skill would be written in or
+ * removed from cannot be written (`read-only`). A missing parent that `create` allows is made inside
+ * `home`. */
 export function skillsPlace(
   skills: string,
   home: string = homedir(),
   create: boolean = false,
-): 'no-parent' | 'outside-home' | 'not-folder' | null {
+): 'no-parent' | 'outside-home' | 'not-folder' | 'read-only' | null {
   const realHome = realOrNull(home)
   const parent = realOrNull(dirname(skills))
   if (parent === null) {
@@ -213,7 +225,8 @@ export function skillsPlace(
     // A link that leads nowhere is never followed to make its target.
     if (lstatOrNull(dirname(skills))) return 'outside-home'
     const above = realOrNull(dirname(dirname(skills)))
-    return realHome !== null && above !== null && within(above, realHome) ? null : 'outside-home'
+    if (realHome === null || above === null || !within(above, realHome)) return 'outside-home'
+    return writable(above) ? null : 'read-only'
   }
   // The skills folder itself, when it exists, may be a link elsewhere too.
   const realSkills = lstatOrNull(skills) ? realOrNull(skills) : join(parent, basename(skills))
@@ -224,14 +237,18 @@ export function skillsPlace(
     !within(realSkills, realHome)
   )
     return 'outside-home'
-  return isFolder(parent) && (!lstatOrNull(skills) || isFolder(skills)) ? null : 'not-folder'
+  if (!isFolder(parent) || (lstatOrNull(skills) && !isFolder(skills))) return 'not-folder'
+  // The nearest folder that exists takes the new one; an existing skill folder takes the file.
+  const folder = skillFolder(skills)
+  const need = isFolder(folder) ? [skills, folder] : lstatOrNull(skills) ? [skills] : [parent]
+  return need.every(writable) ? null : 'read-only'
 }
 
 /** Writes the skill when it is missing, or when the installed copy is unedited and older than `text`
  * or the same version with other text (the launcher moved). Nothing is written when the skills
- * folder's parent is missing and `create` does not allow making it, or when it resolves outside
- * `home`; a newer copy, an edited copy, a symlink and a skill Agent Kanban did not write are left
- * alone. */
+ * folder's parent is missing and `create` does not allow making it, when it resolves outside
+ * `home`, or when it cannot be written; a newer copy, an edited copy, a symlink and a skill Agent
+ * Kanban did not write are left alone. */
 export function installSkill(
   skills: string,
   text: string,
@@ -245,7 +262,8 @@ export function installSkill(
   | 'other'
   | 'no-parent'
   | 'outside-home'
-  | 'not-folder' {
+  | 'not-folder'
+  | 'read-only' {
   const place = skillsPlace(skills, home, create)
   if (place) return place
   const now = skillState(skills)
