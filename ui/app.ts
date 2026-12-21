@@ -1277,11 +1277,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'retry':
       case 'refresh':
         return void store.load()
+      // The button goes with the empty state: focus moves to the search field, for a new query.
       case 'clear-search': {
         ui.query = ''
         const input = $<HTMLInputElement>('search')
         if (input) input.value = ''
-        return render()
+        render()
+        return input?.focus({ preventScroll: true })
       }
       case 'note':
         return void addNote()
