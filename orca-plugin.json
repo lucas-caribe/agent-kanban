@@ -53,6 +53,7 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "events": [{ "on": "agent.status.changed" }],
     "panels": [
       {
         "id": "kanban",
