@@ -1947,6 +1947,41 @@ export function renderPages(cssUrl: string): Page[] {
         'class="timeline"',
         sidebar({ detail: d(sectionsCard) }),
       ),
+      // A long card scrolled under its stuck head: with Find open and a match current, and on a short
+      // panel, where the head scrolls away with the card.
+      {
+        ...page(
+          'detail-scrolled',
+          360,
+          600,
+          'class="timeline"',
+          sidebar({ detail: d(sectionsCard) }),
+        ),
+        scroll: 500,
+      },
+      {
+        ...page(
+          'detail-scrolled-find',
+          360,
+          600,
+          'id="find-input"',
+          sidebar({
+            detail: d(sectionsCard, { find: { query: 'email' } }),
+            focus: { id: 'find-input', find: 'email', findAt: 2 },
+          }),
+        ),
+        scroll: 500,
+      },
+      {
+        ...page(
+          'detail-scrolled-short',
+          360,
+          480,
+          'class="timeline"',
+          sidebar({ detail: d(sectionsCard) }),
+        ),
+        scroll: 500,
+      },
     ].flatMap(themed),
     // Sort and filter, the sidebar at 300px: the panel idle; with a sort, toggles pressed and the
     // fields' Clear links; the other direction's arrow; sizes off (no Size field or Size sort); the

@@ -167,7 +167,8 @@ export function scrollToMatchX(m: {
 }
 
 /** Scrolls the nearest scrolling ancestor of `range` (the page itself when none) so the range is in
- * view below the find bar. */
+ * view below `bar`, the card's head: stuck over the page in the sidebar; above the scrolling body in
+ * the tab, where the offset clamps to 0. */
 export function scrollToRange(range: Range, bar: Element | null): void {
   let box: Element | null = range.startContainer.parentElement
   while (box && box !== document.body) {

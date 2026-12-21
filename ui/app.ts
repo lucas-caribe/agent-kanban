@@ -164,13 +164,26 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     /** The sort and filter panel is open. */
     displayOpen: false,
   }
-  // The sidebar's header sticks to the top: its height, as --head-h, is the root's scroll padding.
-  // The observer follows resizes at the next rendering step; closeCard reads it at once, as the
-  // list comes back and a row is scrolled to in the same task.
-  const head = surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null
-  const syncHead = () =>
-    head && document.documentElement.style.setProperty('--head-h', `${head.offsetHeight}px`)
-  if (head) new ResizeObserver(syncHead).observe(head)
+  // The sidebar's header, or the open card's head, sticks to the top: its height, as --head-h, is the
+  // root's scroll padding. The observer follows resizes at the next rendering step; closeCard reads it
+  // at once, as the list comes back and a row is scrolled to in the same task. The detail is redrawn,
+  // so its head is a new element each time: watchHead observes the current one.
+  const listHead = surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null
+  const stuckHead = () => document.querySelector<HTMLElement>('#detail-view .d-head') ?? listHead
+  const syncHead = () => {
+    if (listHead)
+      document.documentElement.style.setProperty('--head-h', `${stuckHead()?.offsetHeight ?? 0}px`)
+  }
+  const headSizes = new ResizeObserver(syncHead)
+  function watchHead() {
+    if (!listHead) return
+    headSizes.disconnect()
+    headSizes.observe(listHead)
+    const card = document.querySelector<HTMLElement>('#detail-view .d-head')
+    if (card) headSizes.observe(card)
+    syncHead()
+  }
+  watchHead()
   const folds = createFolds(orca.storage, surface)
   // The All tab's folds live only for the visit and are never stored.
   const allFolds = createAllFolds(TABS.find((t) => t.id === 'all')!.statuses)
@@ -730,6 +743,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       Object.assign(history, { id: state.openId ?? '', open: false })
     if (!open) {
       paint(view, '')
+      watchHead()
       return
     }
     // A modal that just opened takes focus; Tab then starts at its first control.
@@ -797,6 +811,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         if (sel && finding) (control as HTMLInputElement).setSelectionRange(sel[0], sel[1])
       }
     }
+    watchHead()
     if (state.detail && fitDesc()) return
     runFind(false)
   }
@@ -950,7 +965,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         render()
         return runFind(true)
       }
-      scrollToRange(ranges[find.index], view.querySelector('.find-wrap'))
+      scrollToRange(ranges[find.index], view.querySelector('.d-head'))
     }
   }
 
