@@ -3,6 +3,15 @@ import { assert, test } from 'orca/testing'
 import type { Card, Status } from './model'
 import { phaseSteps } from './model'
 import {
+  chipKeys,
+  chipsHtml,
+  focusAfterDrop,
+  displayActive,
+  displayPanelHtml,
+  emptyHtml,
+  sizesText,
+  orderText,
+  whoText,
   cardHtml,
   cardMenuGroups,
   cardSizeFooter,
@@ -1137,4 +1146,135 @@ test('the card menu footer is the size, one pressed, set from any item', () => {
   assert.deepEqual(set, ['S'])
   // No option is pressed for a card without a size.
   assert.equal(cardSizeFooter({}, () => {}).value, '')
+})
+
+// Sort and filter.
+type Sort = { by: 'id' | 'size' | 'activity'; desc: boolean }
+type Filters = { sizes: ('' | 'XS' | 'S' | 'M' | 'L' | 'XL')[]; who: string[]; ready: boolean }
+const view = (extra: { sort?: Sort; sizes?: boolean; filters?: Partial<Filters> } = {}) => ({
+  sort: extra.sort ?? { by: 'id' as const, desc: false },
+  sizes: extra.sizes ?? true,
+  filters: { sizes: [], who: [], ready: false, ...extra.filters },
+  models: ['you', 'main', 'opus', ''],
+})
+const pressedValues = (h: string, action: string) =>
+  [
+    ...h.matchAll(
+      new RegExp(
+        `data-action="${action}" data-value="([^"]*)"(?: data-size="\\w+")? aria-pressed="true"`,
+        'g',
+      ),
+    ),
+  ].map((m) => m[1])
+
+test('the panel: the sort field and direction, the size and model toggles, the switch, then Reset', () => {
+  const idle = displayPanelHtml(view())
+  assert.deepEqual(pressedValues(idle, 'sort-by'), ['id'])
+  assert.ok(/data-action="sort-flip" aria-label="Lowest first" title="Lowest first">/.test(idle))
+  for (const v of ['id', 'size', 'activity']) assert.ok(idle.includes(`data-value="${v}"`), v)
+  assert.deepEqual(pressedValues(idle, 'toggle-size'), [])
+  assert.ok(idle.includes('data-value="" aria-pressed="false">None<'))
+  assert.ok(idle.includes('data-value="XS" data-size="XS" aria-pressed="false">XS<'))
+  // The models offered, `you` with its icon, then None for cards without one.
+  assert.deepEqual(
+    [...idle.matchAll(/data-action="toggle-who" data-value="([^"]*)"/g)].map((m) => m[1]),
+    ['you', 'main', 'opus', ''],
+  )
+  assert.ok(/data-value="you" aria-pressed="false"><svg/.test(idle))
+  // Each field is a group named by its label, with Clear only while it has picks.
+  assert.ok(idle.includes('role="group" aria-labelledby="dp-size-label"'))
+  assert.ok(!idle.includes('data-action="clear-size"') && !idle.includes('data-action="clear-who"'))
+  assert.ok(idle.includes('role="switch" aria-checked="false" data-action="ready"'))
+  assert.ok(/data-action="reset-display" disabled/.test(idle))
+  const set = displayPanelHtml(
+    view({
+      sort: { by: 'size', desc: true },
+      filters: { sizes: ['', 'XS'], who: ['opus', 'you'], ready: true },
+    }),
+  )
+  assert.deepEqual(pressedValues(set, 'sort-by'), ['size'])
+  assert.ok(/aria-label="Largest first" title="Largest first">/.test(set))
+  assert.deepEqual(pressedValues(set, 'toggle-size'), ['XS', ''])
+  assert.deepEqual(pressedValues(set, 'toggle-who'), ['you', 'opus'])
+  assert.ok(set.includes('data-action="clear-size" aria-label="Clear Size"'))
+  assert.ok(set.includes('data-action="clear-who" aria-label="Clear Who"'))
+  assert.ok(set.includes('aria-checked="true" data-action="ready"'))
+  assert.ok(!/data-action="reset-display" disabled/.test(set))
+})
+
+test('the direction says the order in words, its arrow up for ascending', () => {
+  const say = (sort: Sort) =>
+    /data-action="sort-flip" aria-label="([^"]+)"/.exec(displayPanelHtml(view({ sort })))?.[1]
+  assert.equal(say({ by: 'id', desc: true }), 'Highest first')
+  assert.equal(say({ by: 'size', desc: false }), 'Smallest first')
+  assert.equal(say({ by: 'activity', desc: true }), 'Newest first')
+  assert.equal(say({ by: 'activity', desc: false }), 'Oldest first')
+  assert.equal(orderText({ by: 'activity', desc: true }), 'Newest first')
+})
+
+test('with sizes off the panel has no Size field and the sort no Size field', () => {
+  const off = displayPanelHtml(view({ sizes: false }))
+  assert.ok(!off.includes('toggle-size') && !off.includes('data-value="size"'))
+  assert.ok(off.includes('toggle-who') && off.includes('data-value="activity"'))
+})
+
+test('a chip per choice set, each opening the panel and dropped by its x, then Clear', () => {
+  assert.equal(chipsHtml(view()), '')
+  assert.equal(displayActive(view()), false)
+  assert.equal(displayActive(view({ sort: { by: 'id', desc: true } })), true)
+  assert.equal(displayActive(view({ sort: { by: 'activity', desc: true } })), true)
+  const h = chipsHtml(
+    view({
+      sort: { by: 'size', desc: false },
+      filters: { sizes: ['S', 'XS'], who: [''], ready: true },
+    }),
+  )
+  assert.ok(/aria-label="Sort: Size, smallest first">Sort: Size<svg/.test(h))
+  assert.ok(h.includes('aria-label="Remove Sort: Size, smallest first"'))
+  assert.ok(/aria-label="Size XS, S">Size XS, S</.test(h))
+  assert.ok(/aria-label="Who No model">Who No model</.test(h))
+  assert.ok(/aria-label="Ready to start">Ready to start</.test(h))
+  // Each chip's button carries its own key, so a repaint keeps focus on that chip.
+  assert.deepEqual(
+    [
+      ...h.matchAll(
+        /data-chip="(\w+)"><button class="chip-btn" type="button" data-action="open-display" data-value="(\w+)"/g,
+      ),
+    ].map((m) => [m[1], m[2]]),
+    [
+      ['sort', 'sort'],
+      ['size', 'size'],
+      ['who', 'who'],
+      ['ready', 'ready'],
+    ],
+  )
+  for (const drop of ['drop-sort', 'drop-size', 'drop-who', 'drop-ready'])
+    assert.ok(h.includes(`data-action="${drop}"`), drop)
+  assert.ok(h.includes('aria-label="Remove Size XS, S"'))
+  assert.ok(/data-action="reset-display">Clear</.test(h))
+})
+
+test('sizes and models read in order, with No size and No model last', () => {
+  assert.equal(sizesText(['', 'XL', 'XS']), 'XS, XL, No size')
+  assert.equal(whoText(['sonnet', '', 'main', 'you']), 'you, main, sonnet, No model')
+})
+
+test('filters that hide every card say so and offer to clear them; a search speaks first', () => {
+  const h = emptyHtml('next', '', true)
+  assert.ok(h.includes('No cards match the filters'))
+  assert.ok(h.includes('data-action="clear-filters"'))
+  assert.ok(emptyHtml('next', 'zzz', true).includes('data-action="clear-search"'))
+  assert.ok(emptyHtml('next', '').includes('Nothing waiting'))
+})
+
+test('a dropped chip hands focus to the chip after it, else Clear, else the sort and filter button', () => {
+  const d = view({ sort: { by: 'size', desc: false }, filters: { sizes: ['S'], ready: true } })
+  assert.deepEqual(chipKeys(d), ['sort', 'size', 'ready'])
+  assert.deepEqual(
+    [...chipsHtml(d).matchAll(/data-chip="(\w+)"/g)].map((m) => m[1]),
+    chipKeys(d),
+  )
+  assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'size', ['sort', 'ready']), 'ready')
+  assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'ready', ['sort', 'size']), 'clear')
+  assert.equal(focusAfterDrop(['who'], 'who', []), 'toggle')
 })

@@ -32,6 +32,27 @@
               >
                 <span data-icon="search"></span>
               </button>
+              <div class="display">
+                <button
+                  id="display-toggle"
+                  class="icon-btn"
+                  type="button"
+                  title="Sort and filter"
+                  aria-label="Sort and filter"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-controls="display-panel"
+                >
+                  <span data-icon="filter"></span><i class="display-dot" aria-hidden="true"></i>
+                </button>
+                <div
+                  id="display-panel"
+                  class="display-panel"
+                  role="dialog"
+                  aria-label="Sort and filter"
+                  hidden
+                ></div>
+              </div>
               <button
                 id="refresh"
                 class="icon-btn"
@@ -44,6 +65,7 @@
             </div>
           </header>
           <div id="summary"></div>
+          <div id="chips" class="chips-row"></div>
           <label id="search-row" class="search" hidden>
             <span data-icon="search"></span>
             <input

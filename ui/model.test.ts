@@ -1,6 +1,22 @@
 // The list logic both surfaces share: the done cap, dependencies, search, progress and dates.
 import { assert, test } from 'orca/testing'
 import {
+  byIdOrder,
+  filterCards,
+  filtersInForce,
+  isFiltering,
+  DEFAULT_SORT,
+  flipSort,
+  isDefaultSort,
+  naturalSort,
+  parseSort,
+  sortValue,
+  NO_FILTERS,
+  sortCards,
+  sortInForce,
+  sortFieldsFor,
+  toggled,
+  whoChoices,
   boardColumns,
   defaultPhase,
   projectForRepo,
@@ -390,4 +406,148 @@ test('no signal names one project: studio/projects itself, and a repo two projec
   // A tie on the repo still lets a single-project family pick.
   const famTie = [...BOARD, card('orca-9', 'pending', { project: 'orca', repo: 'site-backend' })]
   assert.deepEqual(projectForRepo(famTie, 'site-backend'), { project: 'web', tied: [] })
+})
+
+// Sort and filter.
+const ids = (list: readonly Card[]) => list.map((c) => c.id)
+const at = (when: string) => [{ at: when, text: 'note' }]
+
+const ASC = (by: 'id' | 'size' | 'activity') => ({ by, desc: false })
+const DESC = (by: 'id' | 'size' | 'activity') => ({ by, desc: true })
+
+test('ID orders by project, then card number numerically, either way', () => {
+  const list = ['vv-40', 'tct-1', 'bac-88', 'red-18', 'bac-86', 'bac-9'].map((id) =>
+    card(id, 'pending'),
+  )
+  const up = ['bac-9', 'bac-86', 'bac-88', 'red-18', 'tct-1', 'vv-40']
+  assert.deepEqual(ids(sortCards(list, ASC('id'))), up)
+  assert.deepEqual(ids(sortCards(list, DESC('id'))), [...up].reverse())
+  assert.equal(byIdOrder(card('web-2', 'pending'), card('web-10', 'pending')) < 0, true)
+})
+
+test('Size goes smallest or largest first, with cards without a size last both ways', () => {
+  const list = [
+    card('web-1', 'pending', { size: 'M' }),
+    card('web-2', 'pending'),
+    card('web-3', 'pending', { size: 'XS' }),
+    card('web-4', 'pending', { size: 'XL' }),
+    card('web-5', 'pending', { size: 'M' }),
+  ]
+  assert.deepEqual(ids(sortCards(list, ASC('size'))), ['web-3', 'web-1', 'web-5', 'web-4', 'web-2'])
+  assert.deepEqual(ids(sortCards(list, DESC('size'))), [
+    'web-4',
+    'web-1',
+    'web-5',
+    'web-3',
+    'web-2',
+  ])
+})
+
+test('Activity puts the newest or the oldest note first; done and archived keep their order whatever the sort', () => {
+  const list = [
+    card('web-1', 'pending', { notes: at('2026-12-01 10:00') }),
+    card('web-2', 'progress', { notes: at('2026-12-03 10:00') }),
+    card('web-3', 'done', { notes: at('2026-12-01 10:00'), size: 'XL' }),
+    card('web-4', 'pending'),
+    card('web-5', 'done', { notes: at('2026-12-05 10:00'), size: 'XS' }),
+  ]
+  assert.deepEqual(ids(sortCards(list, DESC('activity'))), [
+    'web-2',
+    'web-1',
+    'web-4',
+    'web-3',
+    'web-5',
+  ])
+  assert.deepEqual(ids(sortCards(list, ASC('activity'))), [
+    'web-4',
+    'web-1',
+    'web-2',
+    'web-3',
+    'web-5',
+  ])
+  for (const by of ['id', 'size', 'activity'] as const)
+    for (const sort of [ASC(by), DESC(by)])
+      assert.deepEqual(
+        ids(sortCards(list, sort).filter((c) => c.status === 'done')),
+        ['web-3', 'web-5'],
+        sortValue(sort),
+      )
+})
+
+test('a field starts in its natural order: ID ascending, smallest first, newest first', () => {
+  assert.deepEqual(naturalSort('id'), ASC('id'))
+  assert.deepEqual(naturalSort('size'), ASC('size'))
+  assert.deepEqual(naturalSort('activity'), DESC('activity'))
+  assert.deepEqual(DEFAULT_SORT, ASC('id'))
+  assert.ok(isDefaultSort(ASC('id')) && !isDefaultSort(DESC('id')) && !isDefaultSort(ASC('size')))
+  assert.deepEqual(flipSort(DESC('activity')), ASC('activity'))
+})
+
+test('storage keeps a sort as text and reads back only what it wrote', () => {
+  for (const by of ['id', 'size', 'activity'] as const)
+    for (const sort of [ASC(by), DESC(by)]) assert.deepEqual(parseSort(sortValue(sort)), sort)
+  assert.equal(sortValue(DESC('size')), 'size desc')
+  for (const old of ['id', 'small', 'large', 'recent', 'size up', null, 3, { by: 'id' }])
+    assert.equal(parseSort(old), null, String(old))
+})
+
+test('with sizes off the Size sort reads as ID ascending and a size filter is ignored; both stay as set', () => {
+  assert.deepEqual(sortInForce(DESC('size'), false), DEFAULT_SORT)
+  assert.deepEqual(sortInForce(DESC('size'), true), DESC('size'))
+  assert.deepEqual(sortInForce(ASC('activity'), false), ASC('activity'))
+  const f = { sizes: ['XS' as const], who: ['opus'], ready: false }
+  assert.deepEqual(filtersInForce(f, false), { sizes: [], who: ['opus'], ready: false })
+  assert.equal(filtersInForce(f, true), f)
+  assert.deepEqual(
+    sortFieldsFor(false).map((s) => s.id),
+    ['id', 'activity'],
+  )
+  assert.deepEqual(
+    sortFieldsFor(true).map((s) => s.id),
+    ['id', 'size', 'activity'],
+  )
+})
+
+test('the filters keep the sizes and models checked, No size and No model included, and the ready cards', () => {
+  const all = [
+    card('web-1', 'done'),
+    card('web-2', 'pending', { size: 'S', model: 'you', deps: ['web-1'] }),
+    card('web-3', 'pending', { size: 'XL', model: 'opus', deps: ['web-2'] }),
+    card('web-4', 'pending', { model: 'main' }),
+    card('web-5', 'pending', { size: 'S', deps: ['web-99'] }),
+  ]
+  const keep = (f: Partial<typeof NO_FILTERS>) =>
+    ids(filterCards(all, all, { ...NO_FILTERS, ...f }))
+  assert.deepEqual(keep({}), ids(all))
+  assert.deepEqual(keep({ sizes: ['S'] }), ['web-2', 'web-5'])
+  assert.deepEqual(keep({ sizes: ['XL', ''] }), ['web-1', 'web-3', 'web-4'])
+  assert.deepEqual(keep({ who: ['you', 'main'] }), ['web-2', 'web-4'])
+  assert.deepEqual(keep({ who: [''] }), ['web-1', 'web-5'])
+  // Every dependency done; an id the board does not know is not done.
+  assert.deepEqual(keep({ ready: true }), ['web-1', 'web-2', 'web-4'])
+  assert.deepEqual(keep({ sizes: ['S'], ready: true }), ['web-2'])
+  assert.equal(isFiltering(NO_FILTERS), false)
+  assert.equal(isFiltering({ ...NO_FILTERS, ready: true }), true)
+})
+
+test('Who offers you, then main, then the rest alphabetically, then No model when a card has none', () => {
+  const list = [
+    card('web-1', 'pending', { model: 'sonnet' }),
+    card('web-2', 'pending', { model: 'main' }),
+    card('web-3', 'pending', { model: 'haiku' }),
+    card('web-4', 'pending', { model: 'you' }),
+    card('web-5', 'pending', { model: 'sonnet' }),
+  ]
+  assert.deepEqual(whoChoices(list), ['you', 'main', 'haiku', 'sonnet'])
+  assert.deepEqual(whoChoices([...list, card('web-6', 'pending')]), [
+    'you',
+    'main',
+    'haiku',
+    'sonnet',
+    '',
+  ])
+  // A model still checked stays offered after its last card changed.
+  assert.deepEqual(whoChoices(list.slice(0, 1), ['opus']), ['opus', 'sonnet'])
+  assert.deepEqual(toggled(['a', 'b'], 'a'), ['b'])
+  assert.deepEqual(toggled(['b'], 'a'), ['b', 'a'])
 })

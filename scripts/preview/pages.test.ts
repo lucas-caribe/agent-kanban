@@ -297,3 +297,32 @@ test('the agent pages draw each live state, in both themes', () => {
       .includes('data-action="show-session" data-terminal="t3"'),
   )
 })
+
+test('the sort and filter states draw the button, panel, chips and counts the app does', () => {
+  // Pressed only while something is set; the panel open only where it is.
+  assert.ok(/id="display-toggle"\s+class="icon-btn is-on"/.test(html('display-chips')))
+  assert.ok(!/id="display-toggle"\s+class="icon-btn is-on"/.test(html('display-panel')))
+  assert.ok(!/id="display-panel"[^>]*\shidden/.test(html('display-panel')))
+  assert.ok(/id="display-panel"[^>]*\shidden/.test(html('display-chips')))
+  // XS, S and M, ready to start: web-1 (M) and web-5 (XS); web-2 (S) waits on web-1; web-7 and
+  // web-8 are done. Active counts web-1, Next web-5.
+  const chips = html('display-chips')
+  assert.equal(count(chips, 'active'), '1')
+  assert.equal(count(chips, 'next'), '1')
+  assert.ok(chips.includes('aria-label="Sort: Size, largest first"'))
+  // The pressed toggles and the fields' Clear links.
+  const set = html('display-panel-set')
+  assert.ok(set.includes('data-value="XS" data-size="XS" aria-pressed="true"'))
+  assert.ok(set.includes('data-value="opus" aria-pressed="true"'))
+  assert.ok(set.includes('data-action="clear-size"'))
+  assert.ok(!html('display-panel').includes('data-action="clear-size"'))
+  // A remembered size sort with sizes off: no Size field or Size sort, ID ascending, nothing pressed.
+  const off = html('display-sizes-off')
+  assert.ok(!off.includes('toggle-size') && !off.includes('data-value="size"'))
+  assert.ok(off.includes('data-value="id" aria-pressed="true"'))
+  assert.ok(off.includes('aria-label="Lowest first"'))
+  assert.ok(!off.includes('class="chips"'))
+  assert.ok(!/id="display-toggle"\s+class="icon-btn is-on"/.test(off))
+  for (const name of ['display-no-match', 'display-tab-no-match'])
+    assert.ok(html(name).includes('No cards match the filters'), name)
+})

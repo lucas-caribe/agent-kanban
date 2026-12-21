@@ -13,16 +13,24 @@ import {
   progress as progressOf,
   projectHue,
   SEND_EXTRA_MAX,
+  isDefaultSort,
+  isFiltering,
   SIZES,
+  SORT_FIELDS,
+  sortFieldsFor,
   STATUS_LABEL,
   STATUS_SHORT,
   TABS,
   unmetDeps,
+  whoChoices,
   type Card,
   type CardSize,
+  type Filters,
   type Phase,
   type PhaseChoice,
   type PhaseStep,
+  type Sort,
+  type SortField,
   type Status,
   type Tab,
   type TallyRow,
@@ -116,6 +124,9 @@ export const ICON = {
   board: svg(
     '<rect x="2.5" y="3" width="11" height="10" rx="1.75"/><path d="M6.25 3v10M10 3v6.5"/>',
   ),
+  arrowUp: svg('<path d="M8 12.75v-9.5M4.5 6.75 8 3.25l3.5 3.5"/>'),
+  arrowDown: svg('<path d="M8 3.25v9.5M4.5 9.25 8 12.75l3.5-3.5"/>'),
+  filter: svg('<path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3"/>'),
 }
 
 /** One drawing per status: a dashed ring (pending), a half-filled ring (in progress), a ring with
@@ -237,6 +248,147 @@ export function cardSizeFooter(c: Pick<Card, 'size'>, set: (size: CardSize) => v
     },
     said: (v) => `Size ${v}`,
   }
+}
+
+/** What the sort and filter controls show: the sort and filters in force (see `sortInForce` and
+ * `filtersInForce`), whether sizes are on, which brings the Size field and the Size sort, and the
+ * models the Who toggles offer (see `whoChoices`). */
+export type DisplayView = {
+  sort: Sort
+  filters: Filters
+  sizes: boolean
+  models: readonly string[]
+}
+
+const fieldLabel = (by: SortField): string => SORT_FIELDS.find((f) => f.id === by)?.label ?? 'ID'
+
+/** The order a sort puts first, in words: `Smallest first`. */
+export function orderText(s: Sort): string {
+  const [up, down] =
+    s.by === 'id'
+      ? ['Lowest', 'Highest']
+      : s.by === 'size'
+        ? ['Smallest', 'Largest']
+        : ['Oldest', 'Newest']
+  return `${s.desc ? down : up} first`
+}
+
+/** The sizes checked, smallest first, then No size: `XS, S, No size`. */
+export const sizesText = (sizes: readonly (CardSize | '')[]): string =>
+  [...SIZES.filter((s) => sizes.includes(s)), ...(sizes.includes('') ? ['No size'] : [])].join(', ')
+
+/** The models checked, in the Who toggles' order: `you, opus, No model`. */
+export const whoText = (who: readonly string[]): string =>
+  whoChoices([], who)
+    .map((m) => m || 'No model')
+    .join(', ')
+
+/** Whether anything is set: a filter, or a sort other than ID ascending. */
+export const displayActive = (d: DisplayView): boolean =>
+  !isDefaultSort(d.sort) || isFiltering(d.filters)
+
+const pressed = (on: boolean) => ` aria-pressed="${on}"`
+
+/** A toggle of a filter field: `value` is a size or a model, '' for None; `body` is trusted markup. */
+const toggle = (action: string, value: string, on: boolean, body: string, pill = '') =>
+  `<button class="dp-tog${pill ? ' dp-pill' : ''}" type="button" data-action="${action}" data-value="${esc(value)}"${pill ? ` data-size="${pill}"` : ''}${pressed(on)}>${body}</button>`
+
+/** A filter field: its name with a Clear link while it has picks, then its toggles, as one group. */
+const field = (key: 'size' | 'who', label: string, picked: boolean, toggles: string) =>
+  `<div class="dp-field" role="group" aria-labelledby="dp-${key}-label"><div class="dp-field-head"><span class="dp-label" id="dp-${key}-label">${label}</span>${picked ? `<button class="link-btn dp-clear" type="button" data-action="clear-${key}" aria-label="Clear ${label}">Clear</button>` : ''}</div><div class="dp-toggles">${toggles}</div></div>`
+
+/** The sort and filter panel: the sort's field (a segmented control) and its direction, the Size
+ * toggles (while sizes are on), the Who toggles and the Ready to start switch, then a line on what is
+ * kept and the Reset button. Every control is a button in the Tab order; each row is a group. */
+export function displayPanelHtml(d: DisplayView): string {
+  const f = d.filters
+  const order = orderText(d.sort)
+  const fields = sortFieldsFor(d.sizes)
+    .map(
+      (x) =>
+        `<button class="menu-seg-opt" type="button" data-action="sort-by" data-value="${x.id}"${pressed(x.id === d.sort.by)}>${x.label}</button>`,
+    )
+    .join('')
+  const sort = `<div class="dp-row"><span class="dp-label" id="dp-sort-label">Sort</span><div class="dp-sort"><div class="menu-seg dp-seg" role="group" aria-labelledby="dp-sort-label">${fields}</div><button class="dp-dir" type="button" data-action="sort-flip" aria-label="${order}" title="${order}">${d.sort.desc ? ICON.arrowDown : ICON.arrowUp}</button></div></div>`
+  const sizes = d.sizes
+    ? field(
+        'size',
+        'Size',
+        f.sizes.length > 0,
+        SIZES.map((s) => toggle('toggle-size', s, f.sizes.includes(s), s, s)).join('') +
+          toggle('toggle-size', '', f.sizes.includes(''), 'None'),
+      )
+    : ''
+  const who = field(
+    'who',
+    'Who',
+    f.who.length > 0,
+    d.models
+      .map((m) =>
+        toggle(
+          'toggle-who',
+          m,
+          f.who.includes(m),
+          m === 'you' ? `${ICON.you}you` : esc(m || 'None'),
+        ),
+      )
+      .join(''),
+  )
+  const ready = `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done"></button></div>`
+  return `${sort}${sizes}${who}${ready}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
+}
+
+/** The chips, in their order: one per choice set. */
+export type ChipKey = 'sort' | 'size' | 'who' | 'ready'
+export const chipKeys = (d: DisplayView): ChipKey[] =>
+  (['sort', 'size', 'who', 'ready'] as const).filter((k) =>
+    k === 'sort'
+      ? !isDefaultSort(d.sort)
+      : k === 'size'
+        ? d.filters.sizes.length > 0
+        : k === 'who'
+          ? d.filters.who.length > 0
+          : d.filters.ready,
+  )
+
+/** Where focus goes once chip `dropped` is gone: the chip after it still shown, else Clear while any
+ * chip is, else the sort and filter button. */
+export function focusAfterDrop(
+  before: readonly ChipKey[],
+  dropped: ChipKey,
+  after: readonly ChipKey[],
+): ChipKey | 'clear' | 'toggle' {
+  const next = before.slice(before.indexOf(dropped) + 1).find((k) => after.includes(k))
+  return next ?? (after.length ? 'clear' : 'toggle')
+}
+
+/** One chip: its text (trusted markup), which opens the panel, then its x. `name` is what a screen
+ * reader calls it. */
+const chip = (key: ChipKey, body: string, name: string) =>
+  `<span class="chip" data-chip="${key}"><button class="chip-btn" type="button" data-action="open-display" data-value="${key}" aria-haspopup="dialog" aria-label="${esc(name)}">${body}</button><button class="chip-x" type="button" data-action="drop-${key}" aria-label="${esc(`Remove ${name}`)}" title="Remove">${ICON.close}</button></span>`
+
+/** The chips of what is set, one per choice, then Clear; '' while nothing is. The sort's reads
+ * `Sort: Size` and its direction's arrow. */
+export function chipsHtml(d: DisplayView): string {
+  const f = d.filters
+  const plain = (key: ChipKey, text: string) => chip(key, esc(text), text)
+  const by = fieldLabel(d.sort.by)
+  const make: Record<ChipKey, () => string> = {
+    sort: () =>
+      chip(
+        'sort',
+        `Sort: ${by}${(d.sort.desc ? ICON.arrowDown : ICON.arrowUp).replace('class="i"', 'class="i chip-arrow"')}`,
+        `Sort: ${by}, ${orderText(d.sort).toLowerCase()}`,
+      ),
+    size: () => plain('size', `Size ${sizesText(f.sizes)}`),
+    who: () => plain('who', `Who ${whoText(f.who)}`),
+    ready: () => plain('ready', 'Ready to start'),
+  }
+  const chips = chipKeys(d)
+    .map((k) => make[k]())
+    .join('')
+  if (!chips) return ''
+  return `<div class="chips" role="group" aria-label="Sort and filters">${chips}<button class="link-btn chip-clear" type="button" data-action="reset-display">Clear</button></div>`
 }
 
 const STATE_LABEL = { working: 'Working', 'needs-you': 'Needs you', idle: 'Idle' } as const
@@ -703,9 +855,14 @@ export function skeletonHtml(kind: 'rows' | 'columns'): string {
   return `<div class="columns skeleton" aria-busy="true" aria-label="Loading board">${[3, 2, 1, 1, 3].map((n) => `<div class="column"><span class="sk sk-head"></span>${SKELETON_CARD.repeat(n)}</div>`).join('')}</div>`
 }
 
-export function emptyHtml(tab: Tab | null, query: string): string {
+/** The list's empty state: for a search, for filters (`filtered`) that hide every card, or for
+ * the tab's statuses (`tab`, null for the board without cards). */
+export function emptyHtml(tab: Tab | null, query: string, filtered = false): string {
   if (query.trim()) {
     return `<div class="empty">${ICON.search}<p class="empty-title">No cards match “${esc(query.trim())}”</p><button class="link-btn" type="button" data-action="clear-search">Clear search</button></div>`
+  }
+  if (filtered) {
+    return `<div class="empty">${ICON.filter}<p class="empty-title">No cards match the filters</p><button class="link-btn" type="button" data-action="clear-filters">Clear filters</button></div>`
   }
   const text: Record<Tab, [string, string]> = {
     active: ['Nothing in flight', 'Cards in progress, in review or blocked show here.'],

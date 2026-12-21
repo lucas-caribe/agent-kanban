@@ -99,6 +99,120 @@ export function matches(c: Card, query: string): boolean {
   )
 }
 
+/** The list's order: a field and its direction. `desc` puts the highest id, the largest size or
+ * the newest note first. */
+export type SortField = 'id' | 'size' | 'activity'
+export type Sort = { by: SortField; desc: boolean }
+export const SORT_FIELDS: { id: SortField; label: string }[] = [
+  { id: 'id', label: 'ID' },
+  { id: 'size', label: 'Size' },
+  { id: 'activity', label: 'Activity' },
+]
+/** The fields on offer: Size only while sizes are on. */
+export const sortFieldsFor = (sizes: boolean): typeof SORT_FIELDS =>
+  SORT_FIELDS.filter((f) => sizes || f.id !== 'size')
+/** A field in its natural order: ID ascending, smallest first, newest first. */
+export const naturalSort = (by: SortField): Sort => ({ by, desc: by === 'activity' })
+export const DEFAULT_SORT: Sort = naturalSort('id')
+export const isDefaultSort = (s: Sort): boolean => s.by === 'id' && !s.desc
+export const flipSort = (s: Sort): Sort => ({ by: s.by, desc: !s.desc })
+
+/** A sort as storage keeps it, `size asc`; `parseSort` reads it back, null for any other value. */
+export const sortValue = (s: Sort): string => `${s.by} ${s.desc ? 'desc' : 'asc'}`
+export function parseSort(v: unknown): Sort | null {
+  const m = typeof v === 'string' ? /^(id|size|activity) (asc|desc)$/.exec(v) : null
+  return m ? { by: m[1] as SortField, desc: m[2] === 'desc' } : null
+}
+
+/** What the list keeps: the sizes checked ('' is No size), the models checked ('' is No model), and
+ * only the cards ready to start. An empty list keeps every card. */
+export type Filters = { sizes: (CardSize | '')[]; who: string[]; ready: boolean }
+export const NO_FILTERS: Filters = { sizes: [], who: [], ready: false }
+
+/** The sort in force: a size sort stays remembered while sizes are off, and the list goes by id. */
+export const sortInForce = (sort: Sort, sizes: boolean): Sort =>
+  !sizes && sort.by === 'size' ? DEFAULT_SORT : sort
+
+/** The filters in force: while sizes are off a size filter is ignored. */
+export const filtersInForce = (f: Filters, sizes: boolean): Filters =>
+  sizes ? f : { ...f, sizes: [] }
+
+export const isFiltering = (f: Filters): boolean =>
+  f.sizes.length > 0 || f.who.length > 0 || f.ready
+
+/** The cards of `list` the filters keep; `all` tells which dependencies are done. */
+export function filterCards(all: readonly Card[], list: readonly Card[], f: Filters): Card[] {
+  if (!isFiltering(f)) return [...list]
+  return list.filter(
+    (c) =>
+      (!f.sizes.length || f.sizes.includes(c.size && SIZES.includes(c.size) ? c.size : '')) &&
+      (!f.who.length || f.who.includes(c.model ?? '')) &&
+      (!f.ready || unmetDeps(all, c).length === 0),
+  )
+}
+
+/** An id's project part and number: `bac-86` is `bac` and 86; an id without a number has NaN. */
+function idParts(id: string): [string, number] {
+  const m = /^(.*)-(\d+)$/.exec(id)
+  return m ? [m[1], Number(m[2])] : [id, Number.NaN]
+}
+
+/** By project, then card number: bac-86, bac-88, red-18, tct-1, vv-40. */
+export function byIdOrder(a: Card, b: Card): number {
+  const [pa, na] = idParts(a.id)
+  const [pb, nb] = idParts(b.id)
+  if (pa !== pb) return pa < pb ? -1 : 1
+  if (na !== nb && !Number.isNaN(na) && !Number.isNaN(nb)) return na - nb
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/** A card's place among the sizes, smallest first; a card without one goes after every size. */
+const sizeRank = (c: Card): number => {
+  const i = c.size ? SIZES.indexOf(c.size) : -1
+  return i < 0 ? SIZES.length : i
+}
+
+/** `list` in the order `sort` names. Done and archived cards keep their order: their lists show
+ * newest first whatever the sort (see `capped`). Size ties go by id ascending, activity ties by file
+ * position, and cards without a size go last both ways. */
+export function sortCards(list: readonly Card[], sort: Sort): Card[] {
+  const open = list.filter((c) => c.status !== 'done' && c.status !== 'archived')
+  const shut = list.filter((c) => c.status === 'done' || c.status === 'archived')
+  let sorted: Card[]
+  if (sort.by === 'activity') sorted = sort.desc ? newest(open) : newest(open).reverse()
+  else if (sort.by === 'id')
+    sorted = [...open].sort((a, b) => byIdOrder(a, b) * (sort.desc ? -1 : 1))
+  else {
+    const dir = sort.desc ? -1 : 1
+    sorted = [...open].sort((a, b) => {
+      const ra = sizeRank(a)
+      const rb = sizeRank(b)
+      if (ra !== rb) {
+        // Without a size goes last both ways.
+        if (ra === SIZES.length || rb === SIZES.length) return ra - rb
+        return (ra - rb) * dir
+      }
+      return byIdOrder(a, b)
+    })
+  }
+  return [...sorted, ...shut]
+}
+
+/** The models the Who filter offers: those of `cards` and those already checked, `you` first, then
+ * `main`, then the rest alphabetically; '' (No model) last, when a card has none or it is checked. */
+export function whoChoices(cards: readonly Card[], checked: readonly string[] = []): string[] {
+  const names = new Set([...cards.map((c) => c.model ?? ''), ...checked])
+  const rank = (m: string) => (m === 'you' ? 0 : m === 'main' ? 1 : 2)
+  const named = [...names]
+    .filter(Boolean)
+    .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+  return names.has('') ? [...named, ''] : named
+}
+
+/** `values` with `value` added, or taken out when it is there. */
+export const toggled = <T>(values: readonly T[], value: T): T[] =>
+  values.includes(value) ? values.filter((v) => v !== value) : [...values, value]
+
 export const inProject = (cards: readonly Card[], project: string): Card[] =>
   cards.filter((c) => !project || c.project === project)
 

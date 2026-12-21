@@ -4,11 +4,21 @@
 import {
   boardColumns,
   byId,
+  filterCards,
+  filtersInForce,
   friendlyDate,
   inProject,
+  isFiltering,
   isPhaseChoices,
+  isDefaultSort,
+  DEFAULT_SORT,
+  flipSort,
+  naturalSort,
+  parseSort,
+  sortValue,
   isTab,
   matches,
+  NO_FILTERS,
   neighbour,
   phaseChoice,
   phaseOf,
@@ -19,14 +29,21 @@ import {
   projectsOf,
   rowsIn,
   rememberPhase,
+  sortCards,
+  sortInForce,
   stepBeside,
   TABS,
   toggleAllPhases,
+  toggled,
+  whoChoices,
   type Card,
   type CardSize,
+  type Filters,
   type PhaseChoice,
   type PhaseChoices,
   type PhasesInView,
+  type Sort,
+  type SortField,
   type Status,
   type Tab,
   type TallyRow,
@@ -53,6 +70,11 @@ import { createStore, type Api, type Sent } from './store'
 import {
   cardMenuGroups,
   cardSizeFooter,
+  chipKeys,
+  chipsHtml,
+  focusAfterDrop,
+  displayActive,
+  displayPanelHtml,
   closeDialogHtml,
   columnHtml,
   DESC_FOLD_PX,
@@ -81,6 +103,8 @@ import {
   skeletonHtml,
   summaryHtml,
   tabsHtml,
+  type ChipKey,
+  type DisplayView,
 } from './view'
 
 export type Surface = 'sidebar' | 'tab'
@@ -108,6 +132,9 @@ async function stored<T>(key: string, ok: (v: unknown) => v is T, fallback: T): 
     return fallback
   }
 }
+/** Storage key of the list's sort, one for both surfaces (see `sortValue`). */
+const SORT_KEY = 'sort'
+const isSortValue = (v: unknown): v is string => parseSort(v) !== null
 const save = (key: string, value: string | boolean | Open | PhaseChoices | Follow | null) => {
   orca.storage.set(key, value).catch(() => {})
 }
@@ -129,6 +156,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     searchOpen: false,
     showAll: new Set<Status>(),
     listScroll: 0,
+    /** The sort, kept in storage; the filters live only while the page does, like the search. */
+    sort: DEFAULT_SORT as Sort,
+    filters: NO_FILTERS as Filters,
+    /** The sort and filter panel is open. */
+    displayOpen: false,
   }
   // The sidebar's header sticks to the top: its height, as --head-h, is the root's scroll padding.
   // The observer follows resizes at the next rendering step; closeCard reads it at once, as the
@@ -316,6 +348,55 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : {}),
     }
   })
+  /** Once chip `key` is gone, focus moves to the chip after it, else Clear, else the sort and filter
+   * button (see focusAfterDrop); `before` are the chips shown before the change. */
+  function focusAfterChip(before: ChipKey[], key: ChipKey) {
+    const after = chipKeys(display())
+    if (after.includes(key)) return
+    const to = focusAfterDrop(before, key, after)
+    const el =
+      to === 'toggle'
+        ? $('display-toggle')
+        : document.querySelector<HTMLElement>(
+            to === 'clear'
+              ? '#chips [data-action="reset-display"]'
+              : `#chips [data-chip="${to}"] button`,
+          )
+    el?.focus({ preventScroll: true })
+  }
+  /** The sort and filters in force: while sizes are off, a size sort reads as ID and a size filter
+   * is ignored, both kept for when sizes are back. */
+  const sortNow = (): Sort => sortInForce(ui.sort, state.sizes)
+  const filtersNow = (): Filters => filtersInForce(ui.filters, state.sizes)
+  const display = (): DisplayView => ({
+    sort: sortNow(),
+    filters: filtersNow(),
+    sizes: state.sizes,
+    models: whoChoices(store.everyCard(), ui.filters.who),
+  })
+  function setSort(sort: Sort) {
+    ui.sort = sort
+    save(SORT_KEY, sortValue(sort))
+    render()
+  }
+  function setFilters(change: Partial<Filters>) {
+    ui.filters = { ...ui.filters, ...change }
+    render()
+  }
+  /** Reset and Clear: the sort back to ID and no filters. A size sort hidden while sizes are off
+   * stays remembered. */
+  function resetDisplay() {
+    ui.filters = NO_FILTERS
+    if (!isDefaultSort(sortNow())) setSort(DEFAULT_SORT)
+    else render()
+  }
+  function setDisplayOpen(open: boolean, refocus = false) {
+    ui.displayOpen = open
+    render()
+    if (open) document.querySelector<HTMLElement>('#display-panel button:not(:disabled)')?.focus()
+    else if (refocus) $('display-toggle')?.focus()
+  }
+
   /** The phases on show: those of the project in view (see phasesInView). */
   const inView = (): PhasesInView =>
     phasesInView(state, state.board?.file ?? '', state.cards ?? [], project(), state.archive)
@@ -341,8 +422,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       (r) => typeof choice !== 'number' || r[1] === choice,
     )
   }
-  /** The cards the lists show: every card the page holds in scope that matches the search. */
-  const visible = (): Card[] => inScope(store.everyCard()).filter((c) => matches(c, ui.query))
+  /** The cards the lists show, in the sort's order: every card the page holds in scope that matches
+   * the search and the filters. */
+  const visible = (): Card[] => {
+    const all = store.everyCard()
+    const found = inScope(all).filter((c) => matches(c, ui.query))
+    return sortCards(filterCards(all, found, filtersNow()), sortNow())
+  }
   /** Whether the done and archived lists are drawn from the loaded archive; until it loads their
    * counts come from the board's summary. */
   const archiveLoaded = () => state.archived !== null
@@ -356,7 +442,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** Whether the page shows done or archived cards: a list or an open column of them, or a search. */
   function showsArchive(): boolean {
     if (!state.board || !state.cards || unpicked()) return false
-    if (ui.query.trim()) return true
+    if (ui.query.trim() || isFiltering(filtersNow())) return true
     if (surface === 'sidebar') return TABS.find((t) => t.id === ui.tab)!.statuses.some(finished)
     const shut = folded()
     return columns().some((s) => finished(s) && !shut.has(s))
@@ -421,6 +507,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
               : '<div class="summary"><div class="bar"></div><div class="summary-line"><span class="sk sk-text"></span></div></div>'),
     )
     paint($('phases'), surface === 'tab' ? steps : '')
+    renderDisplay(!!state.cards && !noBoard && !waiting)
     // With no board there is nothing to open: agents create boards.
     const openTab = $<HTMLButtonElement>('open-tab')
     if (openTab) openTab.disabled = noBoard
@@ -446,6 +533,41 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const behind = surface === 'tab' && !!state.openId
     paint(err, behind ? '' : alert)
     paint($('detail-alert'), behind ? alert : '')
+  }
+
+  /** The sort and filter button, its panel and the chips; `on` while there are cards to sort. A
+   * repaint keeps focus on the control it was on, or on the button when that control is gone. */
+  function renderDisplay(on: boolean) {
+    if (!on) ui.displayOpen = false
+    const d = display()
+    const toggle = $<HTMLButtonElement>('display-toggle')
+    if (toggle) {
+      toggle.disabled = !on
+      toggle.classList.toggle('is-on', on && displayActive(d))
+      toggle.setAttribute('aria-expanded', String(ui.displayOpen))
+    }
+    const panel = $('display-panel')
+    if (panel) panel.hidden = !ui.displayOpen
+    keepFocus(panel, ui.displayOpen ? displayPanelHtml(d) : '')
+    keepFocus($('chips'), on && displayActive(d) ? chipsHtml(d) : '')
+  }
+  /** Paints `el`, giving focus back to the control in it that had it (by id, action or menu). */
+  function keepFocus(el: HTMLElement | null, html: string) {
+    const a = document.activeElement as HTMLElement | null
+    const inside = !!el && !!a && el.contains(a)
+    const sel = !inside
+      ? null
+      : a.id
+        ? `#${CSS.escape(a.id)}`
+        : a.dataset.action
+          ? `[data-action="${CSS.escape(a.dataset.action)}"]${a.dataset.value === undefined ? '' : `[data-value="${CSS.escape(a.dataset.value)}"]`}`
+          : a.dataset.menu
+            ? `[data-menu="${CSS.escape(a.dataset.menu)}"]`
+            : null
+    if (!paint(el, html) || !inside) return
+    const again = sel ? el.querySelector<HTMLElement>(sel) : null
+    if (again && !(again as HTMLButtonElement).disabled) again.focus({ preventScroll: true })
+    else (el.querySelector<HTMLElement>('button:not(:disabled)') ?? $('display-toggle'))?.focus()
   }
 
   /** Whether the list shows cards, rather than an empty state: the footer's update line follows it. */
@@ -496,7 +618,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       list,
       listed || loading
         ? groups.join('') + (loading ? skeletonHtml('rows') : '')
-        : emptyHtml(empty, ui.query),
+        : emptyHtml(empty, ui.query, isFiltering(filtersNow())),
     )
     if (refocus) document.querySelector<HTMLElement>(cardSelector(refocus))?.focus()
   }
@@ -554,7 +676,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         )
         .join(
           '',
-        )}</div>${!cards.length && ui.query ? `<div class="board-message">${emptyHtml(null, ui.query)}</div>` : ''}`,
+        )}</div>${!cards.length && (ui.query || isFiltering(filtersNow())) ? `<div class="board-message">${emptyHtml(null, ui.query, isFiltering(filtersNow()))}</div>` : ''}`,
     )
     if (changed && board) board.scrollLeft = scroll
     if (refocus) document.querySelector<HTMLElement>(cardSelector(refocus))?.focus()
@@ -590,7 +712,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     ;(modal ?? view).hidden = !open
     // The tab's board and header stay put under the modal, or a dialog, and take no focus or clicks.
     if (modal)
-      for (const el of document.querySelectorAll('.head, #phases, #error-slot, #board-frame'))
+      for (const el of document.querySelectorAll(
+        '.head, #chips, #phases, #error-slot, #board-frame',
+      ))
         el.toggleAttribute('inert', open || !!dialogKind())
     if (surface === 'sidebar') $('list-view')!.hidden = open
     if (find && (!open || find.id !== state.openId)) {
@@ -1106,7 +1230,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-open],[data-phase],[data-tab],[data-more],[data-move],[data-group],[data-fold],[data-action],#open-tab,#search-toggle,#refresh',
+      '[data-open],[data-phase],[data-tab],[data-more],[data-move],[data-group],[data-fold],[data-action],#open-tab,#search-toggle,#display-toggle,#refresh',
     )
     if (!t) return
     if (t.dataset.open) return void openCard(t.dataset.open)
@@ -1200,6 +1324,47 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'search-toggle':
         if (ui.searchOpen && !ui.query) return setSearchOpen(false)
         return focusSearch()
+      case 'display-toggle':
+        return setDisplayOpen(!ui.displayOpen)
+      case 'ready':
+        return setFilters({ ready: !ui.filters.ready })
+      case 'open-display':
+        return setDisplayOpen(true)
+      // A field already in force stays as it is; another starts in its natural order.
+      case 'sort-by': {
+        const by = t.dataset.value as SortField
+        return by === sortNow().by ? undefined : setSort(naturalSort(by))
+      }
+      case 'sort-flip':
+        return setSort(flipSort(sortNow()))
+      case 'toggle-size':
+        return setFilters({ sizes: toggled(ui.filters.sizes, t.dataset.value as CardSize | '') })
+      case 'toggle-who':
+        return setFilters({ who: toggled(ui.filters.who, t.dataset.value ?? '') })
+      // A field's Clear goes with its picks: focus moves to the field's first toggle.
+      case 'clear-size':
+      case 'clear-who': {
+        const key = t.dataset.action === 'clear-size' ? 'size' : 'who'
+        setFilters(key === 'size' ? { sizes: [] } : { who: [] })
+        return document
+          .querySelector<HTMLElement>(`#display-panel [data-action="toggle-${key}"]`)
+          ?.focus({ preventScroll: true })
+      }
+      case 'drop-sort':
+      case 'drop-size':
+      case 'drop-who':
+      case 'drop-ready': {
+        const key = t.dataset.action!.slice(5) as ChipKey
+        const before = chipKeys(display())
+        if (key === 'sort') setSort(DEFAULT_SORT)
+        else setFilters(key === 'ready' ? { ready: false } : { [key]: [] })
+        return focusAfterChip(before, key)
+      }
+      case 'reset-display':
+        return resetDisplay()
+      case 'clear-filters':
+        setFilters(NO_FILTERS)
+        return $('display-toggle')?.focus({ preventScroll: true })
     }
   })
 
@@ -1292,6 +1457,21 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (state.sending) void sendCard()
   }
 
+  // The sort and filter panel closes on a press or focus outside it, its button and its lists.
+  const inDisplay = (el: Element | null) =>
+    !!el?.closest?.('#display-panel, #display-toggle, .menu-pop')
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (ui.displayOpen && !inDisplay(e.target as Element)) setDisplayOpen(false)
+    },
+    true,
+  )
+  document.addEventListener('focusout', (e) => {
+    const next = (e as FocusEvent).relatedTarget as Element | null
+    if (ui.displayOpen && next && !inDisplay(next)) setDisplayOpen(false)
+  })
+
   /** Opens the card menu on card `id`: at the pointer's point, else under the card. */
   function openCardMenu(id: string, at?: { x: number; y: number }) {
     cardMenuId = id
@@ -1382,6 +1562,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (t.dataset?.draft === 'note' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       return void addNote()
+    }
+    if (e.key === 'Escape' && ui.displayOpen && t.closest?.('#display-panel, #display-toggle')) {
+      e.preventDefault()
+      return setDisplayOpen(false, true)
     }
     if (e.key === 'Escape') {
       if (state.openId) return closeCard()
@@ -1591,6 +1775,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   ui.phases = await stored('phases', isPhaseChoices, {})
   ui.archived = await stored('showArchived', isBool, false)
   ui.tab = await stored(`${surface}.tab`, isTab, 'active')
+  ui.sort = parseSort(await stored(SORT_KEY, isSortValue, '')) ?? DEFAULT_SORT
   await folds.load()
   const archivedBox = $<HTMLInputElement>('archived')
   if (archivedBox) archivedBox.checked = ui.archived
@@ -1598,6 +1783,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     orca.storage.onDidChange(async ({ key }) => {
       if (key === FOLLOW_KEY) pick.replace(await stored(FOLLOW_KEY, isFollow, pick.value))
       else if (key === 'phases') ui.phases = await stored('phases', isPhaseChoices, {})
+      else if (key === SORT_KEY)
+        ui.sort = parseSort(await stored(SORT_KEY, isSortValue, '')) ?? DEFAULT_SORT
       else if (key === folds.key) await folds.load()
       else if (key === 'showArchived') {
         ui.archived = await stored('showArchived', isBool, false)
