@@ -334,7 +334,11 @@ test('the Agent row: needs you shows its chip and time and nothing below; closed
     live: live({ 'terminal:t1#r1': { state: 'closed' } }),
     resuming: 'r1',
   })
-  assert.match(running, /data-resume="r1" disabled>/)
+  // Its spinner takes the word's place, which stays for the link's width; the label keeps its name.
+  assert.match(
+    running,
+    /data-resume="r1" disabled aria-busy="true" aria-label="Resume"><span class="link-label">Resume<\/span><span class="spinner"/,
+  )
   // Unknown: when it took the card, no state and no control.
   const unknown = sessionsPropHtml(card('web-1', [term(1)]), { live: live({}) })
   assert.match(unknown, /Took the card/)

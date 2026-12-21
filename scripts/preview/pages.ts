@@ -1299,6 +1299,13 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({ detail: agentD([term(7, '2026-12-09 14:05')]) }),
       ),
       page(
+        'agent-detail-resuming',
+        360,
+        900,
+        'aria-label="Resume"><span class="link-label">',
+        sidebar({ detail: agentD([term(7, '2026-12-09 14:05')], { resuming: 'r7' }) }),
+      ),
+      page(
         'agent-detail-cleared',
         360,
         900,
