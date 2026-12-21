@@ -1,6 +1,6 @@
 // The preview's contrast check. Text contrast (WCAG 1.4.3) comes from axe-core's `color-contrast`
 // rule, run in the page by `runAxe`; non-text contrast (WCAG 1.4.11: icons, status marks, switches,
-// a saving card's border, focus rings) and placeholders, which axe does not check, are measured by
+// a saving card's border, the sort and filter panel's pressed toggles, focus rings) and placeholders, which axe does not check, are measured by
 // `collectMarks`. Both run inside a page and return plain data; `contrastProblems` and
 // `markProblems` turn it into one text line per problem, so the rules are tested on hand-made data
 // (contrast.test.ts).
@@ -211,10 +211,10 @@ export function contrastProblems(s: AxeSummary): string[] {
 /** A colour as the browser computes it, and its alpha after the opacity of it and its ancestors. */
 export type Paint = { color: string; opacity: number }
 
-/** One mark: an icon, a status mark, a switch's knob, a saving card's border, a focus ring, or a
- * placeholder. */
+/** One mark: an icon, a status mark, a switch's knob, a saving card's border, a pressed toggle's
+ * ring, a focus ring, or a placeholder. */
 export type Mark = {
-  kind: 'icon' | 'status' | 'switch' | 'border' | 'ring' | 'placeholder'
+  kind: 'icon' | 'status' | 'switch' | 'border' | 'pressed' | 'ring' | 'placeholder'
   /** A short selector: the tag, then the id or the classes, and the nearest named ancestor. */
   name: string
   /** The icon's stroke, the status colour, the knob, the border, the ring, or the placeholder. */
@@ -223,8 +223,8 @@ export type Mark = {
   behind: Paint[]
 }
 
-/** Measures the page's icons, status marks, switches, saving cards' borders, focus ring and
- * placeholders. Runs in the page: it must not use anything outside its body. */
+/** Measures the page's icons, status marks, switches, saving cards' borders, pressed toggles, focus
+ * ring and placeholders. Runs in the page: it must not use anything outside its body. */
 export function collectMarks({
   fields,
   skip,
@@ -314,6 +314,21 @@ export function collectMarks({
       kind: 'border',
       name: nameOf(el),
       paint: { color: getComputedStyle(el).borderTopColor, opacity: opacity(el) },
+      behind: behind(el.parentElement),
+    })
+  }
+  // A pressed toggle of the sort and filter panel, whose ring shows that it is on, against what lies
+  // around it.
+  for (const el of document.querySelectorAll('.display-panel [aria-pressed="true"]')) {
+    if (!shown(el) || exempt(el)) continue
+    const inset = /(rgba?\([^)]*\)|color\([^)]*\)) 0px 0px 0px [\d.]+px inset/.exec(
+      getComputedStyle(el).boxShadow,
+    )
+    if (!inset) continue
+    marks.push({
+      kind: 'pressed',
+      name: named(el),
+      paint: { color: inset[1], opacity: opacity(el) },
       behind: behind(el.parentElement),
     })
   }

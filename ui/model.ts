@@ -99,19 +99,30 @@ export function matches(c: Card, query: string): boolean {
   )
 }
 
-/** The list's order, one at a time: by id (the default), by size either way, or newest note first. */
-export type SortBy = 'id' | 'small' | 'large' | 'recent'
-export const SORTS: { id: SortBy; label: string }[] = [
+/** The list's order: a field and its direction. `desc` puts the highest id, the largest size or
+ * the newest note first. */
+export type SortField = 'id' | 'size' | 'activity'
+export type Sort = { by: SortField; desc: boolean }
+export const SORT_FIELDS: { id: SortField; label: string }[] = [
   { id: 'id', label: 'ID' },
-  { id: 'small', label: 'Smallest first' },
-  { id: 'large', label: 'Largest first' },
-  { id: 'recent', label: 'Recent activity' },
+  { id: 'size', label: 'Size' },
+  { id: 'activity', label: 'Activity' },
 ]
-export const isSortBy = (v: unknown): v is SortBy => SORTS.some((s) => s.id === v)
-/** The sorts that read a card's size: off the list while sizes are off. */
-const SIZE_SORTS: readonly SortBy[] = ['small', 'large']
-export const sortsFor = (sizes: boolean): typeof SORTS =>
-  SORTS.filter((s) => sizes || !SIZE_SORTS.includes(s.id))
+/** The fields on offer: Size only while sizes are on. */
+export const sortFieldsFor = (sizes: boolean): typeof SORT_FIELDS =>
+  SORT_FIELDS.filter((f) => sizes || f.id !== 'size')
+/** A field in its natural order: ID ascending, smallest first, newest first. */
+export const naturalSort = (by: SortField): Sort => ({ by, desc: by === 'activity' })
+export const DEFAULT_SORT: Sort = naturalSort('id')
+export const isDefaultSort = (s: Sort): boolean => s.by === 'id' && !s.desc
+export const flipSort = (s: Sort): Sort => ({ by: s.by, desc: !s.desc })
+
+/** A sort as storage keeps it, `size asc`; `parseSort` reads it back, null for any other value. */
+export const sortValue = (s: Sort): string => `${s.by} ${s.desc ? 'desc' : 'asc'}`
+export function parseSort(v: unknown): Sort | null {
+  const m = typeof v === 'string' ? /^(id|size|activity) (asc|desc)$/.exec(v) : null
+  return m ? { by: m[1] as SortField, desc: m[2] === 'desc' } : null
+}
 
 /** What the list keeps: the sizes checked ('' is No size), the models checked ('' is No model), and
  * only the cards ready to start. An empty list keeps every card. */
@@ -119,8 +130,8 @@ export type Filters = { sizes: (CardSize | '')[]; who: string[]; ready: boolean 
 export const NO_FILTERS: Filters = { sizes: [], who: [], ready: false }
 
 /** The sort in force: a size sort stays remembered while sizes are off, and the list goes by id. */
-export const sortInForce = (sort: SortBy, sizes: boolean): SortBy =>
-  !sizes && SIZE_SORTS.includes(sort) ? 'id' : sort
+export const sortInForce = (sort: Sort, sizes: boolean): Sort =>
+  !sizes && sort.by === 'size' ? DEFAULT_SORT : sort
 
 /** The filters in force: while sizes are off a size filter is ignored. */
 export const filtersInForce = (f: Filters, sizes: boolean): Filters =>
@@ -162,15 +173,17 @@ const sizeRank = (c: Card): number => {
 }
 
 /** `list` in the order `sort` names. Done and archived cards keep their order: their lists show
- * newest first whatever the sort (see `capped`). Ties go by id; Recent activity's by file position. */
-export function sortCards(list: readonly Card[], sort: SortBy): Card[] {
+ * newest first whatever the sort (see `capped`). Size ties go by id ascending, activity ties by file
+ * position, and cards without a size go last both ways. */
+export function sortCards(list: readonly Card[], sort: Sort): Card[] {
   const open = list.filter((c) => c.status !== 'done' && c.status !== 'archived')
   const shut = list.filter((c) => c.status === 'done' || c.status === 'archived')
   let sorted: Card[]
-  if (sort === 'recent') sorted = newest(open)
-  else if (sort === 'id') sorted = [...open].sort(byIdOrder)
+  if (sort.by === 'activity') sorted = sort.desc ? newest(open) : newest(open).reverse()
+  else if (sort.by === 'id')
+    sorted = [...open].sort((a, b) => byIdOrder(a, b) * (sort.desc ? -1 : 1))
   else {
-    const dir = sort === 'small' ? 1 : -1
+    const dir = sort.desc ? -1 : 1
     sorted = [...open].sort((a, b) => {
       const ra = sizeRank(a)
       const rb = sizeRank(b)

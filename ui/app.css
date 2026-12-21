@@ -1855,25 +1855,19 @@ html:has(.surface-sidebar) {
   color: var(--primary-fg);
 }
 
-/* The size menus (the detail's and the Size filter's) show each size as its pill; the option's label
-   stays for screen readers. The pill keeps the fill it has on the menu, on a hovered row too. */
-#size-list .menu-icon,
-#display-size-list .menu-icon,
-#chip-size-list .menu-icon {
+/* The size menu shows each size as its pill; the option's label stays for screen readers. The pill
+   keeps the fill it has on the menu, on a hovered row too. */
+#size-list .menu-icon {
   width: auto;
   height: auto;
 }
 
-#size-list .menu-icon .m-size,
-#display-size-list .menu-icon .m-size,
-#chip-size-list .menu-icon .m-size {
+#size-list .menu-icon .m-size {
   margin-left: 0;
   background: color-mix(in srgb, var(--sz) 15%, var(--menu));
 }
 
-#size-list .menu-icon + .menu-text,
-#display-size-list .menu-icon + .menu-text,
-#chip-size-list .menu-icon + .menu-text {
+#size-list .menu-icon + .menu-text {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1882,9 +1876,7 @@ html:has(.surface-sidebar) {
   white-space: nowrap;
 }
 
-#size-list .menu-check,
-#display-size-list .menu-check,
-#chip-size-list .menu-check {
+#size-list .menu-check {
   margin-left: auto;
 }
 
@@ -4173,35 +4165,162 @@ html.dark .dialog-backdrop {
   margin-right: 8px;
 }
 
-.dp-value {
-  display: inline-flex;
+/* The sort: its field as a segmented control, the pressed one ringed at 3:1 in both themes, and
+   its direction as an arrow button beside it. */
+.dp-sort {
+  display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  height: 28px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--radius);
-  color: var(--fg);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
+  margin-right: 4px;
 }
 
-.dp-value:hover,
-.dp-value[aria-expanded='true'] {
+.dp-seg .menu-seg-opt {
+  height: 24px;
+  font-size: 12px;
+}
+
+.dp-seg .menu-seg-opt[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--fg-3);
+}
+
+.dp-seg .menu-seg-opt[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--fg-3),
+    0 0 0 2px var(--ring);
+}
+
+.dp-dir {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  background: var(--well);
+  color: var(--fg);
+}
+
+.dp-dir:hover {
   background: var(--hover);
 }
 
-.dp-value-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.dp-value svg.i {
+.dp-dir svg.i {
   width: 14px;
   height: 14px;
-  color: var(--fg-3);
+}
+
+/* A filter field: its name and Clear on one line, its toggles wrapping under it. */
+.dp-field {
+  padding: 8px;
+}
+
+.dp-field + .dp-field {
+  padding-top: 0;
+}
+
+.dp-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-bottom: 4px;
+}
+
+.dp-clear {
+  margin-right: -8px;
+}
+
+.dp-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A toggle: outlined while off; on, filled and ringed at 3:1, a size in its own colour. */
+.dp-tog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.dp-tog:hover {
+  background: var(--hover);
+}
+
+.dp-tog svg.i {
+  width: 12px;
+  height: 12px;
+}
+
+.dp-tog[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-3);
+}
+
+.dp-tog:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    0 0 0 2px var(--ring);
+}
+
+.dp-tog[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--fg-3),
+    0 0 0 2px var(--ring);
+}
+
+.dp-pill {
+  min-width: 32px;
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html.dark .dp-pill {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.dp-pill[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--sz) 15%, var(--menu));
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  box-shadow: inset 0 0 0 1.5px var(--sz);
+}
+
+html.dark .dp-pill[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.dp-pill[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--sz),
+    0 0 0 2px var(--ring);
+}
+
+.dp-pill[data-size='XS'] {
+  --sz: var(--size-xs);
+}
+.dp-pill[data-size='S'] {
+  --sz: var(--size-s);
+}
+.dp-pill[data-size='M'] {
+  --sz: var(--size-m);
+}
+.dp-pill[data-size='L'] {
+  --sz: var(--size-l);
+}
+.dp-pill[data-size='XL'] {
+  --sz: var(--size-xl);
 }
 
 .dp-foot {
@@ -4263,8 +4382,7 @@ html.dark .dialog-backdrop {
   font-weight: 500;
 }
 
-.chip-btn,
-.chip-text {
+.chip-btn {
   height: 100%;
   min-width: 0;
   overflow: hidden;
@@ -4272,18 +4390,10 @@ html.dark .dialog-backdrop {
   border-radius: 999px 0 0 999px;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.chip-text {
-  line-height: 24px;
-}
-
-.chip-btn {
   cursor: pointer;
 }
 
-.chip-btn:hover,
-.chip-btn[aria-expanded='true'] {
+.chip-btn:hover {
   background: var(--hover);
   color: var(--fg);
 }
@@ -4305,6 +4415,13 @@ html.dark .dialog-backdrop {
 .chip-x svg.i {
   width: 12px;
   height: 12px;
+}
+
+.chip-arrow {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -2px;
 }
 
 .chip-clear {

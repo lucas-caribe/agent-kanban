@@ -3,6 +3,7 @@
 // renders them without a browser, so a markup change the fixtures no longer match fails CI.
 import { readFileSync } from 'node:fs'
 import {
+  DEFAULT_SORT,
   NO_FILTERS,
   STATUSES,
   TABS,
@@ -19,7 +20,7 @@ import {
   type Filters,
   type Phase,
   type PhaseChoice,
-  type SortBy,
+  type Sort,
   type Status,
   type Tab,
 } from '../../ui/model'
@@ -571,26 +572,26 @@ export function builders(cssUrl: string) {
   /** The sort and filter controls (renderDisplay in ui/app.ts): what is set, whether the panel is
    * open, and a list drawn open from its row in the panel or from its chip. */
   type Display = {
-    sort?: SortBy
+    sort?: Sort
     filters?: Partial<Filters>
     open?: boolean
-    list?: `${'display' | 'chip'}-${'sort' | 'size' | 'who'}`
   }
   const finished = (s: Status) => s === 'done' || s === 'archived'
-  /** The sort and filters in force, as the app reads them with sizes on or off. */
-  const inForce = (d: Display = {}, sizes: boolean): v.DisplayView => ({
-    sort: sortInForce(d.sort ?? 'id', sizes),
+  /** The sort and filters in force, as the app reads them with sizes on or off, and the models the
+   * board's cards offer. */
+  const inForce = (all: Card[], d: Display = {}, sizes: boolean): v.DisplayView => ({
+    sort: sortInForce(d.sort ?? DEFAULT_SORT, sizes),
     filters: filtersInForce({ ...NO_FILTERS, ...d.filters }, sizes),
     sizes,
+    models: whoChoices(all, d.filters?.who ?? []),
   })
   /** `list` as the lists show it: filtered, then in the sort's order. */
   const arranged = (all: Card[], list: Card[], d: v.DisplayView): Card[] =>
     sortCards(filterCards(all, list, d.filters), d.sort)
-  /** Draws the sort and filter button (`on` while there are cards), the chips, the open panel and
-   * the open list. */
+  /** Draws the sort and filter button (`on` while there are cards), the chips and the open panel. */
   function drawDisplay(h: string, all: Card[], d: Display = {}, sizes: boolean, on: boolean) {
     if (!on) return swap(h, 'id="display-toggle"', 'id="display-toggle" disabled')
-    const view = inForce(d, sizes)
+    const view = inForce(all, d, sizes)
     if (v.displayActive(view)) {
       const toggle = /id="display-toggle"\s+class="icon-btn/.exec(h)
       if (!toggle) throw new Error('the page has no sort and filter button')
@@ -605,23 +606,6 @@ export function builders(cssUrl: string) {
         /aria-expanded="false"(\s+aria-controls="display-panel")/,
         'aria-expanded="true"$1',
       )
-    }
-    if (d.list) {
-      const kind = d.list.split('-')[1]
-      const f = view.filters
-      const spec =
-        kind === 'sort'
-          ? { label: 'Sort', groups: v.sortMenuGroups(sizes), current: view.sort }
-          : kind === 'size'
-            ? { label: 'Size', groups: v.sizeMenuGroups(), current: f.sizes }
-            : { label: 'Who', groups: v.whoMenuGroups(whoChoices(all, f.who)), current: f.who }
-      const list = menuListHtml(d.list, spec, startIndex(itemsOf(spec.groups), spec.current))
-      h = swap(
-        h,
-        `data-menu="${d.list}" aria-haspopup="listbox" aria-expanded="false"`,
-        `data-menu="${d.list}" aria-haspopup="listbox" aria-expanded="true"`,
-      )
-      h = swap(h, '</body>', `<div class="menu-pop">${list}</div></body>`)
     }
     return h
   }
@@ -727,7 +711,7 @@ export function builders(cssUrl: string) {
         foot.error ?? '',
       )
     } else {
-      const view = inForce(load.display, sizes)
+      const view = inForce(all, load.display, sizes)
       const inScope = arranged(
         all,
         scoped(all, load).filter((c) => matches(c, query)),
@@ -851,7 +835,7 @@ export function builders(cssUrl: string) {
     } else {
       const statuses: Status[] = ['pending', 'progress', 'review', 'blocked', 'done']
       if (archivedOn) statuses.push('archived')
-      const view = inForce(load.display, sizes)
+      const view = inForce(all, load.display, sizes)
       const shown = arranged(all, scoped(all, load), view)
       const columns = statuses
         .map((s) => {
@@ -1866,79 +1850,75 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({ detail: d(sectionsCard) }),
       ),
     ].flatMap(themed),
-    // Sort and filter: the panel, each list open, the chips with the pressed button, filters that
-    // hide every card, and sizes off (no Size row). The idle button shows in every other state.
+    // Sort and filter, the sidebar at 300px: the panel idle; with a sort, toggles pressed and the
+    // fields' Clear links; the other direction's arrow; sizes off (no Size field or Size sort); the
+    // chips with the pressed button; filters that hide every card. The tab: the panel and the chips,
+    // and no match. The idle button shows in every other state.
     ...[
       page(
         'display-panel',
-        360,
+        300,
         700,
-        'class="dp-row"',
+        'class="dp-field"',
         sidebar({ cards: whoCards, sizes: true, tab: 'all', display: { open: true } }),
       ),
       page(
-        'display-sort',
-        360,
+        'display-panel-set',
+        300,
         700,
-        'id="display-sort-list"',
+        'data-action="clear-who"',
         sidebar({
           cards: whoCards,
           sizes: true,
           tab: 'all',
-          display: { sort: 'small', open: true, list: 'display-sort' },
+          display: {
+            sort: { by: 'size', desc: false },
+            filters: { sizes: ['XS', 'S'], who: ['you', 'opus'], ready: true },
+            open: true,
+          },
         }),
       ),
       page(
-        'display-size',
-        360,
+        'display-sort-down',
+        300,
         700,
-        'id="display-size-list"',
+        'aria-label="Newest first"',
         sidebar({
           cards: whoCards,
           sizes: true,
           tab: 'all',
-          display: { filters: { sizes: ['XS', 'S', ''] }, open: true, list: 'display-size' },
+          display: { sort: { by: 'activity', desc: true }, open: true },
         }),
       ),
       page(
-        'display-who',
-        360,
+        'display-sizes-off',
+        300,
         700,
-        'id="display-who-list"',
+        'data-action="toggle-who"',
         sidebar({
           cards: whoCards,
-          sizes: true,
           tab: 'all',
-          display: { filters: { who: ['you', 'opus', ''] }, open: true, list: 'display-who' },
+          display: { sort: { by: 'size', desc: true }, open: true },
         }),
       ),
       page(
         'display-chips',
-        360,
+        300,
         900,
         'class="chips"',
         sidebar({
           cards: whoCards,
           sizes: true,
           tab: 'all',
-          display: { sort: 'large', filters: { sizes: ['XS', 'S', 'M'], ready: true } },
-        }),
-      ),
-      page(
-        'display-chip-list',
-        360,
-        700,
-        'id="chip-who-list"',
-        sidebar({
-          cards: whoCards,
-          sizes: true,
-          tab: 'all',
-          display: { filters: { who: ['sonnet'] }, list: 'chip-who' },
+          display: {
+            sort: { by: 'size', desc: true },
+            filters: { sizes: ['XS', 'S', 'M'], ready: true },
+          },
         }),
       ),
       page(
         'display-no-match',
-        360,
+        300,
         700,
         'data-action="clear-filters"',
         sidebar({
@@ -1948,32 +1928,18 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
       page(
-        'display-sizes-off',
-        360,
-        700,
-        'data-menu="display-who"',
-        sidebar({ cards: whoCards, tab: 'all', display: { sort: 'small', open: true } }),
-      ),
-      page(
         'display-tab-panel',
         1280,
         800,
-        'class="dp-row"',
+        'class="dp-field"',
         tab({
           cards: whoCards,
           sizes: true,
-          display: { sort: 'recent', filters: { who: ['sonnet', 'you'] }, open: true },
-        }),
-      ),
-      page(
-        'display-tab-size',
-        1280,
-        800,
-        'id="display-size-list"',
-        tab({
-          cards: whoCards,
-          sizes: true,
-          display: { filters: { sizes: ['M', 'L'] }, open: true, list: 'display-size' },
+          display: {
+            sort: { by: 'id', desc: true },
+            filters: { sizes: ['M', 'L'], who: ['sonnet', 'you'] },
+            open: true,
+          },
         }),
       ),
       page(
@@ -1984,7 +1950,10 @@ export function renderPages(cssUrl: string): Page[] {
         tab({
           cards: whoCards,
           sizes: true,
-          display: { sort: 'small', filters: { who: ['sonnet', 'haiku', ''], ready: true } },
+          display: {
+            sort: { by: 'activity', desc: false },
+            filters: { who: ['sonnet', 'haiku', ''], ready: true },
+          },
         }),
       ),
       page(
@@ -1999,18 +1968,18 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
-    // A narrow sidebar: the panel inside the window and the chips wrapping.
+    // A narrower sidebar: the panel inside the window and its toggles and the chips wrapping.
     page(
       'display-narrow',
       280,
       700,
-      'class="dp-row"',
+      'class="dp-field"',
       sidebar({
         cards: whoCards,
         sizes: true,
         tab: 'all',
         display: {
-          sort: 'recent',
+          sort: { by: 'activity', desc: false },
           filters: { sizes: ['XS', 'S', 'M', 'L', 'XL', ''], who: ['you', 'main', 'opus'] },
           open: true,
         },
