@@ -64,7 +64,9 @@ import { createStore, type Api, type Sent } from './store'
 import {
   cardMenuGroups,
   cardSizeFooter,
+  chipKeys,
   chipsHtml,
+  focusAfterDrop,
   displayActive,
   displayPanelHtml,
   closeDialogHtml,
@@ -97,6 +99,7 @@ import {
   skeletonHtml,
   summaryHtml,
   tabsHtml,
+  type ChipKey,
   type DisplayView,
 } from './view'
 
@@ -362,10 +365,42 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     current: ui.filters.who,
     pick: (value) => setFilters({ who: toggled(ui.filters.who, value) }),
   })
-  for (const at of ['display', 'chip']) {
-    menus.define(`${at}-sort`, sortMenu)
-    menus.define(`${at}-size`, sizeFilterMenu)
-    menus.define(`${at}-who`, whoMenu)
+  /** A chip's list: a pick that drops the chip (ID picked, the last check undone) closes the list
+   * with it, and focus goes where the chip's x sends it. */
+  const chipMenu = (key: ChipKey, spec: () => MenuSpec | null) => (): MenuSpec | null => {
+    const s = spec()
+    return (
+      s && {
+        ...s,
+        pick(value) {
+          const before = chipKeys(display())
+          s.pick(value)
+          focusAfterChip(before, key)
+        },
+      }
+    )
+  }
+  menus.define('display-sort', sortMenu)
+  menus.define('display-size', sizeFilterMenu)
+  menus.define('display-who', whoMenu)
+  menus.define('chip-sort', chipMenu('sort', sortMenu))
+  menus.define('chip-size', chipMenu('size', sizeFilterMenu))
+  menus.define('chip-who', chipMenu('who', whoMenu))
+  /** Once chip `key` is gone, focus moves to the chip after it, else Clear, else the sort and filter
+   * button (see focusAfterDrop); `before` are the chips shown before the change. */
+  function focusAfterChip(before: ChipKey[], key: ChipKey) {
+    const after = chipKeys(display())
+    if (after.includes(key)) return
+    const to = focusAfterDrop(before, key, after)
+    const el =
+      to === 'toggle'
+        ? $('display-toggle')
+        : document.querySelector<HTMLElement>(
+            to === 'clear'
+              ? '#chips [data-action="reset-display"]'
+              : `#chips [data-chip="${to}"] button`,
+          )
+    el?.focus({ preventScroll: true })
   }
   /** The sort and filters in force: while sizes are off, a size sort reads as ID and a size filter
    * is ignored, both kept for when sizes are back. */
@@ -1329,14 +1364,17 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'display-toggle':
         return setDisplayOpen(!ui.displayOpen)
       case 'ready':
-      case 'drop-ready':
-        return setFilters({ ready: t.dataset.action === 'ready' && !ui.filters.ready })
+        return setFilters({ ready: !ui.filters.ready })
       case 'drop-sort':
-        return setSort('id')
       case 'drop-size':
-        return setFilters({ sizes: [] })
       case 'drop-who':
-        return setFilters({ who: [] })
+      case 'drop-ready': {
+        const key = t.dataset.action!.slice(5) as ChipKey
+        const before = chipKeys(display())
+        if (key === 'sort') setSort('id')
+        else setFilters(key === 'ready' ? { ready: false } : { [key]: [] })
+        return focusAfterChip(before, key)
+      }
       case 'reset-display':
         return resetDisplay()
       case 'clear-filters':

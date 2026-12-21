@@ -302,23 +302,52 @@ export function displayPanelHtml(d: DisplayView): string {
   return `${rows.join('')}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
 }
 
-/** One chip: its text, which opens its list (`menu`), or plain text without one; then its x. */
-const chip = (text: string, menu: string | null, drop: string) => {
-  const body = menu
-    ? `<button class="chip-btn" type="button" data-menu="${menu}" aria-haspopup="listbox" aria-expanded="false">${esc(text)}</button>`
-    : `<span class="chip-text">${esc(text)}</span>`
-  return `<span class="chip">${body}<button class="chip-x" type="button" data-action="${drop}" aria-label="${esc(`Remove ${text}`)}" title="Remove">${ICON.close}</button></span>`
+/** The chips, in their order: one per choice set. */
+export type ChipKey = 'sort' | 'size' | 'who' | 'ready'
+export const chipKeys = (d: DisplayView): ChipKey[] =>
+  (['sort', 'size', 'who', 'ready'] as const).filter((k) =>
+    k === 'sort'
+      ? d.sort !== 'id'
+      : k === 'size'
+        ? d.filters.sizes.length > 0
+        : k === 'who'
+          ? d.filters.who.length > 0
+          : d.filters.ready,
+  )
+
+/** Where focus goes once chip `dropped` is gone (its x, or a pick in its list that empties it): the
+ * chip after it still shown, else Clear while any chip is, else the sort and filter button. */
+export function focusAfterDrop(
+  before: readonly ChipKey[],
+  dropped: ChipKey,
+  after: readonly ChipKey[],
+): ChipKey | 'clear' | 'toggle' {
+  const next = before.slice(before.indexOf(dropped) + 1).find((k) => after.includes(k))
+  return next ?? (after.length ? 'clear' : 'toggle')
+}
+
+/** One chip: its text, which opens its list (`chip-<key>`), or plain text for Ready to start; then
+ * its x. */
+const chip = (key: ChipKey, text: string) => {
+  const body =
+    key === 'ready'
+      ? `<span class="chip-text">${esc(text)}</span>`
+      : `<button class="chip-btn" type="button" data-menu="chip-${key}" aria-haspopup="listbox" aria-expanded="false">${esc(text)}</button>`
+  return `<span class="chip" data-chip="${key}">${body}<button class="chip-x" type="button" data-action="drop-${key}" aria-label="${esc(`Remove ${text}`)}" title="Remove">${ICON.close}</button></span>`
 }
 
 /** The chips of what is set, one per choice, then Clear; '' while nothing is. */
 export function chipsHtml(d: DisplayView): string {
   const f = d.filters
-  const chips = [
-    d.sort !== 'id' ? chip(sortLabel(d.sort), 'chip-sort', 'drop-sort') : '',
-    f.sizes.length ? chip(`Size ${sizesText(f.sizes)}`, 'chip-size', 'drop-size') : '',
-    f.who.length ? chip(`Who ${whoText(f.who)}`, 'chip-who', 'drop-who') : '',
-    f.ready ? chip('Ready to start', null, 'drop-ready') : '',
-  ].join('')
+  const text: Record<ChipKey, () => string> = {
+    sort: () => sortLabel(d.sort),
+    size: () => `Size ${sizesText(f.sizes)}`,
+    who: () => `Who ${whoText(f.who)}`,
+    ready: () => 'Ready to start',
+  }
+  const chips = chipKeys(d)
+    .map((k) => chip(k, text[k]()))
+    .join('')
   if (!chips) return ''
   return `<div class="chips" role="group" aria-label="Sort and filters">${chips}<button class="link-btn chip-clear" type="button" data-action="reset-display">Clear</button></div>`
 }

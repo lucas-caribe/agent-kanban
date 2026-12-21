@@ -3,7 +3,9 @@ import { assert, test } from 'orca/testing'
 import type { Card, Status } from './model'
 import { phaseSteps } from './model'
 import {
+  chipKeys,
   chipsHtml,
+  focusAfterDrop,
   displayActive,
   displayPanelHtml,
   emptyHtml,
@@ -1226,4 +1228,23 @@ test('filters that hide every card say so and offer to clear them; a search spea
   assert.ok(h.includes('data-action="clear-filters"'))
   assert.ok(emptyHtml('next', 'zzz', true).includes('data-action="clear-search"'))
   assert.ok(emptyHtml('next', '').includes('Nothing waiting'))
+})
+
+test('a dropped chip hands focus to the chip after it, else Clear, else the sort and filter button', () => {
+  const d = {
+    sort: 'small' as const,
+    sizes: true,
+    filters: { sizes: ['S' as const], who: [], ready: true },
+  }
+  assert.deepEqual(chipKeys(d), ['sort', 'size', 'ready'])
+  assert.deepEqual(
+    [...chipsHtml(d).matchAll(/data-chip="(\w+)"/g)].map((m) => m[1]),
+    chipKeys(d),
+  )
+  // The last size unchecked in the Size chip's list: the Ready chip after it takes focus.
+  assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'size', ['sort', 'ready']), 'ready')
+  // The last chip dropped: Clear, while another chip is left.
+  assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'ready', ['sort', 'size']), 'clear')
+  // The only chip dropped: nothing is set, so the button.
+  assert.equal(focusAfterDrop(['who'], 'who', []), 'toggle')
 })
