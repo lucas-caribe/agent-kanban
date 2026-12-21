@@ -21,6 +21,7 @@ export type HostAgent = {
   stateStartedAt: number
   sessionId?: string | null
   title?: string | null
+  agent?: string | null
 }
 
 /** The longest session title passed to the pages; the pages shorten it further to fit. */
@@ -176,3 +177,35 @@ export const RESUMABLE = [
 export type ResumableAgent = (typeof RESUMABLE)[number]
 export const resumable = (agent: string | undefined): agent is ResumableAgent =>
   (RESUMABLE as readonly string[]).includes(agent ?? '')
+
+/** An agent session id as a card records it: one plain word. */
+const RESUME_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/
+
+/** The conversation Orca reports for a terminal session of card `id` that names none: its terminal,
+ * and the agent and session id host `agent.resume` takes. */
+export type Fill = { id: string; terminal: string; agent: ResumableAgent; resume: string }
+
+/** The conversation each terminal session that names none (no `resume`) runs now, as its terminal's
+ * host `agents.list` row reports it: a row with a session id and an agent Orca resumes, the same
+ * agent as the session's when it names one. A conversation another entry of the card already names
+ * is left out: the CLI would move that entry to this terminal and leave this one as it is. Only Claude Code tells the CLI its session id, so a
+ * session of any other agent learns it here, from a page's poll; a terminal that moved on to another
+ * conversation before the first poll after the card's write gives that conversation. */
+export function fillsOf(
+  cards: readonly { id: string; sessions?: readonly Session[] }[],
+  got: Pick<Listings, 'workspaces' | 'agents'>,
+): Fill[] {
+  const out: Fill[] = []
+  for (const c of cards)
+    for (const s of c.sessions ?? []) {
+      if (s.kind !== 'terminal' || !s.terminal || s.resume) continue
+      const id = listIdOf(s, got.workspaces)
+      const row = (id ? got.agents.get(id) : null)?.find((a) => a.terminalId === s.terminal)
+      const agent = row?.agent ?? undefined
+      if (!row?.sessionId || !RESUME_ID.test(row.sessionId) || !resumable(agent)) continue
+      if (s.agent && s.agent !== agent) continue
+      if (c.sessions!.some((e) => e.resume === row.sessionId)) continue
+      out.push({ id: c.id, terminal: s.terminal, agent, resume: row.sessionId })
+    }
+  return out
+}

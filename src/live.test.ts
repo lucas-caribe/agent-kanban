@@ -8,7 +8,16 @@ import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { writePython } from './testenv'
 import * as main from './worker'
-import { liveOf, liveState, listIdOf, sessionKey, workspaceOf, type Listings } from './live'
+import {
+  fillsOf,
+  liveOf,
+  liveState,
+  listIdOf,
+  sessionKey,
+  workspaceOf,
+  type HostAgent,
+  type Listings,
+} from './live'
 import type { CliAgent, Ws } from './send'
 import type { Card, Session } from './protocol'
 
@@ -283,6 +292,60 @@ test('live state: a chat whose conversation no chat row of its worktree carries 
 // The worker over a stand-in kanban CLI that lists and shows the cards in CARDS (a JSON file), and
 // logs each `session` write; and a stand-in Orca CLI whose `agent list --json` answers CHATS, or
 // fails while FAIL exists.
+test('a terminal session that names no conversation takes the one its row reports, of an agent Orca resumes', () => {
+  const open = (n: number, extra: Partial<Session> = {}) =>
+    term(n, { resume: undefined, agent: undefined, ...extra })
+  const at = (n: number, extra: Partial<HostAgent> = {}): HostAgent => ({
+    terminalId: `t${n}`,
+    state: 'working',
+    stateStartedAt: 1,
+    sessionId: `s-${n}`,
+    agent: 'gemini',
+    ...extra,
+  })
+  const cards = [
+    { id: 'web-1', sessions: [open(1), open(2, { agent: 'codex' }), term(3), chat(1)] },
+    {
+      id: 'web-2',
+      sessions: [
+        open(4, { agent: 'codex' }),
+        open(5),
+        open(6),
+        open(7),
+        open(8, { workspace: 'identity:api' }),
+        open(9),
+      ],
+    },
+    { id: 'web-3' },
+    // A conversation another entry of the card already names: that entry is the one to follow.
+    { id: 'web-4', sessions: [term(1, { resume: 's-10' }), open(10)] },
+  ]
+  const agents = new Map<string, HostAgent[] | null>([
+    [
+      'w-web',
+      [
+        at(1),
+        at(2, { agent: 'codex' }),
+        at(3),
+        // Another agent than the session's, no conversation, an agent Orca does not resume, and an
+        // id that is not one plain word.
+        at(4),
+        at(5, { sessionId: null }),
+        at(6, { agent: 'claude-agent-teams' }),
+        at(7, { sessionId: '--json' }),
+        at(10),
+      ],
+    ],
+    // A listing that failed.
+    ['identity:api', null],
+  ])
+  assert.deepEqual(fillsOf(cards, { workspaces: WS, agents }), [
+    { id: 'web-1', terminal: 't1', agent: 'gemini', resume: 's-1' },
+    { id: 'web-1', terminal: 't2', agent: 'codex', resume: 's-2' },
+  ])
+  assert.deepEqual(fillsOf(cards, { workspaces: WS, agents: new Map() }), [])
+})
+
 const STUBS = mkdtempSync(join(tmpdir(), 'kanban-live-stub-'))
 const CARDS = join(STUBS, 'cards.json')
 const WRITES = join(STUBS, 'writes.json')
@@ -379,6 +442,7 @@ type Agents = Record<
       state: string
       stateStartedAt: number
       sessionId?: string | null
+      agent?: string | null
     }[]
   | 'fail'
 >
@@ -596,6 +660,113 @@ test('kanban.sessions: a truncated workspace list closes no session for its work
     })
   } finally {
     await w.deactivate()
+  }
+})
+
+test('kanban.sessions records the conversation Orca reports for a terminal session that names none, so Resume can reopen it', async () => {
+  const open = term(1, { resume: undefined, agent: undefined })
+  world([card('web-1', [open, term(2)])], [])
+  const rows = {
+    'w-web': [
+      { terminalId: 't1', state: 'working', stateStartedAt: 4, sessionId: 'g-1', agent: 'gemini' },
+      { terminalId: 't2', state: 'done', stateStartedAt: 5, sessionId: 'r2' },
+    ],
+  }
+  const w = await worker(host(rows))
+  try {
+    const before = changes(w)
+    const out = await w.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(out.sessions['terminal:t1'], { state: 'working', since: 4 })
+    assert.deepEqual(writes(), [
+      ['session', 'web-1', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
+    ])
+    assert.equal(changes(w) - before, 1)
+  } finally {
+    await w.deactivate()
+  }
+  // Without agent:read nothing is read of Orca, so nothing is recorded.
+  world([card('web-1', [open])], [])
+  const blind = await worker(host(rows, ['workspace:read']))
+  try {
+    await blind.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(writes(), [])
+  } finally {
+    await blind.deactivate()
+  }
+  // A write that fails goes to the log, and the live state still answers.
+  world([card('web-1', [open])], [], false, true)
+  const locked = await worker(host(rows))
+  try {
+    const out = await locked.request('kanban.sessions', { board: FILE })
+    assert.deepEqual(out.sessions['terminal:t1'], { state: 'working', since: 4 })
+    assert.ok(locked.logs.some((l) => /recording the session of web-1 in t1: .*locked/.test(l)))
+  } finally {
+    await locked.deactivate()
+  }
+})
+
+test("Orca's status change records a terminal's conversation on each card that holds the terminal without one, with no panel open", async () => {
+  const open = term(1, { resume: undefined, agent: undefined })
+  world([card('web-1', [open, term(2)])], [])
+  const rows = {
+    'w-web': [
+      { terminalId: 't1', state: 'working', stateStartedAt: 4, sessionId: 'g-1', agent: 'gemini' },
+    ],
+  }
+  const status = (terminalId: string, sessionId?: string) => ({
+    workspaceId: 'w-web',
+    workspaceListId: 'w-web',
+    paneKey: `p-${terminalId}`,
+    terminalId,
+    state: 'working' as const,
+    receivedAt: 4,
+    ...(sessionId ? { sessionId } : {}),
+  })
+  /** The status fills run one after another, after the event: wait for the writes to land. */
+  const settle = async (n: number) => {
+    for (let i = 0; i < 200 && writes().length < n; i++) await new Promise((r) => setTimeout(r, 10))
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  // No kanban.list first: the worker has never shown this board.
+  const w = await mountWorker(plugin, { host: host(rows) })
+  try {
+    // A change that names no conversation, or a terminal no card holds without one, writes nothing.
+    await w.emit('agent.status.changed', status('t1'))
+    await w.emit('agent.status.changed', status('t9', 'x-9'))
+    await w.emit('agent.status.changed', status('t2', 'r2'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(1)
+    assert.deepEqual(writes(), [
+      ['session', 'web-1', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
+    ])
+    assert.equal(changes(w), 1)
+    // Held with its conversation, the terminal writes nothing again...
+    const held = { ...open, resume: 'g-1', agent: 'gemini' }
+    world([card('web-1', [held, term(2)])], [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+    // ...until the same agent takes on a second card, which the CLI records with no conversation.
+    world([card('web-1', [held, term(2)]), card('web-2', [open])], [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(1)
+    assert.deepEqual(writes(), [
+      ['session', 'web-2', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
+    ])
+  } finally {
+    await w.deactivate()
+  }
+  // Without agent:read nothing is read or recorded.
+  world([card('web-1', [open])], [])
+  const blind = await mountWorker(plugin, { host: host(rows, ['workspace:read']) })
+  try {
+    await blind.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+  } finally {
+    await blind.deactivate()
   }
 })
 

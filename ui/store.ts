@@ -160,15 +160,20 @@ export type Sent = {
   cardError?: string
 }
 
-/** The target Send to agent picks first: a new agent when the preview offers one, else the first. */
-const firstChoice = (targets: readonly SendTarget[]): string =>
-  (targets.find((t) => t.kind === 'new') ?? targets[0])?.key ?? ''
+/** The target Send to agent picks first: a new agent when the preview offers one (of `agent`, the
+ * agent the last new agent was, when it is among them), else the first. */
+export const firstChoice = (targets: readonly SendTarget[], agent?: string | null): string =>
+  (
+    targets.find((t) => t.kind === 'new' && !!agent && t.agent === agent) ??
+    targets.find((t) => t.kind === 'new') ??
+    targets[0]
+  )?.key ?? ''
 
 /** What the page sends for a target: only its id, never its label or the prompt as the target. */
 export const choiceOf = (t: SendTarget): SendChoice =>
   t.kind === 'chat'
     ? { kind: 'chat', sessionId: t.sessionId }
-    : { kind: 'new', workspaceId: t.workspaceId }
+    : { kind: 'new', workspaceId: t.workspaceId, agent: t.agent }
 
 export type Store = ReturnType<typeof createStore>
 
@@ -890,7 +895,7 @@ export function createStore(
         if (state.sending !== sending) return false
         sending.prompt = String(answer.prompt ?? '')
         sending.targets = onCardFirst(answer.targets ?? [], cardOf(c.id)?.sessions)
-        sending.choice = firstChoice(sending.targets)
+        sending.choice = firstChoice(sending.targets, answer.agent)
         // Without Orca's command line a chat cannot start: the preview uses Terminal, unsaved.
         sending.canChat = answer.canChat !== false
         sending.surface = !sending.canChat || answer.surface === 'terminal' ? 'terminal' : 'chat'
@@ -1001,7 +1006,8 @@ export function createStore(
           if (state.sending === s) {
             s.prompt = String(fresh.prompt ?? '')
             s.targets = onCardFirst(fresh.targets ?? [], cardOf(s.id)?.sessions)
-            if (!s.targets.some((t) => t.key === s.choice)) s.choice = firstChoice(s.targets)
+            if (!s.targets.some((t) => t.key === s.choice))
+              s.choice = firstChoice(s.targets, fresh.agent)
             // Availability follows Orca now. Without a chat the screen shows Terminal (unsaved);
             // otherwise the pick on screen stays, never the stored one.
             s.canChat = fresh.canChat !== false

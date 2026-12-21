@@ -959,19 +959,19 @@ const surfaceName = (s: Surface) => (s === 'terminal' ? 'Terminal' : 'Chat')
 const surfaceIcon = (s: Surface) => (s === 'terminal' ? ICON.terminal : ICON.chat)
 
 /** The footer of the send menu, when it holds a new agent: Open in, Chat | Terminal. It applies to
- * the new agent only, and Left and Right on that row step through it. */
+ * the new agents only, and Left and Right on one of their rows step through it. */
 export function sendMenuFooter(
   targets: readonly SendTarget[],
   surface: Surface,
   set: (s: Surface) => void,
   canChat = true,
 ): MenuFooter | undefined {
-  const fresh = targets.find((t) => t.kind === 'new')
-  if (!fresh) return undefined
+  const fresh = targets.filter((t) => t.kind === 'new').map((t) => t.key)
+  if (!fresh.length) return undefined
   return {
     label: 'Open in',
     value: surface,
-    forItem: fresh.key,
+    forItems: fresh,
     options: [
       {
         value: 'chat',
@@ -1282,15 +1282,13 @@ export function sentHtml(s: Sent): string {
   const warn = sentWarns(s)
   const st = s.started
   if (s.target.kind === 'new' && st) {
-    const agent = s.target.label.replace(/^New /, '')
+    const name = s.target.agentName
+    const agent = /\bagents?\b/i.test(name) ? name : `${name} agent`
     const line = (t: string) => `<span class="sent-why">${t}</span>`
-    what =
-      st.surface === 'chat'
-        ? `a new ${agent.replace(/ agent$/, ' chat')}`
-        : `a new ${agent} (terminal)`
+    what = st.surface === 'chat' ? `a new ${name} chat` : `a new ${agent} (terminal)`
     if (st.delivery === 'pending') {
-      // The host's terminal launch: the prompt is on the command line that starts the agent, never
-      // confirmed.
+      // The host's terminal launch: Orca hands the agent the prompt, on the command line that starts it
+      // or typed in once it is up, never confirmed.
       verb = 'Started'
       what = `a new ${agent} in a terminal`
       after = line('Orca hands it the prompt as it starts.')

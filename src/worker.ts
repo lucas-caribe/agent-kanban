@@ -40,7 +40,7 @@ import type {
 } from './protocol'
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
-import { chatListIdOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
+import { chatListIdOf, fillsOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameFromPath } from './repo'
 import {
   installSkill,
@@ -58,9 +58,10 @@ import {
   chatLaunchArgs,
   cliError,
   DEFAULT_SURFACE,
+  FALLBACK_AGENT,
   findOrcaCli,
-  NEW_AGENT,
   parseAgentList,
+  parseInstalled,
   parseLaunch,
   parseSurface,
   sessionArgs,
@@ -71,6 +72,7 @@ import {
   withExtra,
   withoutSession,
   wsLabel,
+  type Agent,
   type CliAgent,
   type Link,
   type Ws,
@@ -243,6 +245,8 @@ const lstatOrNull = (p: string) => {
 export const AGENTS_KEY = 'agents.skill'
 /** Storage key of what a new agent starts as, `chat` or `terminal` (absent or unknown: `chat`). */
 export const SURFACE_KEY = 'send.surface'
+/** Storage key of the agent the last new agent was, by Orca's id; the next preview picks it first. */
+export const AGENT_KEY = 'send.agent'
 /** The one Orca variable the CLI keeps: it selects this Orca's profile, and with it the local server. */
 const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 
@@ -824,8 +828,33 @@ export default function activate(
       return DEFAULT_SURFACE
     }
   }
+  /** The agent the last new agent was; null when none is stored or the read fails. */
+  const agentNow = async (): Promise<string | null> => {
+    try {
+      const v = await orca.storage.get(AGENT_KEY)
+      return typeof v === 'string' && v ? v : null
+    } catch (e) {
+      orca.log(`agent: could not read the remembered pick: ${(e as Error)?.message ?? e}`)
+      return null
+    }
+  }
   const chatsNow = async (): Promise<CliAgent[]> =>
     parseAgentList(await orcaRun(['agent', 'list', '--json'], ORCA_TIMEOUTS.listMs))
+  /** The agents a new agent can be, as `orca agent installed` lists them; Claude alone when Orca's
+   * CLI is missing, its answer cannot be read or it lists none (Orca started without the agents on
+   * its PATH), as the host's agent.launch still starts it in the person's shell. */
+  async function installedNow(): Promise<Agent[]> {
+    if (!orcaBin()) return [FALLBACK_AGENT]
+    try {
+      const agents = parseInstalled(
+        await orcaRun(['agent', 'installed', '--json'], ORCA_TIMEOUTS.listMs),
+      )
+      return agents.length ? agents : [FALLBACK_AGENT]
+    } catch (raw) {
+      orca.log(`installed agents: ${(raw as Failure)?.message ?? raw}`)
+      return [FALLBACK_AGENT]
+    }
+  }
 
   async function sendable(id: unknown, b: unknown): Promise<{ card: Card; prompt: string }> {
     const board = trusted(b)
@@ -855,8 +884,8 @@ export default function activate(
   }
 
   /** The targets in the focused workspace: its chats (a prompt to an existing agent, so agent:read to
-   * list them and agent:launch) and a new agent (agent:launch). `chatError` says why no chat could be
-   * read; `chats` are the rows the chat targets came from. */
+   * list them and agent:launch) and a new agent of each installed agent (agent:launch). `chatError`
+   * says why no chat could be read; `chats` are the rows the chat targets came from. */
   async function targets(): Promise<{
     targets: SendTarget[]
     workspace: string | null
@@ -869,7 +898,7 @@ export default function activate(
     if (!ws) return none
     let chats: CliAgent[] = []
     let chatError: string | null = null
-    if (granted('agent:read')) {
+    const readChats = async () => {
       try {
         chats = await chatsNow()
       } catch (raw) {
@@ -878,7 +907,8 @@ export default function activate(
         orca.log(`chats: ${chatError}`)
       }
     }
-    return { targets: targetsIn(ws, true, chats), workspace: wsLabel(ws), chatError, chats }
+    const [agents] = await Promise.all([installedNow(), granted('agent:read') && readChats()])
+    return { targets: targetsIn(ws, true, chats, agents), workspace: wsLabel(ws), chatError, chats }
   }
 
   /** Whether a terminal agent, in any state, runs in the focused workspace (agent:read): the picker's
@@ -903,6 +933,7 @@ export default function activate(
       targets: (await targets()).targets,
       terminalsRunning: await terminalsRunning(),
       surface: await surfaceNow(),
+      agent: await agentNow(),
       canChat: !!orcaBin(),
     }
   })
@@ -926,7 +957,7 @@ export default function activate(
       choice?.kind === 'chat'
         ? `chat:${choice.sessionId}`
         : choice?.kind === 'new'
-          ? `new:${choice.workspaceId}`
+          ? `new:${choice.agent}:${choice.workspaceId}`
           : ''
     const now = await targets()
     const t = now.targets.find((x) => x.key === key)
@@ -938,7 +969,9 @@ export default function activate(
             ? `The chats ${where} could not be read: ${now.chatError}.`
             : `That chat is not one ${where} that is idle or working now.`
           : choice?.kind === 'new'
-            ? `That workspace is not the one in focus in Orca now.`
+            ? now.targets.some((x) => x.kind === 'new' && x.workspaceId === choice.workspaceId)
+              ? `That agent is not one Orca lists as installed now.`
+              : `That workspace is not the one in focus in Orca now.`
             : `That target is not one Orca lists ${where}.`
       throw new Error(`${why} Nothing was sent: pick again from the refreshed list.`)
     }
@@ -985,7 +1018,7 @@ export default function activate(
         } else if (surface === 'chat') {
           // The terminal handle of a fallback is Orca's CLI handle, not a host terminal id: no Show.
           const launched = parseLaunch(
-            await orcaRun(chatLaunchArgs(t.workspaceId, text), ORCA_TIMEOUTS.launchMs),
+            await orcaRun(chatLaunchArgs(t.workspaceId, text, t.agent), ORCA_TIMEOUTS.launchMs),
           )
           started = launched.started
           terminalId = null
@@ -994,22 +1027,22 @@ export default function activate(
             chat: launched.chat,
             terminal: launched.terminal,
             workspace: t.workspaceId,
-            agent: NEW_AGENT.id,
+            agent: t.agent,
           }
         } else {
           terminalId = (
             await orca.host.call('agent.launch', {
               workspaceId: t.workspaceId,
-              agent: NEW_AGENT.id,
+              agent: t.agent,
               prompt: text,
             })
           ).terminalId
-          // The host answers when the terminal exists. Orca puts the prompt on the command line that
-          // starts Claude, quoted for the terminal's shell, and never confirms that Claude took it; it
-          // logs "agent.launch: the prompt did not reach <terminal>" to this plugin's log when its
-          // hand-off fails.
+          // The host answers when the terminal exists. Orca hands the prompt over the way it does for
+          // that agent (on the command line that starts it, or typed into the agent once it is up) and
+          // never confirms that it took it; it logs "agent.launch: the prompt did not reach
+          // <terminal>" to this plugin's log when its hand-off fails.
           started = { surface: 'terminal', why: null, delivery: 'pending', warning: null }
-          link = { terminal: terminalId, workspace: t.workspaceId, agent: NEW_AGENT.id }
+          link = { terminal: terminalId, workspace: t.workspaceId, agent: t.agent }
           named = { terminal: terminalId }
         }
       } catch (raw) {
@@ -1018,7 +1051,7 @@ export default function activate(
           // Orca's own reason, unless it is only the code again.
           const reason = (e.orcaReason ?? '').trim().replace(/\.$/, '')
           throw new Error(
-            `Orca cannot open ${NEW_AGENT.name} as a chat here${reason && !/^[a-z_]+$/.test(reason) ? `: ${reason}` : ''}. Nothing was sent: pick Terminal under Open in.`,
+            `Orca cannot open ${t.agentName} as a chat here${reason && !/^[a-z_]+$/.test(reason) ? `: ${reason}` : ''}. Nothing was sent: pick Terminal under Open in.`,
             { cause: raw },
           )
         }
@@ -1052,6 +1085,12 @@ export default function activate(
       }
       if (terminalId) sentTo.add(terminalId)
       orca.log(`sent ${card.id} to ${t.label} in ${t.workspace}`)
+      if (t.kind === 'new')
+        await orca.storage
+          .set(AGENT_KEY, t.agent)
+          .catch((e: unknown) =>
+            orca.log(`agent: could not remember ${t.agent}: ${(e as Error)?.message ?? e}`),
+          )
       // The card moves to progress only when the prompt is known to be going: a send Orca accepted,
       // or a host launch that hands it to the new terminal. Either way the session is recorded. The
       // move names the status the send saw, so a card the agent has since moved keeps its status.
@@ -1157,7 +1196,9 @@ export default function activate(
 
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
   // chats, `workspace.list` for the names, and host `agents.list` once for each workspace a terminal session names and each worktree of a
-  // listed chat whose session names its conversation (the conversation each chat runs now).
+  // listed chat whose session names its conversation (the conversation each chat runs now). A
+  // terminal session of an active card that names no conversation takes the one its row reports
+  // (fillsOf), so Resume can reopen it: one CLI write each, then `kanban.changed`.
   orca.panels.handle('kanban.sessions', async ({ board: b, ids: named }): Promise<LiveSessions> => {
     const board = trusted(b)
     if (
@@ -1169,7 +1210,8 @@ export default function activate(
       throw new Error('Invalid card ids')
     const shown = new Set(named ?? [])
     const archived = shown.size ? (await archiveOf(board).read).filter((c) => shown.has(c.id)) : []
-    const sessions = [...(await listOf(board)).cards, ...archived].flatMap((c) => c.sessions ?? [])
+    const active = (await listOf(board)).cards
+    const sessions = [...active, ...archived].flatMap((c) => c.sessions ?? [])
     if (!sessions.length) return { sessions: {}, workspaces: {} }
     const failed = (what: string) => (raw: unknown) => {
       orca.log(`sessions: ${what}: ${(raw as Failure)?.message ?? raw}`)
@@ -1204,7 +1246,72 @@ export default function activate(
           ),
         ),
       )
+    let filled = false
+    for (const f of read ? fillsOf(active, { workspaces, agents }) : []) {
+      const args = sessionArgs(
+        f.id,
+        { terminal: f.terminal, resume: f.resume, agent: f.agent },
+        null,
+      )
+      try {
+        if (args) await boardRaw(board.file, args)
+        filled = true
+      } catch (raw) {
+        failed(`recording the session of ${f.id} in ${f.terminal}`)(raw)
+      }
+    }
+    if (filled) orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
     return liveOf(sessions, { workspaces, complete: read && !listed?.truncated, chats, agents })
+  })
+
+  // A terminal agent's conversation reaches its card with no panel open too: each status change
+  // that names a terminal and the conversation it runs reads the board of that terminal's workspace
+  // (the CLI's rule from its folder). When an active card holds that terminal with no conversation,
+  // the workspace's agents.list, which names the agent, gives the fills (fillsOf), written as above.
+  // One change at a time; listOf runs the CLI again only once the board changed.
+  let statusFills: Promise<void> = Promise.resolve()
+  async function fillFromStatus(e: {
+    workspaceId: string | null
+    workspaceListId?: string
+    terminalId?: string
+    sessionId?: string
+  }): Promise<void> {
+    const { terminalId: terminal, sessionId: resume } = e
+    const listId = e.workspaceListId ?? e.workspaceId
+    if (!granted('agent:read') || !terminal || !resume || !listId) return
+    const { workspaces } = await orca.host.call('workspace.list')
+    const w = workspaces.find((x) => x.id === listId)
+    const board = w && isLocal(w) ? remember(boardOf(home(), w.path)) : null
+    if (!w || !board) return
+    const active = (await listOf(board)).cards
+    const held = active
+      .flatMap((c) => c.sessions ?? [])
+      .filter((s) => s.kind === 'terminal' && s.terminal === terminal)
+    if (!held.some((s) => !s.resume)) return
+    const rows = (await orca.host.call('agents.list', { workspaceId: w.id })).agents
+    const listed = workspaces.map((x) => ({ id: x.id, name: x.name, path: x.path }))
+    let filled = false
+    for (const f of fillsOf(active, { workspaces: listed, agents: new Map([[w.id, rows]]) })) {
+      const args = sessionArgs(
+        f.id,
+        { terminal: f.terminal, resume: f.resume, agent: f.agent },
+        null,
+      )
+      try {
+        if (args) await boardRaw(board.file, args)
+        filled = true
+      } catch (raw) {
+        orca.log(
+          `agent status: recording the session of ${f.id} in ${f.terminal}: ${(raw as Failure)?.message ?? raw}`,
+        )
+      }
+    }
+    if (filled) orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
+  }
+  orca.events.on('agent.status.changed', (e) => {
+    statusFills = statusFills
+      .then(() => fillFromStatus(e))
+      .catch((raw) => orca.log(`agent status: ${(raw as Failure)?.message ?? raw}`))
   })
 
   // Resume: a closed terminal session recorded on the card, by its agent session id, in its own

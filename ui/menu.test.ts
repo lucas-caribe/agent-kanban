@@ -129,7 +129,7 @@ test('the popover opens under its button, inside a narrow panel, and over it whe
 const footer = (value = 'chat', set: (v: string) => void = () => {}): MenuFooter => ({
   label: 'Open in',
   value,
-  forItem: 'n',
+  forItems: ['n', 'm'],
   set,
   options: [
     { value: 'chat', label: 'Chat', icon: '<svg class="i"></svg>', title: 'Chat: in Orca' },
@@ -158,6 +158,7 @@ test('the footer is a labelled group of buttons with the picked one pressed, out
 
 test('Left and Right switch the footer only while its item is active, stopping at the ends', () => {
   assert.equal(footerKey(footer('chat'), 'n', 'ArrowRight'), 'terminal')
+  assert.equal(footerKey(footer('chat'), 'm', 'ArrowRight'), 'terminal')
   assert.equal(footerKey(footer('terminal'), 'n', 'ArrowLeft'), 'chat')
   // At an end the key is still the footer's, and changes nothing.
   assert.equal(footerKey(footer('terminal'), 'n', 'ArrowRight'), 'terminal')
@@ -167,8 +168,8 @@ test('Left and Right switch the footer only while its item is active, stopping a
   assert.equal(footerKey(footer(), 'n', 'ArrowDown'), null)
   assert.equal(footerKey(footer(), 'n', 'Enter'), null)
   assert.equal(footerKey(undefined, 'n', 'ArrowRight'), null)
-  // Without a `forItem` the footer takes the keys from any item.
-  const any = { ...footer('chat'), forItem: undefined }
+  // Without `forItems` the footer takes the keys from any item.
+  const any = { ...footer('chat'), forItems: undefined }
   assert.equal(footerKey(any, 'a', 'ArrowRight'), 'terminal')
   assert.equal(footerKey(any, undefined, 'ArrowRight'), 'terminal')
   assert.equal(footerKey({ ...any, value: 'terminal' }, 'zz', 'ArrowLeft'), 'chat')

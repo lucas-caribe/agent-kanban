@@ -385,7 +385,15 @@ test('the Agent row is the last of the props', () => {
 
 const target = (kind: 'new' | 'chat', id: string): SendTarget =>
   kind === 'new'
-    ? { kind, key: `new:${id}`, workspaceId: 'w', workspace: 'web', label: id }
+    ? {
+        kind,
+        key: `new:${id}`,
+        agent: 'claude',
+        agentName: 'Claude',
+        workspaceId: 'w',
+        workspace: 'web',
+        label: id,
+      }
     : {
         kind,
         key: `chat:${id}`,

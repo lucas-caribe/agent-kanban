@@ -243,7 +243,15 @@ const targets = [
     workspace: 'web',
     label: 'Claude chat',
   },
-  { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web', label: 'New Claude agent' },
+  {
+    kind: 'new',
+    key: 'n',
+    agent: 'claude',
+    agentName: 'Claude',
+    workspaceId: 'w',
+    workspace: 'web',
+    label: 'New Claude agent',
+  },
 ] as const
 /** The dialog as it opens: New agent picked. */
 const sending: Sending = {
@@ -262,6 +270,20 @@ const sending: Sending = {
 const chatPicked: Sending = { ...sending, choice: 'c1' }
 /** The preview of a workspace that also has terminal agents running: the menu ends with a note. */
 const noted: Sending = { ...sending, terminalsRunning: true }
+/** A new agent of each agent Orca has installed, the one picked last (Codex) chosen. */
+const fresh = (agent: string, agentName: string, label: string) =>
+  ({ ...targets[1], key: `n-${agent}`, agent, agentName, label }) as const
+const manyAgents: Sending = {
+  ...sending,
+  targets: [
+    targets[0],
+    targets[1],
+    fresh('claude-agent-teams', 'Claude Agent Teams', 'New Claude Agent Teams'),
+    fresh('codex', 'Codex', 'New Codex agent'),
+    fresh('gemini', 'Gemini', 'New Gemini agent'),
+  ],
+  choice: 'n-codex',
+}
 
 // Cards that recorded agent sessions, and what Orca says of each now (the agent-* states).
 const MIN = 60_000
@@ -428,7 +450,15 @@ const guardTargets = [
     workspace: 'web-app',
     label: 'Other chat',
   },
-  { kind: 'new', key: 'n', workspaceId: 'w', workspace: 'web-app', label: 'New Claude agent' },
+  {
+    kind: 'new',
+    key: 'n',
+    agent: 'claude',
+    agentName: 'Claude',
+    workspaceId: 'w',
+    workspace: 'web-app',
+    label: 'New Claude agent',
+  },
 ] as const
 /** The preview as the store orders it: the card's own session first, New agent picked. */
 const guardSending: Sending = {
@@ -1093,6 +1123,9 @@ export function renderPages(cssUrl: string): Page[] {
       sendD({ sending: { ...sending, surface: 'terminal', canChat: false } }),
       { menu: { sending: { ...sending, surface: 'terminal', canChat: false } } },
     ),
+    ...both('send-menu-agents', 'class="menu-foot"', sendD({ sending: manyAgents }), {
+      menu: { sending: manyAgents },
+    }),
     side('send-menu-session', 'class="menu-foot"', sendD({ sending: chatPicked }), {
       menu: { sending: chatPicked },
     }),

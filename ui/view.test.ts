@@ -1148,7 +1148,7 @@ test('the card menu footer is the size, one pressed, set from any item', () => {
   const set: string[] = []
   const f = cardSizeFooter({ size: 'L' }, (s) => set.push(s))
   assert.equal(f.label, 'Size')
-  assert.equal(f.forItem, undefined)
+  assert.equal(f.forItems, undefined)
   assert.deepEqual(
     f.options.map((o) => o.label),
     ['XS', 'S', 'M', 'L', 'XL'],
