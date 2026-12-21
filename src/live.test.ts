@@ -317,6 +317,8 @@ test('a terminal session that names no conversation takes the one its row report
       ],
     },
     { id: 'web-3' },
+    // A conversation another entry of the card already names: that entry is the one to follow.
+    { id: 'web-4', sessions: [term(1, { resume: 's-10' }), open(10)] },
   ]
   const agents = new Map<string, HostAgent[] | null>([
     [
@@ -331,6 +333,7 @@ test('a terminal session that names no conversation takes the one its row report
         at(5, { sessionId: null }),
         at(6, { agent: 'claude-agent-teams' }),
         at(7, { sessionId: '--json' }),
+        at(10),
       ],
     ],
     // A listing that failed.

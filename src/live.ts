@@ -187,7 +187,8 @@ export type Fill = { id: string; terminal: string; agent: ResumableAgent; resume
 
 /** The conversation each terminal session that names none (no `resume`) runs now, as its terminal's
  * host `agents.list` row reports it: a row with a session id and an agent Orca resumes, the same
- * agent as the session's when it names one. Only Claude Code tells the CLI its session id, so a
+ * agent as the session's when it names one. A conversation another entry of the card already names
+ * is left out: the CLI would move that entry to this terminal and leave this one as it is. Only Claude Code tells the CLI its session id, so a
  * session of any other agent learns it here, from a page's poll; a terminal that moved on to another
  * conversation before the first poll after the card's write gives that conversation. */
 export function fillsOf(
@@ -203,6 +204,7 @@ export function fillsOf(
       const agent = row?.agent ?? undefined
       if (!row?.sessionId || !RESUME_ID.test(row.sessionId) || !resumable(agent)) continue
       if (s.agent && s.agent !== agent) continue
+      if (c.sessions!.some((e) => e.resume === row.sessionId)) continue
       out.push({ id: c.id, terminal: s.terminal, agent, resume: row.sessionId })
     }
   return out
