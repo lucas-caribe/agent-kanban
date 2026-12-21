@@ -65,6 +65,7 @@ import {
 import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
+import { createHead } from './head'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
@@ -168,21 +169,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // root's scroll padding. The observer follows resizes at the next rendering step; closeCard reads it
   // at once, as the list comes back and a row is scrolled to in the same task. The detail is redrawn,
   // so its head is a new element each time: watchHead observes the current one.
-  const listHead = surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null
-  const stuckHead = () => document.querySelector<HTMLElement>('#detail-view .d-head') ?? listHead
-  const syncHead = () => {
-    if (listHead)
-      document.documentElement.style.setProperty('--head-h', `${stuckHead()?.offsetHeight ?? 0}px`)
-  }
-  const headSizes = new ResizeObserver(syncHead)
-  function watchHead() {
-    if (!listHead) return
-    headSizes.disconnect()
-    headSizes.observe(listHead)
-    const card = document.querySelector<HTMLElement>('#detail-view .d-head')
-    if (card) headSizes.observe(card)
-    syncHead()
-  }
+  const { sync: syncHead, watch: watchHead } = createHead({
+    list: surface === 'sidebar' ? document.querySelector<HTMLElement>('.list-head') : null,
+    card: () => document.querySelector<HTMLElement>('#detail-view .d-head'),
+    setHeight: (px) => document.documentElement.style.setProperty('--head-h', `${px}px`),
+    Observer: ResizeObserver,
+  })
   watchHead()
   const folds = createFolds(orca.storage, surface)
   // The All tab's folds live only for the visit and are never stored.
@@ -965,7 +957,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         render()
         return runFind(true)
       }
-      scrollToRange(ranges[find.index], view.querySelector('.d-head'))
+      // The element stuck over the page: the whole head, or on a short panel the find bar alone. In
+      // the tab neither sticks, and the offset is 0.
+      const stuck = [view.querySelector('.d-head'), view.querySelector('.find-wrap')].find(
+        (e) => e && getComputedStyle(e).position === 'sticky',
+      )
+      scrollToRange(ranges[find.index], stuck ?? null)
     }
   }
 

@@ -1974,6 +1974,19 @@ export function renderPages(cssUrl: string): Page[] {
       },
       {
         ...page(
+          'detail-scrolled-find-short',
+          360,
+          480,
+          'id="find-input"',
+          sidebar({
+            detail: d(sectionsCard, { find: { query: 'email' } }),
+            focus: { id: 'find-input', find: 'email', findAt: 2 },
+          }),
+        ),
+        scroll: 760,
+      },
+      {
+        ...page(
           'detail-scrolled-short',
           360,
           480,

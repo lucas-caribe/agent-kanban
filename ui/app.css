@@ -682,7 +682,8 @@ kbd {
 }
 
 /* Find in the open card: a search field in the detail's head, which stays at the top while the card
-   scrolls (the sidebar's sticky head, the tab's fixed one). */
+   scrolls (the sidebar's sticky head, the tab's fixed one). On a short sidebar panel the find bar
+   alone sticks. */
 
 .find-wrap {
   padding: 8px 0;
@@ -1178,10 +1179,28 @@ html:has(.surface-sidebar #list-view[hidden]) {
 }
 
 @media (max-height: 520px) {
-  .surface-sidebar .list-head,
-  .surface-sidebar .d-head {
+  .surface-sidebar .list-head {
     position: static;
     animation: none;
+  }
+
+  /* The card's head scrolls away with the page; its find bar alone stays at the top. */
+  .surface-sidebar .d-head {
+    display: contents;
+    position: static;
+    animation: none;
+  }
+
+  .surface-sidebar .find-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  /* With Find open, a field or link scrolled to clears the stuck find bar: its 48px (8px padding each
+     side and the 32px field) and the --cue gap of 8px. */
+  html:has(.surface-sidebar .find-wrap) {
+    scroll-padding-top: 56px;
   }
 
   html:has(.surface-sidebar) {
