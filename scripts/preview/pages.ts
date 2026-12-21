@@ -50,6 +50,9 @@ const THEME =
 
 /** Both skills folders, each holding an edited copy of the skill. */
 const BOTH_SKILLS = ['~/.claude/skills', '~/.agents/skills']
+/** A copy of the skill in a folder Agent Kanban leaves alone, as the worker names it. */
+const STRANDED =
+  'The skill in ~/.claude/skills/agent-kanban is still read by Claude Code, but Agent Kanban cannot update or remove it: ~/.claude/skills is outside your home folder. Delete that folder to remove it.'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
@@ -1614,7 +1617,33 @@ export function renderPages(cssUrl: string): Page[] {
             agents: {
               on: true,
               problem: null,
-              gap: 'Not written for Codex, Gemini CLI and other agents: something else is at ~/.agents/skills/agent-kanban',
+              gap: "Not written for Codex, Gemini CLI and other agents: ~/.agents/skills/agent-kanban/SKILL.md is not Agent Kanban's skill",
+              asked: true,
+            },
+          },
+        }),
+      ),
+      page(
+        'sidebar-foot-stranded',
+        360,
+        640,
+        'still read by Claude Code',
+        sidebar({
+          foot: { agents: { on: true, problem: null, stranded: [STRANDED], asked: true } },
+        }),
+      ),
+      page(
+        'sidebar-foot-stranded-problem',
+        360,
+        640,
+        'class="foot-gap">Not written',
+        sidebar({
+          foot: {
+            agents: {
+              on: false,
+              problem: '~/.agents/skills is outside your home folder',
+              gap: 'Not written for Codex, Gemini CLI and other agents: ~/.agents/skills is outside your home folder',
+              stranded: [STRANDED],
               asked: true,
             },
           },
@@ -1655,7 +1684,7 @@ export function renderPages(cssUrl: string): Page[] {
           foot: {
             agents: {
               on: false,
-              problem: 'something else is at ~/.agents/skills/agent-kanban',
+              problem: '~/.agents/skills/agent-kanban is a symlink',
               asked: false,
             },
           },

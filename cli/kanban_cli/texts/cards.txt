@@ -7,7 +7,9 @@ Add one card per piece of work, then tell the user the ids.
 - No board here (the last line below says so), and no board named to you with --board: run {L} init
   in the root of the repo or workspace (it registers that folder with a new board), then add the
   cards.
-- Project: the repo's folder name, unless {L} list -a shows the board already uses another for it.
+- Project: the key {L} list -a shows the board already uses for the repo, else a new short key
+  that starts each card's id: 2 to 4 lower-case letters, like a ticket key (vv-12 for veriview,
+  camp-12 for campaign), and none the board uses for another repo.
 - Replacing a card: when a new card you add replaces one named to you or added by you in this
   conversation, archive the old one with a pointer to the new: {L} move <old id> archived
   "Replaced by <new id>". Point the cards that name the old id in their deps or parent at the
@@ -28,8 +30,8 @@ Writing a card (the panel renders Markdown in the description and the check):
   outcome, never a review step (a second read, a review pass by another agent): the session that
   works the card takes the check as its definition of done and would run that review itself.
 - Repo (--repo): the folder name of the git repo the work happens in, usually the one you are
-  in; several, comma separated. Set it whenever the work is in a repo: the panel uses it to show
-  a workspace its project's cards.
+  in, or of the folder when it is not a repo; several, comma separated. Set it whenever the work
+  happens in a folder: the panel uses it, not the project, to show a workspace its project's cards.
 - Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's
   link when you have it (https://acme.atlassian.net/browse/ACME-123), else its key (ACME-123),
   another URL (a doc, an error report) or a GitHub owner/repo#12. Leave it out otherwise. The

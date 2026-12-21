@@ -450,7 +450,9 @@ test('the no-board steps stand in for the setup card only on a loaded local work
 })
 
 test('the no-board screen with the skill on, or not yet answered, is only the unnumbered ask step', () => {
-  for (const agents of [{ on: true, problem: null, asked: true }, null]) {
+  // A copy agents still read while no folder can take the skill counts as on: nothing to turn on.
+  const read = { on: false, problem: '<p>', stranded: ['<read>'], asked: false }
+  for (const agents of [{ on: true, problem: null, asked: true }, null, read]) {
     const html = noBoardHtml(bare, agents, false, 'ignored')
     assert.ok(!html.includes('class="steps"') && !html.includes('data-action'))
     assert.ok(!html.includes('role="alert"'))
@@ -803,6 +805,33 @@ test('the panel footer says whether agents know about the boards, with a switch,
   assert.equal(footHtml('', true, null, false, ''), '')
 })
 
+test('the footer names each copy agents still read that the switch cannot reach, in place of the problem line when there is no switch', () => {
+  const read = ['Read by Claude Code: <a>', 'Read by other agents: <b>']
+  const withSwitch = footHtml(
+    '',
+    true,
+    { on: false, problem: null, gap: 'Not written: <c>', stranded: read, asked: true },
+    false,
+    '',
+  )
+  assert.match(
+    withSwitch,
+    /data-action="agents-on"[^>]*><\/button><\/div><p class="foot-gap">Read by Claude Code: &lt;a&gt;<\/p><p class="foot-gap">Read by other agents: &lt;b&gt;<\/p><p class="foot-gap">Not written: &lt;c&gt;<\/p>$/,
+  )
+  const without = footHtml(
+    '',
+    true,
+    { on: false, problem: '<p>', gap: 'Not written: <c>', stranded: read, asked: true },
+    false,
+    '',
+  )
+  assert.ok(!/<button|know about your boards|&lt;p&gt;/.test(without))
+  assert.match(
+    without,
+    /<span class="foot-agents-text">Read by Claude Code: &lt;a&gt;<\/span><\/div><p class="foot-gap">Read by other agents: &lt;b&gt;<\/p><p class="foot-gap">Not written: &lt;c&gt;<\/p>$/,
+  )
+})
+
 test("the footer's off text says what agents will not do, and its tooltip adds that Send to agent and the CLI still work", () => {
   const off = footHtml('', false, { on: false, problem: null, asked: true }, false, '')
   assert.match(off, />Agents don't know about your boards: they won't add or work cards<\/span>/)
@@ -830,8 +859,15 @@ test('the setup card is offered only while agents are off and the person has not
     null,
     { on: true, problem: null, asked: false },
     { on: false, problem: null, asked: true },
+    // No folder can take the skill, and agents still read a copy the footer names.
+    { on: false, problem: '<p>', stranded: ['<read>'], asked: false },
   ])
     assert.equal(setupHtml(hidden, false, ''), '')
+  // With a copy out of reach and a folder that can take the skill, Turn on is still offered.
+  assert.match(
+    setupHtml({ on: false, problem: null, stranded: ['<read>'], asked: false }, false, ''),
+    /data-action="agents-on">Turn on/,
+  )
 })
 
 test('the setup card shows a problem in place of Turn on, waits while a write runs, and shows a failed press, which the footer then leaves out', () => {

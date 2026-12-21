@@ -4,6 +4,8 @@
 
 With agents doing the work, the hard part is knowing where it stands. Agent Kanban is the board they keep for you.
 
+**Works with** ![Claude Code](https://img.shields.io/badge/Claude_Code-B5562F?logo=claude&logoColor=white) ![Codex](https://img.shields.io/badge/Codex-555555) ![Gemini CLI](https://img.shields.io/badge/Gemini_CLI-4C5FD5?logo=googlegemini&logoColor=white) ![Copilot CLI](https://img.shields.io/badge/Copilot_CLI-555555?logo=githubcopilot&logoColor=white) ![OpenCode](https://img.shields.io/badge/OpenCode-555555?logo=opencode&logoColor=white) ![Cursor](https://img.shields.io/badge/Cursor-555555?logo=cursor&logoColor=white) and any other agent that reads skills from `~/.agents/skills`.
+
 ![The Agent Kanban icon, name, tagline "Stop asking agents for status" and status color bar, beside the kanban tab of the demo board lumen](images/cover.webp)
 
 | | |
@@ -30,7 +32,7 @@ Orca lists the access the plugin asks for and prints the command that approves i
 
 ## Agents
 
-Agent Kanban works with Claude Code, and with Codex, Gemini CLI, GitHub Copilot CLI, OpenCode, Cursor and the other agents that read skills from `~/.agents/skills`. Agents reach your boards through a skill that you turn on in the panel: press **Turn on** on the card it shows the first time (or on the first step of a folder with no board), or use the switch in its footer at any time. The skill is one file, written to `~/.claude/skills/agent-kanban/SKILL.md` for Claude Code (once Claude Code has run on this machine) and to `~/.agents/skills/agent-kanban/SKILL.md` for the others, and an agent uses it when you ask it to track work or name a card. Turning the switch off removes both. Send to agent starts any agent Orca has installed, and a card's Resume reopens a session of any agent Orca can resume. Send to agent and the `kanban` command work without the skill. An agent makes the board for a folder the first time you ask it to track work there. To make one yourself, run `kanban init` in the folder (the [CLI reference](docs/cli.md) shows how to call it).
+Agents reach your boards through a skill that you turn on in the panel: press **Turn on** on the card it shows the first time (or on the first step of a folder with no board), or use the switch in its footer at any time. The skill is one file, written to `~/.claude/skills/agent-kanban/SKILL.md` for Claude Code (once Claude Code has run on this machine) and to `~/.agents/skills/agent-kanban/SKILL.md` for the others, and an agent uses it when you ask it to track work or name a card. Turning the switch off removes both. Send to agent starts any agent Orca has installed, and a card's Resume reopens a session of any agent Orca can resume. Send to agent and the `kanban` command work without the skill. An agent makes the board for a folder the first time you ask it to track work there. To make one yourself, run `kanban init` in the folder (the [CLI reference](docs/cli.md) shows how to call it).
 
 ## Sizes
 
