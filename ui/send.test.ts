@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { SEND_EXTRA_MAX, type Card } from './model'
 import type { SendTarget, Started, Surface } from '../src/protocol'
-import { choiceOf, createStore, SEND_TIMEOUT_MS, type Api } from './store'
+import { choiceOf, createStore, firstChoice, SEND_TIMEOUT_MS, type Api } from './store'
 import { CLI_TIMEOUT_MS, ORCA_TIMEOUTS } from '../src/worker'
 import { EXTRA_MAX } from '../src/send'
 import {
@@ -36,6 +36,8 @@ const B = { file: '/store/projects.json', name: 'projects', root: '/work' }
 const NEW: SendTarget = {
   kind: 'new',
   key: 'new:w1',
+  agent: 'claude',
+  agentName: 'Claude',
   workspaceId: 'w1',
   workspace: 'projects',
   label: 'New Claude agent',
@@ -208,8 +210,17 @@ test('startSend says whether its dialog is still the one up: loaded and failed y
   assert.equal(failing.state.sending, null)
 })
 
+test('Send to agent picks the new agent of the agent started last, else the first new agent, else the first target', () => {
+  const codex: SendTarget = { ...NEW, key: 'new:codex:w1', agent: 'codex', agentName: 'Codex' }
+  assert.equal(firstChoice([IDLE, NEW, codex], 'codex'), 'new:codex:w1')
+  assert.equal(firstChoice([IDLE, NEW, codex], 'gemini'), NEW.key)
+  assert.equal(firstChoice([IDLE, NEW, codex], null), NEW.key)
+  assert.equal(firstChoice([IDLE], 'codex'), IDLE.key)
+  assert.equal(firstChoice([]), '')
+})
+
 test('choiceOf sends ids only', () => {
-  assert.deepEqual(choiceOf(NEW), { kind: 'new', workspaceId: 'w1' })
+  assert.deepEqual(choiceOf(NEW), { kind: 'new', workspaceId: 'w1', agent: 'claude' })
   assert.deepEqual(choiceOf(IDLE), { kind: 'chat', sessionId: 's9' })
 })
 
@@ -534,7 +545,7 @@ test('the send menu has an Open in footer only with a new agent, applying to it 
   const f = sendMenuFooter([IDLE, NEW], 'terminal', (s) => picked.push(s))!
   assert.equal(f.label, 'Open in')
   assert.equal(f.value, 'terminal')
-  assert.equal(f.forItem, 'new:w1')
+  assert.deepEqual(f.forItems, ['new:w1'])
   assert.deepEqual(
     f.options.map((o) => [o.value, o.label]),
     [
@@ -662,7 +673,7 @@ test('the store takes the remembered surface from the preview, saves a pick, and
   )
   assert.equal(await store.send(), true)
   const sent = log.find(([n]) => n === 'kanban.send')![1] as any
-  assert.deepEqual(sent.target, { kind: 'new', workspaceId: 'w1' })
+  assert.deepEqual(sent.target, { kind: 'new', workspaceId: 'w1', agent: 'claude' })
   assert.equal(sent.surface, 'chat')
   assert.deepEqual(store.state.sent?.started, {
     surface: 'terminal',

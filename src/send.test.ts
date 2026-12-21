@@ -24,6 +24,7 @@ import {
   findOrcaCli,
   inWorkspace,
   parseAgentList,
+  parseInstalled,
   parseLaunch,
   parseSurface,
   sessionArgs,
@@ -105,9 +106,22 @@ test("targets: the focused workspace's chats, then a new agent there; nothing fr
     targetsIn(f, true, chats).map((t) => [t.key, t.label, t.workspace]),
     [
       [`chat:${sid(1)}`, 'Chat 1', 'focus'],
-      ['new:f', 'New Claude agent', 'focus'],
+      ['new:claude:f', 'New Claude agent', 'focus'],
     ],
   )
+  // A new agent of each agent given, in their order.
+  const agents = [
+    { id: 'codex', name: 'Codex' },
+    { id: 'claude-agent-teams', name: 'Claude Agent Teams' },
+  ]
+  assert.deepEqual(
+    targetsIn(f, true, [], agents).map((t) => [t.key, t.label, t.kind === 'new' && t.agent]),
+    [
+      ['new:codex:f', 'New Codex agent', 'codex'],
+      ['new:claude-agent-teams:f', 'New Claude Agent Teams', 'claude-agent-teams'],
+    ],
+  )
+  assert.deepEqual(targetsIn(f, true, [], []), [])
   assert.deepEqual(
     targetsIn(f, false, chats).map((t) => t.key),
     [`chat:${sid(1)}`],
@@ -156,12 +170,14 @@ function cliWorld(fail = false) {
   else rmSync(CLI_FAIL, { force: true })
 }
 const STORE = mkdtempSync(join(tmpdir(), 'kanban-send-store-'))
-// A stand-in for Orca's CLI: `agent list --json` answers the chats in ORCA_CHATS, `agent send` answers
-// accepted, `agent launch` a started chat, and `chat rename` and `terminal rename` renamed; ORCA_MODE
-// makes them fail, hang or answer otherwise. Every call's argv goes to ORCA_LOG.
+// A stand-in for Orca's CLI: `agent list --json` answers the chats in ORCA_CHATS, `agent installed`
+// the agents in ORCA_INSTALLED, `agent send` answers accepted, `agent launch` a started chat, and
+// `chat rename` and `terminal rename` renamed; ORCA_MODE makes them fail, hang or answer otherwise.
+// Every call's argv goes to ORCA_LOG.
 // No test runs the real Orca CLI, so no real session is ever listed or sent to.
 const ORCA = join(STUBS, 'orca')
 const ORCA_CHATS = join(STUBS, 'orca-chats.json')
+const ORCA_INSTALLED = join(STUBS, 'orca-installed.json')
 const ORCA_LOG = join(STUBS, 'orca-calls.json')
 const ORCA_MODE = join(STUBS, 'orca-mode')
 const ORCA_ENV = join(STUBS, 'orca-env.json')
@@ -170,12 +186,15 @@ writeFileSync(
   `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
 const log = ${JSON.stringify(ORCA_LOG)}
-fs.writeFileSync(log, JSON.stringify([...(fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : []), a]))
+fs.appendFileSync(log, JSON.stringify(a) + '\\n')
 const mode = fs.existsSync(${JSON.stringify(ORCA_MODE)}) ? fs.readFileSync(${JSON.stringify(ORCA_MODE)}, 'utf8') : ''
 const fail = (m) => { process.stdout.write(JSON.stringify({ ok: false, error: { code: 'x', message: m } })); process.exit(1) }
 if (a[0] === 'agent' && a[1] === 'list') {
   if (mode === 'fail-list') fail('the Orca runtime is not reachable')
   process.stdout.write(JSON.stringify({ ok: true, result: { agents: JSON.parse(fs.readFileSync(${JSON.stringify(ORCA_CHATS)}, 'utf8')), truncated: false } }))
+} else if (a[0] === 'agent' && a[1] === 'installed') {
+  if (mode === 'fail-installed') fail('the Orca runtime is not reachable')
+  process.stdout.write(JSON.stringify({ ok: true, result: { agents: JSON.parse(fs.readFileSync(${JSON.stringify(ORCA_INSTALLED)}, 'utf8')) } }))
 } else if (a[0] === 'agent' && a[1] === 'send') {
   if (mode === 'fail-send') fail('that chat is closed')
   if (mode === 'hang-send') { setTimeout(() => process.stdout.write(JSON.stringify({ ok: true, result: {} })), 3000); return }
@@ -212,12 +231,21 @@ if (a[0] === 'agent' && a[1] === 'list') {
 `,
 )
 chmodSync(ORCA, 0o755)
+// One line per call, appended: calls that run at once never overwrite each other.
 const orcaCalls = (): string[][] =>
-  existsSync(ORCA_LOG) ? JSON.parse(readFileSync(ORCA_LOG, 'utf8')) : []
+  existsSync(ORCA_LOG)
+    ? readFileSync(ORCA_LOG, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as string[])
+    : []
 const orcaSends = () => orcaCalls().filter((a) => a[1] === 'send')
 const renames = () => orcaCalls().filter((a) => a[1] === 'rename')
-function orcaWorld(chats: unknown[] = [], mode = '') {
+/** Orca's installed agents, as `orca agent installed --json` lists them. */
+const CLAUDE_ONLY = [{ id: 'claude', name: 'Claude', default: true }]
+function orcaWorld(chats: unknown[] = [], mode = '', installed: unknown[] = CLAUDE_ONLY) {
   writeFileSync(ORCA_CHATS, JSON.stringify(chats))
+  writeFileSync(ORCA_INSTALLED, JSON.stringify(installed))
   writeFileSync(ORCA_MODE, mode)
   rmSync(ORCA_LOG, { force: true })
 }
@@ -361,7 +389,7 @@ test('the preview builds the prompt from the card the worker reads, and offers o
   assert.equal(out.prompt.includes('touch'), false)
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
-    ['new:focus'],
+    ['new:claude:focus'],
   )
   // Only the focused workspace is asked for its agents.
   assert.deepEqual(h.callsOf('agents.list'), [{ workspaceId: 'focus' }])
@@ -372,7 +400,11 @@ test('the preview builds the prompt from the card the worker reads, and offers o
 test('send launches a new agent with the prompt, and Show reaches its terminal', async () => {
   const h = host()
   const w = await worker(h)
-  const two: any = await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+  const two: any = await send(
+    w,
+    { kind: 'new', workspaceId: 'focus', agent: 'claude' },
+    { surface: 'terminal' },
+  )
   assert.equal(two.terminalId, 't-new')
   assert.deepEqual(h.callsOf('agent.launch'), [
     { workspaceId: 'focus', agent: 'claude', prompt: PROMPT },
@@ -394,8 +426,8 @@ test('the worker never sends to a target Orca does not list in the focused works
     { kind: 'agent', terminalId: 't-busy' },
     { kind: 'agent', terminalId: 't-repo' },
     { kind: 'agent', terminalId: 't-nobody' },
-    { kind: 'new', workspaceId: 'repo' },
-    { kind: 'new', workspaceId: 'remote' },
+    { kind: 'new', workspaceId: 'repo', agent: 'claude' },
+    { kind: 'new', workspaceId: 'remote', agent: 'claude' },
     { kind: 'shell', command: 'rm -rf /' },
   ]) {
     await assert.rejects(
@@ -405,7 +437,10 @@ test('the worker never sends to a target Orca does not list in the focused works
   }
   // Orca's focus moved to another workspace: the one previewed is no longer offered.
   state.focus = 'repo'
-  await assert.rejects(() => send(w, { kind: 'new', workspaceId: 'focus' }), /not the one in focus/)
+  await assert.rejects(
+    () => send(w, { kind: 'new', workspaceId: 'focus', agent: 'claude' }),
+    /not the one in focus/,
+  )
   // A remote workspace in focus offers nothing.
   state.focus = 'remote'
   assert.deepEqual(
@@ -428,7 +463,7 @@ test('the worker never sends to a target Orca does not list in the focused works
 test('send refuses a changed prompt, a board the worker did not resolve, an unknown card and a bad id', async () => {
   const h = host()
   const w = await worker(h)
-  const t = { kind: 'new', workspaceId: 'focus' }
+  const t = { kind: 'new', workspaceId: 'focus', agent: 'claude' }
   await assert.rejects(
     () => send(w, t, { prompt: 'echo hi', surface: 'chat' }),
     /changed since the preview/,
@@ -451,27 +486,32 @@ test('targets follow the grants: chats need agent:read and agent:launch, a new a
   }
   // agent:launch alone: a new agent, no chats, no agents read.
   const launch = await preview(['agent:launch'])
-  assert.deepEqual(launch.keys, ['new:focus'])
+  assert.deepEqual(launch.keys, ['new:claude:focus'])
   assert.equal(launch.out.terminalsRunning, false)
   await assert.rejects(
     () => send(launch.w, { kind: 'chat', sessionId: sid(1) }),
     /Nothing was sent/,
   )
   assert.deepEqual(launch.h.callsOf('agents.list'), [])
-  assert.deepEqual(orcaCalls(), [])
+  // Only the installed agents are read from Orca's CLI: no chat.
+  assert.deepEqual(
+    orcaCalls().filter((c) => c[1] !== 'installed'),
+    [],
+  )
   assert.deepEqual(launch.h.refusals, [])
   await launch.w.deactivate()
   // agent:read alone: no target at all (nothing can be prompted or started), only the note.
   const read = await preview(['agent:read'])
   assert.deepEqual(read.keys, [])
   assert.equal(read.out.terminalsRunning, true)
+  orcaWorld(CHATS)
   await assert.rejects(() => send(read.w, { kind: 'chat', sessionId: sid(1) }), /Nothing was sent/)
   assert.deepEqual(orcaCalls(), [])
   assert.deepEqual(read.h.refusals, [])
   await read.w.deactivate()
   // Both: the chats, then the new agent.
   const both = await preview(['agent:read', 'agent:launch'])
-  assert.deepEqual(both.keys, [`chat:${sid(2)}`, `chat:${sid(1)}`, 'new:focus'])
+  assert.deepEqual(both.keys, [`chat:${sid(2)}`, `chat:${sid(1)}`, 'new:claude:focus'])
   assert.deepEqual(both.h.refusals, [])
   await both.w.deactivate()
   orcaWorld()
@@ -487,7 +527,7 @@ test('a send reads no terminal agents from the host: only the preview does', asy
     await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
     assert.equal(h.callsOf('agents.list').length, 1)
     await send(w, { kind: 'chat', sessionId: sid(1) })
-    await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+    await send(w, { kind: 'new', workspaceId: 'focus', agent: 'claude' }, { surface: 'terminal' })
     assert.equal(h.callsOf('agents.list').length, 1)
   } finally {
     main.SEND_COOLDOWN.ms = before
@@ -530,7 +570,7 @@ test('the preview says when a terminal agent runs in the focused workspace, in a
   const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
-    ['new:focus'],
+    ['new:claude:focus'],
   )
   assert.deepEqual(h.refusals, [])
   await w.deactivate()
@@ -567,7 +607,7 @@ test('one send per target at a time, then a cooldown; another target is not held
     },
   })
   const w = await worker(h)
-  const fresh = { kind: 'new', workspaceId: 'focus' }
+  const fresh = { kind: 'new', workspaceId: 'focus', agent: 'claude' }
   try {
     const first = send(w, fresh, { surface: 'terminal' })
     // The first send launches only once its target is held.
@@ -650,6 +690,37 @@ test("the agent list is read only in the Orca CLI's JSON shape", () => {
   assert.throws(() => parseAgentList(JSON.stringify({ ok: true, result: {} })), /no agents list/)
 })
 
+test("the installed agents are read in the Orca CLI's JSON shape, Orca's default first", () => {
+  const answer = (agents: unknown) => JSON.stringify({ ok: true, result: { agents } })
+  assert.deepEqual(
+    parseInstalled(
+      answer([
+        { id: 'claude', name: 'Claude', default: false },
+        { id: 'codex', name: 'Codex', default: true },
+        { id: 'gemini' },
+        { id: 'claude', name: 'Claude again' },
+        { id: '--json', name: 'Flag' },
+        { id: 'a b', name: 'Space' },
+        { name: 'No id' },
+        null,
+        'qwen-code',
+      ]),
+    ),
+    [
+      { id: 'codex', name: 'Codex' },
+      { id: 'claude', name: 'Claude' },
+      { id: 'gemini', name: 'gemini' },
+    ],
+  )
+  assert.deepEqual(parseInstalled(answer([])), [])
+  assert.throws(() => parseInstalled('not json'), /did not answer JSON/)
+  assert.throws(
+    () => parseInstalled(JSON.stringify({ ok: false, error: { message: 'down' } })),
+    /down/,
+  )
+  assert.throws(() => parseInstalled(JSON.stringify({ ok: true, result: {} })), /no agents list/)
+})
+
 test("Orca's CLI is found where Orca installs it, never on the PATH and never the screen reader", () => {
   const all = () => true
   assert.equal(
@@ -700,9 +771,12 @@ test("the preview offers the focused workspace's chats first; a chat send goes t
   const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
-    [`chat:${sid(2)}`, `chat:${sid(1)}`, 'new:focus'],
+    [`chat:${sid(2)}`, `chat:${sid(1)}`, 'new:claude:focus'],
   )
-  assert.deepEqual(orcaCalls(), [['agent', 'list', '--json']])
+  assert.deepEqual(orcaCalls().sort(), [
+    ['agent', 'installed', '--json'],
+    ['agent', 'list', '--json'],
+  ])
   const one: any = await send(w, { kind: 'chat', sessionId: sid(1) })
   assert.equal(one.terminalId, null)
   assert.equal(one.target.state, 'idle')
@@ -761,7 +835,7 @@ test("without Orca's CLI, or when it fails, the preview has no chats and a chat 
   const out: any = await none.request('kanban.sendPreview', { id: 'web-96', board: FILE })
   assert.deepEqual(
     out.targets.map((t: any) => t.key),
-    ['new:focus'],
+    ['new:claude:focus'],
   )
   await assert.rejects(
     () => send(none, { kind: 'chat', sessionId: sid(1) }),
@@ -774,7 +848,7 @@ test("without Orca's CLI, or when it fails, the preview has no chats and a chat 
     ((await down.request('kanban.sendPreview', { id: 'web-96', board: FILE })) as any).targets.map(
       (t: any) => t.key,
     ),
-    ['new:focus'],
+    ['new:claude:focus'],
   )
   await assert.rejects(
     () => send(down, { kind: 'chat', sessionId: sid(1) }),
@@ -927,7 +1001,7 @@ test('a send that times out after it started says the card may have been sent, a
     },
   })
   const t = await worker(h)
-  const fresh = { kind: 'new', workspaceId: 'focus' }
+  const fresh = { kind: 'new', workspaceId: 'focus', agent: 'claude' }
   await assert.rejects(
     () => send(t, fresh, { surface: 'terminal' }),
     /New Claude agent in .* did not answer in time: the card may have been sent/,
@@ -942,7 +1016,7 @@ test('a send that times out after it started says the card may have been sent, a
 // A new agent: a chat through Orca's CLI by default, or the host's terminal launch (Chat | CLI).
 // A git worktree workspace as the host names it: `identity:<key>`.
 const FID = 'identity:wt2:local:00000000-0000-4000-8000-0000000000aa'
-const NEW = { kind: 'new', workspaceId: FID }
+const NEW = { kind: 'new', workspaceId: FID, agent: 'claude' }
 /** A host whose focused workspace is `id`, with no agents. */
 const hostAt = (id = FID) =>
   host({ focus: id, agents: {} }, GRANTED, [
@@ -1068,6 +1142,82 @@ test('the CLI choice launches through the host as before, whatever is stored', a
   await w.deactivate()
 })
 
+test('a new agent is any agent Orca has installed, its default first; the one started is picked first next time', async () => {
+  const before = main.SEND_COOLDOWN.ms
+  main.SEND_COOLDOWN.ms = 0
+  orcaWorld([], '', [
+    { id: 'claude', name: 'Claude', default: false },
+    { id: 'codex', name: 'Codex', default: true },
+  ])
+  cliWorld()
+  const h = hostAt()
+  const w = await worker(h)
+  try {
+    const first: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+    assert.deepEqual(
+      first.targets.map((t: any) => [t.key, t.label, t.agent, t.agentName]),
+      [
+        [`new:codex:${FID}`, 'New Codex agent', 'codex', 'Codex'],
+        [`new:claude:${FID}`, 'New Claude agent', 'claude', 'Claude'],
+      ],
+    )
+    assert.equal(first.agent, null)
+    const codex = { kind: 'new', workspaceId: FID, agent: 'codex' }
+    const out: any = await send(w, codex, { surface: 'terminal' })
+    assert.equal(out.target.key, `new:codex:${FID}`)
+    assert.deepEqual(h.callsOf('agent.launch'), [
+      { workspaceId: FID, agent: 'codex', prompt: PROMPT },
+    ])
+    // The card records the session with the agent it started.
+    assert.ok(links().at(-1)?.join(' ').includes('--agent codex'))
+    assert.equal(h.data().storage[main.AGENT_KEY], 'codex')
+    await send(w, { ...codex, agent: 'claude' }, { surface: 'chat' })
+    assert.deepEqual(launches().at(-1)?.slice(0, 4), ['agent', 'launch', '--agent', 'claude'])
+    assert.equal(h.data().storage[main.AGENT_KEY], 'claude')
+    const next: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+    assert.equal(next.agent, 'claude')
+    // An agent Orca does not list now is refused, and nothing starts.
+    await assert.rejects(
+      () => send(w, { ...codex, agent: 'gemini' }, { surface: 'terminal' }),
+      /^Error: That agent is not one Orca lists as installed now\. Nothing was sent: pick again from the refreshed list\.$/,
+    )
+    assert.equal(h.callsOf('agent.launch').length, 1)
+  } finally {
+    main.SEND_COOLDOWN.ms = before
+    orcaWorld()
+    await w.deactivate()
+  }
+})
+
+test('when Orca cannot list its installed agents, lists none, or its CLI is missing, the new agent is Claude', async () => {
+  orcaWorld([], 'fail-installed')
+  const w = await worker(hostAt())
+  const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+  assert.deepEqual(
+    out.targets.map((t: any) => t.key),
+    [`new:claude:${FID}`],
+  )
+  assert.ok(w.logs.some((l: string) => /installed agents: .*not reachable/.test(l)))
+  // An empty list, or one with no usable id, is Claude too.
+  for (const installed of [[], [{ id: '--json', name: 'Flag' }]]) {
+    orcaWorld([], '', installed)
+    const none: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+    assert.deepEqual(
+      none.targets.map((t: any) => t.key),
+      [`new:claude:${FID}`],
+    )
+  }
+  await w.deactivate()
+  orcaWorld()
+  const bare = await worker(hostAt(), noOrca)
+  const none: any = await bare.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+  assert.deepEqual(
+    none.targets.map((t: any) => t.key),
+    [`new:claude:${FID}`],
+  )
+  await bare.deactivate()
+})
+
 test('a chat that Orca opened as a terminal is a sent card, with the reason and no Show', async () => {
   orcaWorld([], 'launch-terminal')
   const h = hostAt()
@@ -1173,8 +1323,8 @@ test('the launch helpers: selectors, arguments and the answer', () => {
   ])
     assert.throws(() => worktreeSelector(bad), /cannot name workspace.*Nothing was sent/)
   assert.equal(
-    chatLaunchArgs('identity:k', 'p').join(' '),
-    'agent launch --agent claude --worktree identity:k --surface chat --prompt p --json',
+    chatLaunchArgs('identity:k', 'p', 'codex').join(' '),
+    'agent launch --agent codex --worktree identity:k --surface chat --prompt p --json',
   )
   const ok = (outcome: unknown, detail?: unknown) =>
     JSON.stringify({ ok: true, result: { outcome, receipt: { detail } } })
@@ -1204,7 +1354,7 @@ test('a workspace whose id has no selector form is refused before Orca runs, say
   const h = hostAt('focus')
   const w = await worker(h)
   await assert.rejects(
-    () => send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'chat' }),
+    () => send(w, { kind: 'new', workspaceId: 'focus', agent: 'claude' }, { surface: 'chat' }),
     /cannot name workspace focus.*Nothing was sent/,
   )
   assert.deepEqual(launches(), [])
@@ -1229,7 +1379,7 @@ test('a chat launch passes the selector forms Orca takes: identity, folder and r
     ]) {
       orcaWorld()
       const w = await worker(hostAt(id))
-      await send(w, { kind: 'new', workspaceId: id }, { surface: 'chat' })
+      await send(w, { kind: 'new', workspaceId: id, agent: 'claude' }, { surface: 'chat' })
       assert.equal(launches()[0][launches()[0].indexOf('--worktree') + 1], selector)
       await w.deactivate()
     }
@@ -1326,6 +1476,13 @@ test('a chat Orca refuses up front says to pick Terminal, and nothing was sent',
   await assert.rejects(
     () => send(w, NEW, { surface: 'chat' }),
     /^Error: Orca cannot open Claude as a chat here\. Nothing was sent: pick Terminal under Open in\.$/,
+  )
+  // The message names the agent that was asked for.
+  await new Promise((r) => setTimeout(r, 0))
+  orcaWorld([], 'launch-surface-bare', [{ id: 'gemini', name: 'Gemini', default: true }])
+  await assert.rejects(
+    () => send(w, { ...NEW, agent: 'gemini' }, { surface: 'chat' }),
+    /^Error: Orca cannot open Gemini as a chat here\. Nothing was sent/,
   )
   main.SEND_COOLDOWN.ms = before
   orcaWorld()
@@ -1449,7 +1606,7 @@ test('each kind of send records the session it reached and moves the card, in on
     const posted = changes(w)
     const out: any = await send(w, { kind: 'chat', sessionId: sid(1) })
     assert.equal(out.cardError, undefined)
-    await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+    await send(w, { kind: 'new', workspaceId: 'focus', agent: 'claude' }, { surface: 'terminal' })
     // A new chat is the next test's: it records the session id Orca's launch answers.
     assert.deepEqual(links(), [
       [
@@ -1555,9 +1712,13 @@ test('a send whose card write fails still answers sent, and says the card was no
   const w = await worker(h)
   try {
     const posted = changes(w)
-    const out: any = await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+    const out: any = await send(
+      w,
+      { kind: 'new', workspaceId: 'focus', agent: 'claude' },
+      { surface: 'terminal' },
+    )
     assert.equal(out.terminalId, 't-new')
-    assert.equal(out.target.key, 'new:focus')
+    assert.equal(out.target.key, 'new:claude:focus')
     assert.match(
       out.cardError,
       /^Sent, but the card could not be updated: kanban: another write held the board/,
@@ -1584,7 +1745,7 @@ test('the CLI never gets the Orca session variables of the process the worker ru
   cliWorld()
   const w = await worker(host())
   try {
-    await send(w, { kind: 'new', workspaceId: 'focus' }, { surface: 'terminal' })
+    await send(w, { kind: 'new', workspaceId: 'focus', agent: 'claude' }, { surface: 'terminal' })
     assert.equal(cliSessions().length, 1)
     assert.deepEqual(cliSessions()[0].env, {})
   } finally {
@@ -1688,7 +1849,9 @@ test("a new agent's tab takes the card's id and title: a chat, a terminal, and a
     ])
     // The rename runs after the launch, and the prompt carries no card text.
     assert.deepEqual(
-      orcaCalls().map((a) => a.slice(0, 2).join(' ')),
+      orcaCalls()
+        .map((a) => a.slice(0, 2).join(' '))
+        .filter((c) => c !== 'agent installed'),
       ['agent list', 'agent launch', 'terminal rename'],
     )
     assert.ok(!PROMPT.includes(CARD.title))

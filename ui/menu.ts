@@ -18,14 +18,15 @@ export type MenuItem = {
 /** Items under an optional header. */
 export type MenuGroup = { label?: string; items: MenuItem[] }
 /** A row under the list: a muted label and a segmented control of options, one pressed. Clicking an
- * option calls `set` and leaves the menu open. While the item `forItem` is the active one (any item
- * when there is no `forItem`), Left and Right step through the options. `icon` is trusted markup. */
+ * option calls `set` and leaves the menu open. While one of the items `forItems` is the active one
+ * (any item when there is no `forItems`), Left and Right step through the options. `icon` is trusted
+ * markup. */
 export type MenuFooter = {
   label: string
   options: { value: string; label: string; icon?: string; title?: string; disabled?: boolean }[]
   value: string
   set(value: string): void
-  forItem?: string
+  forItems?: readonly string[]
   /** What a screen reader hears when `value` is chosen (the label and the option's name by default). */
   said?(value: string): string
 }
@@ -117,15 +118,15 @@ export function chooseFooter(f: MenuFooter, value: string): string | null {
   return f.said?.(value) ?? `${f.label} ${o.label}`
 }
 
-/** The option a Left or Right key picks in the footer while `active` is its `forItem` (or whatever
- * `active` is, without one): null when the key is not for the footer, the current option when it is
- * already at that end. */
+/** The option a Left or Right key picks in the footer while `active` is one of its `forItems` (or
+ * whatever `active` is, without them): null when the key is not for the footer, the current option
+ * when it is already at that end. */
 export function footerKey(
   f: MenuFooter | undefined,
   active: string | undefined,
   key: string,
 ): string | null {
-  if (!f || (f.forItem !== undefined && active !== f.forItem)) return null
+  if (!f || (f.forItems !== undefined && !f.forItems.includes(active ?? ''))) return null
   if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null
   const at = f.options.findIndex((o) => o.value === f.value)
   const to = Math.max(0, Math.min(f.options.length - 1, at + (key === 'ArrowRight' ? 1 : -1)))

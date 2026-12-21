@@ -179,6 +179,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     const newAgent: SendTarget = {
       kind: 'new',
       key: 'new',
+      agent: 'claude',
+      agentName: 'Claude',
       workspaceId: 'w1',
       workspace: REPO,
       label: 'New Claude agent',
