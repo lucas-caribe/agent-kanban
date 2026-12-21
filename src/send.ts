@@ -5,8 +5,10 @@ import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import type { SendTarget, Started, Surface } from './protocol'
-/** The agent a new target starts. Orca's host API names no default agent, so the label says which. */
-export const NEW_AGENT = { id: 'claude', name: 'Claude' }
+/** An agent Orca can start: its id (what `agent.launch` and `--agent` take) and its name. */
+export type Agent = { id: string; name: string }
+/** The agent a new target starts when Orca's list of installed agents cannot be read. */
+export const FALLBACK_AGENT: Agent = { id: 'claude', name: 'Claude' }
 /** One line, with no control characters: the text goes in a label, a tab title or a prompt. */
 export const oneLine = (s: string): string =>
   s
@@ -20,8 +22,8 @@ export const EXTRA_MAX = 2000
 
 /** `prompt` followed, after a space, by `extra`, the words the person typed in the dialog's "Add to
  * the prompt" field, flattened to one line. A new terminal gets the prompt on the command line that
- * starts Claude, quoted by Orca for the terminal's shell, where a line break is safe; but on
- * Windows' cmd and PowerShell, Orca types a prompt holding a control character in after Claude
+ * starts the agent, quoted by Orca for the terminal's shell, where a line break is safe; but on
+ * Windows' cmd and PowerShell, Orca types a prompt holding a control character in after the agent
  * starts instead, and one line keeps it on the command line there too. The base prompt carries no
  * card text, so `extra` is the only text from the page. Nothing, or text that is empty once
  * flattened, leaves `prompt` as it is; a value that is not a string, or a string over `EXTRA_MAX`
@@ -118,6 +120,40 @@ export function parseAgentList(stdout: string): CliAgent[] {
     }))
 }
 
+/** An agent id as Orca writes them (`claude`, `qwen-code`, `qoder-cn`): it goes to Orca's CLI after
+ * `--agent` and to the host's `agent.launch`. */
+const AGENT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+/** The agents of `orca agent installed --json` (`{ ok, result: { agents: [{ id, name, default }] } }`),
+ * Orca's default agent first, then in Orca's order; an entry without a usable id is left out, and one
+ * without a name goes by its id. Anything else is an error. */
+export function parseInstalled(stdout: string): Agent[] {
+  let data: { ok?: boolean; error?: unknown; result?: { agents?: unknown } } | null
+  try {
+    data = JSON.parse(stdout)
+  } catch {
+    throw new Error('orca agent installed did not answer JSON')
+  }
+  if (data?.ok === false) throw new Error(cliError(data) ?? 'orca agent installed failed')
+  const agents = data?.result?.agents
+  if (!Array.isArray(agents)) throw new Error('orca agent installed answered no agents list')
+  const out: Agent[] = []
+  const add = (a: unknown) => {
+    const row = (a && typeof a === 'object' ? a : {}) as Record<string, unknown>
+    const id = text(row.id)
+    if (id && AGENT_ID.test(id) && !out.some((x) => x.id === id))
+      out.push({ id, name: oneLine(text(row.name) ?? '') || id })
+  }
+  agents.filter((a) => a?.default === true).forEach(add)
+  agents.forEach(add)
+  return out
+}
+
+/** The label of a new agent target: `New <name> agent`, or `New <name>` when the name already says
+ * agent (`Claude Agent Teams`). */
+export const newLabel = (name: string): string =>
+  /\bagents?\b/i.test(name) ? `New ${name}` : `New ${name} agent`
+
 /** The message of an `{ ok: false, error }` answer of the Orca CLI, when it has one. */
 export function cliError(data: unknown): string | null {
   const e = (data as { error?: unknown } | null)?.error as
@@ -189,17 +225,26 @@ function executable(p: string): boolean {
   }
 }
 
-/** The targets in the focused workspace `ws`: its chats (idle or working), then a new agent there. */
-export function targetsIn(ws: Ws, launch: boolean, chats: readonly CliAgent[] = []): SendTarget[] {
+/** The targets in the focused workspace `ws`: its chats (idle or working), then a new agent there
+ * for each of `agents`, in their order. */
+export function targetsIn(
+  ws: Ws,
+  launch: boolean,
+  chats: readonly CliAgent[] = [],
+  agents: readonly Agent[] = [FALLBACK_AGENT],
+): SendTarget[] {
   const out: SendTarget[] = [...chatTargetsIn(ws, chats)]
   if (launch)
-    out.push({
-      kind: 'new',
-      key: `new:${ws.id}`,
-      workspaceId: ws.id,
-      workspace: wsLabel(ws),
-      label: `New ${NEW_AGENT.name} agent`,
-    })
+    for (const a of agents)
+      out.push({
+        kind: 'new',
+        key: `new:${a.id}:${ws.id}`,
+        agent: a.id,
+        agentName: a.name,
+        workspaceId: ws.id,
+        workspace: wsLabel(ws),
+        label: newLabel(a.name),
+      })
   return out
 }
 
@@ -226,13 +271,13 @@ export function worktreeSelector(id: string): string {
   throw refuse()
 }
 
-/** The arguments that start a new Claude agent in workspace `workspaceId` as a chat, with `prompt`.
+/** The arguments that start a new `agent` in workspace `workspaceId` as a chat, with `prompt`.
  * No `--focus`: the tab opens without taking focus from what the person is doing. */
-export const chatLaunchArgs = (workspaceId: string, prompt: string): string[] => [
+export const chatLaunchArgs = (workspaceId: string, prompt: string, agent: string): string[] => [
   'agent',
   'launch',
   '--agent',
-  NEW_AGENT.id,
+  agent,
   '--worktree',
   worktreeSelector(workspaceId),
   '--surface',

@@ -176,7 +176,7 @@ export type CardField = 'title' | 'description' | 'check'
 
 /** Where Send to agent can put a card, always in the focused workspace: an Orca chat there, idle or
  * working (`chat`: a working one queues the prompt behind its turn), or a new agent started there
- * (`new`). */
+ * (`new`), one for each agent Orca has installed: `agent` is Orca's id for it, `agentName` its name. */
 export type SendTarget =
   | {
       kind: 'chat'
@@ -187,17 +187,26 @@ export type SendTarget =
       workspace: string
       label: string
     }
-  | { kind: 'new'; key: string; workspaceId: string; workspace: string; label: string }
+  | {
+      kind: 'new'
+      key: string
+      agent: string
+      agentName: string
+      workspaceId: string
+      workspace: string
+      label: string
+    }
 
 /** The target a page picks: only its id; the worker checks it against what Orca lists now. */
-export type SendChoice = { kind: 'chat'; sessionId: string } | { kind: 'new'; workspaceId: string }
+export type SendChoice =
+  { kind: 'chat'; sessionId: string } | { kind: 'new'; workspaceId: string; agent: string }
 
-/** What a new agent starts as: an Orca chat, or Claude in a terminal (Orca's Chat | CLI choice). */
+/** What a new agent starts as: an Orca chat, or the agent in a terminal (Orca's Chat | CLI choice). */
 export type Surface = 'chat' | 'terminal'
 
 /** What a new agent became: the surface it started on, Orca's reason when a chat was asked for and a
  * terminal started (`why`), and whether the prompt reached it: `delivered`, `pending` (a terminal
- * the host launched: Orca puts the prompt on the command line that starts Claude, and never confirms
+ * the host launched: Orca puts the prompt on the command line that starts the agent, and never confirms
  * it), `unconfirmed` (Orca could not confirm it arrived) or `not-delivered`. `warning` is Orca's
  * own note, if any. */
 export type Started = {
@@ -265,7 +274,8 @@ declare module 'orca' {
     'kanban.openTab': { input: undefined; output: { opened: true; workspaceId: string } }
     /** Send to agent, before sending: the prompt the worker builds from card `id` of `board` (a board it
      * resolved), and the targets in the focused workspace as Orca lists them now. `surface` is the
-     * remembered pick; `canChat` is false when Orca's command-line tool was not found, so no chat can start.
+     * remembered pick, and `agent` the agent the last new agent was (Orca's id), or null;
+     * `canChat` is false when Orca's command-line tool was not found, so no chat can start.
      * `terminalsRunning` is true when the workspace has a terminal agent running, in any state: such an
      * agent cannot take a card, and the picker says so. */
     'kanban.sendPreview': {
@@ -274,6 +284,7 @@ declare module 'orca' {
         prompt: string
         targets: SendTarget[]
         surface: Surface
+        agent: string | null
         canChat: boolean
         terminalsRunning: boolean
       }
@@ -289,6 +300,7 @@ declare module 'orca' {
      * `started` says what a `new` target became: `terminal` also when a chat was asked for and Orca
      * fell back to a terminal, then `why` holds Orca's reason (else null); `delivery` says whether the
      * prompt is known to have arrived.
+     * A `new` target's agent is remembered for the next preview once it started.
      * After the send the worker records the session on the card (`kanban session`) and, when the
      * prompt is delivered or pending, moves a pending, blocked or review card to progress in the same
      * write, then posts `kanban.changed`. `cardError` is set only when that write failed: the prompt
