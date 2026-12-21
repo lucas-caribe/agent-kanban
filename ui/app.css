@@ -681,19 +681,13 @@ kbd {
   margin-top: 12px;
 }
 
-/* Find in the open card: a search field stuck to the top of the detail's scroll. In the tab's
-   modal it sits in the fixed head instead. */
+/* Find in the open card: a search field in the detail's head, which stays at the top while the card
+   scrolls (the sidebar's sticky head, the tab's fixed one). On a short sidebar panel the find bar
+   alone sticks. */
 
 .find-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   padding: 8px 0;
   background: var(--bg);
-}
-
-.pane .find-wrap {
-  position: static;
 }
 
 .find-wrap .search {
@@ -1130,7 +1124,8 @@ html.dark .m-size {
    it, so it looks the same unstuck and its background covers the panel's full width. A hairline
    appears under it once the page has scrolled (a scroll-driven animation, so no script). The
    header's height is --head-h (set in ui/app.ts): the root's scroll padding keeps a focused row or
-   a scroll target below it. On a short panel the header scrolls away with the list. */
+   a scroll target below it. On a short panel the header scrolls away with the list. The open card's
+   head (below) follows the same rules. */
 .surface-sidebar .list-head {
   position: sticky;
   top: 0;
@@ -1154,6 +1149,21 @@ html.dark .m-size {
   }
 }
 
+/* The open card's head sticks the same way: the page's header while a card is open. It sits over the
+   scrolled card, which the head's background and hairline separate it from. */
+.surface-sidebar .d-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  margin: -12px -12px 0;
+  padding: 12px 12px 0;
+  background: var(--bg);
+  animation: head-lift linear both;
+  animation-timeline: scroll();
+  animation-range: 0 8px;
+}
+
 /* A row scrolled to clears the header and the cues' footprint: an 8px gap, the 36px button and 8px. */
 html:has(.surface-sidebar) {
   --cue: 52px;
@@ -1162,10 +1172,35 @@ html:has(.surface-sidebar) {
   scroll-padding-bottom: var(--cue);
 }
 
+/* With a card open the list's cues are hidden: the gap left is the focus ring (a 2px shadow outside
+   the field) and a little air. */
+html:has(.surface-sidebar #list-view[hidden]) {
+  --cue: 8px;
+}
+
 @media (max-height: 520px) {
   .surface-sidebar .list-head {
     position: static;
     animation: none;
+  }
+
+  /* The card's head scrolls away with the page; its find bar alone stays at the top. */
+  .surface-sidebar .d-head {
+    display: contents;
+    position: static;
+    animation: none;
+  }
+
+  .surface-sidebar .find-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  /* With Find open, a field or link scrolled to clears the stuck find bar: its 48px (8px padding each
+     side and the 32px field) and the --cue gap of 8px. */
+  html:has(.surface-sidebar .find-wrap) {
+    scroll-padding-top: 56px;
   }
 
   html:has(.surface-sidebar) {

@@ -47,6 +47,10 @@ export const COVERS: readonly { selector: string; why: string }[] = [
     why: 'the sidebar’s header, summary, search and tabs stay at the top over the scrolled list',
   },
   {
+    selector: '.surface-sidebar .d-head',
+    why: 'the open card’s head (bar, find, title, status) stays at the top over the scrolled card',
+  },
+  {
     selector: '.surface-sidebar .edge-fade',
     why: 'the fades at the list’s top and bottom edges hint at more rows by fading the rows under them',
   },
