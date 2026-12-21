@@ -1378,7 +1378,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'reset-display':
         return resetDisplay()
       case 'clear-filters':
-        return setFilters(NO_FILTERS)
+        setFilters(NO_FILTERS)
+        return $('display-toggle')?.focus({ preventScroll: true })
     }
   })
 
