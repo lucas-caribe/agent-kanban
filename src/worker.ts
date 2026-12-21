@@ -274,6 +274,9 @@ export default function activate(
     const launcher = launcherPath(home())
     return lstatOrNull(launcher)?.isFile() ? launcher : cli
   }
+  /** Why the last write of the skill failed, by skills folder, until a write there succeeds or the
+   * skill is turned off. */
+  const unwritten = new Map<string, string>()
   /** Writes or refreshes the skill in each folder that can take it. A failure in one leaves the
    * others written; the first is returned. */
   function installAgents(): unknown {
@@ -284,8 +287,11 @@ export default function activate(
         orca.log(
           `agent skill in ${shownPath(p.dir)}: ${installSkill(p.dir, text, skillsAt!, p.create)}`,
         )
+        unwritten.delete(p.dir)
       } catch (e) {
         orca.log(`agent skill in ${shownPath(p.dir)}: ${(e as Error)?.message ?? e}`)
+        const code = (e as NodeJS.ErrnoException)?.code
+        unwritten.set(p.dir, `${shownPath(p.dir)} could not be written${code ? ` (${code})` : ''}`)
         failed ??= e
       }
     return failed
@@ -335,16 +341,18 @@ export default function activate(
   }
   /** Whether agents know about the boards: Agent Kanban's skill is in a folder that can take it (a
    * stored `on` writes it to each on every start). `problem` when no folder can take it; `gap`
-   * names the agents of a folder left out while another takes it. */
+   * names the agents of a folder left out while another takes it, or whose last write failed. */
   async function agents(): Promise<AgentsState> {
     await agentsReady
     const choice = await orca.storage.get(AGENTS_KEY)
     const asked = choice === 'on' || choice === 'off' || choice === 'removed'
     const all = folders()
     const ok = all.filter((f) => !f.problem)
-    const left = all.find((f) => f.problem)
     const on = ok.some((f) => skillState(f.p.dir).kind === 'ours')
-    if (!ok.length) return { on, problem: left?.problem ?? 'no skills folder', asked }
+    const blocked = all.find((f) => f.problem)
+    if (!ok.length) return { on, problem: blocked?.problem ?? 'no skills folder', asked }
+    const failed = on ? ok.find((f) => unwritten.has(f.p.dir)) : undefined
+    const left = blocked ?? (failed && { p: failed.p, problem: unwritten.get(failed.p.dir) })
     return {
       on,
       problem: null,
@@ -1244,6 +1252,7 @@ export default function activate(
       if ((await agents()).on) await orca.storage.set(AGENTS_KEY, 'on')
     } else {
       await orca.storage.set(AGENTS_KEY, 'off')
+      unwritten.clear()
       for (const p of usable())
         try {
           orca.log(`agent skill in ${shownPath(p.dir)}: ${removeSkill(p.dir)}`)

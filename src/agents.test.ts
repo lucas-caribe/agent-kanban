@@ -374,13 +374,18 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
     await assert.rejects(() => r.worker.request('kanban.setAgents', { on: true }), /EACCES/)
     assert.equal(r.host.data().storage[main.AGENTS_KEY], 'on')
     assert.ok(existsSync(join(locked.skills, 'agent-kanban', 'SKILL.md')))
+    const unwritten = `Not written for ${OTHERS}: ~/.agents/skills could not be written (EACCES)`
     assert.deepEqual(
       r.worker.posts.filter((p) => p.event === 'kanban.agents.changed').map((p) => p.payload),
-      [{ on: true, problem: null, asked: true }],
+      [{ on: true, problem: null, asked: true, gap: unwritten }],
     )
+    // A start with the choice on tries the folder again, and the panel keeps naming the agents left out.
+    const again = await mount(locked.cli, locked.store, locked.skills, chose('on'))
+    assert.equal(again.state.gap, unwritten)
+    await again.worker.deactivate()
     chmodSync(join(locked.home, '.agents'), 0o755)
     assert.ok(!existsSync(locked.shared))
-    await r.worker.request('kanban.setAgents', { on: true })
+    assert.equal((await r.worker.request('kanban.setAgents', { on: true })).gap, undefined)
     chmodSync(join(locked.shared, 'agent-kanban'), 0o555)
     await assert.rejects(() => r.worker.request('kanban.setAgents', { on: false }), /EACCES/)
     assert.equal(r.host.data().storage[main.AGENTS_KEY], 'off')
