@@ -1,6 +1,6 @@
 // The bundled kanban CLI's model rule: `add --model` and `set <id> model` take you, main or any
 // model's short name, in lower case, refuse a malformed one with the same message, and an empty
-// model clears it. A tier's name is refused with the models of that tier.
+// model clears it. A tier's name is refused.
 import './testenv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -69,7 +69,7 @@ const MODELS = [
 ]
 const FOLDED = { Haiku: 'haiku', ' PRO ': 'pro', 'Flash-Lite': 'flash-lite' }
 const MESSAGE =
-  /^kanban: A model is you, main, or a model's short name \(haiku, flash, \.\.\.\): letters and digits, joined by dots or hyphens, at most 20 characters\. .*prime cards says who each model is for\.$/
+  /^kanban: A model is you, main, or a model's short name: letters and digits, joined by dots or hyphens, at most 20 characters\. .*prime cards says who each model is for\.$/
 const REFUSED = [
   'haiku sonnet',
   'x"<b>',
@@ -120,30 +120,20 @@ test(
   },
 )
 
-test(
-  'add --model and set model refuse a tier, naming its models, and save nothing',
-  { skip },
-  () => {
-    const tiers = {
-      light: 'haiku, flash-lite',
-      Standard: 'sonnet, flash',
-      strong: 'opus, pro',
-      max: 'fable',
-    }
-    for (const [tier, models] of Object.entries(tiers)) {
-      const b = boardOf([card()])
-      const before = b.raw()
-      const message = `kanban: ${tier.toLowerCase()} is a tier, not a model. Write the short name of your own model of that tier (${models}, ...).`
-      const added = b.run('add', 'web', 'Other work', '--model', tier)
-      assert.notEqual(added.code, 0, tier)
-      assert.equal(added.err.trim(), message)
-      const set = b.run('set', 'web-1', 'model', tier)
-      assert.notEqual(set.code, 0, tier)
-      assert.equal(set.err.trim(), message)
-      assert.equal(b.raw(), before, tier)
-    }
-  },
-)
+test('add --model and set model refuse a tier and save nothing', { skip }, () => {
+  for (const tier of ['light', 'Standard', 'strong', 'max']) {
+    const b = boardOf([card()])
+    const before = b.raw()
+    const message = `kanban: ${tier.toLowerCase()} is a tier, not a model. Write the short name of your own model of that tier.`
+    const added = b.run('add', 'web', 'Other work', '--model', tier)
+    assert.notEqual(added.code, 0, tier)
+    assert.equal(added.err.trim(), message)
+    const set = b.run('set', 'web-1', 'model', tier)
+    assert.notEqual(set.code, 0, tier)
+    assert.equal(set.err.trim(), message)
+    assert.equal(b.raw(), before, tier)
+  }
+})
 
 test('an empty model clears it on set', { skip }, () => {
   for (const empty of ['', '  ']) {

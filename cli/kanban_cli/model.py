@@ -9,13 +9,8 @@ from kanban_cli.texts import agent_cli
 
 STATUSES = ["progress", "review", "blocked", "pending", "archived", "done"]
 MODEL_MAX = 20
-# The tiers the guide sorts work into, each with its models: a tier's name is not a model.
-TIERS = {
-    "light": "haiku, flash-lite",
-    "standard": "sonnet, flash",
-    "strong": "opus, pro",
-    "max": "fable",
-}
+# The tiers the guide sorts work into: a tier's name is not a model.
+TIERS = ["light", "standard", "strong", "max"]
 MODEL_SHAPE = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 SIZES = ["XS", "S", "M", "L", "XL"]
 FIELDS = [
@@ -67,19 +62,19 @@ def checked_title(title, cmd, cid=None):
 
 def checked_model(model):
     """The model stripped and in lower case, or an exit when it is not a short name: you, main, or
-    a model's short name (haiku, flash, ...) of letters and digits, joined by single dots or
+    a model's short name of letters and digits, joined by single dots or
     hyphens, at most MODEL_MAX characters. An empty model is returned empty (it clears the
     model)."""
     model = model.strip().lower()
     if model in TIERS:
         sys.exit(
             f"kanban: {model} is a tier, not a model. Write the short name of your own model of "
-            f"that tier ({TIERS[model]}, ...)."
+            "that tier."
         )
     if model and (len(model) > MODEL_MAX or not MODEL_SHAPE.fullmatch(model)):
         sys.exit(
-            "kanban: A model is you, main, or a model's short name (haiku, flash, ...): letters "
-            f"and digits, joined by dots or hyphens, at most {MODEL_MAX} characters. "
+            "kanban: A model is you, main, or a model's short name: letters and digits, joined "
+            f"by dots or hyphens, at most {MODEL_MAX} characters. "
             f"{agent_cli()} prime cards says who each model is for."
         )
     return model

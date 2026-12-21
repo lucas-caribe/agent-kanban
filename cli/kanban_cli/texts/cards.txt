@@ -38,10 +38,10 @@ Writing a card (the panel renders Markdown in the description and the check):
 - Model (--model): who should do the work. you when only the user can do it (a decision, a
   login, a purchase); main when the session that works the card should do it itself
   (back-and-forth with the user, coordination); otherwise your own model of the tier that fits
-  the work, not the cheapest. Write the model's short name, never the tier's:
-    light     mechanical edits whose every change is spelled out (haiku, flash-lite)
-    standard  a build with a spec and a clear check (sonnet, flash)
-    strong    design, or decisions that cross several files or systems (opus, pro)
-    max       only when the user asks for it (fable, else your strongest)
-  Claude writes haiku, sonnet, opus or fable; Gemini flash-lite, flash or pro; another agent its
-  own model's short name. Set it on every card; a model the user names wins.
+  the work, not the cheapest:
+    light     mechanical edits whose every change is spelled out
+    standard  a build with a spec and a clear check
+    strong    design, or decisions that cross several files or systems
+    max       your strongest model, only when the user asks for it
+  Write your model's short name: its name without provider or version (a model whose full id is
+  acme-turbo-2.1 is turbo), never the tier's. Set it on every card; a model the user names wins.

@@ -744,7 +744,7 @@ test(
       'if the card\'s model did not do the work, end that note with "planned <model>, done by <who>"',
       'set <id> model <who> (main for yourself, you for the user; this set needs no prime cards)',
       "Who does the work, from the card's model",
-      "a model's name: hand it to one subagent on that model, or, when it is another provider's, on your own model of its tier (light: haiku, flash-lite; standard: sonnet, flash; strong: opus, pro; max: fable, else your strongest), judged from what you know of a model not listed",
+      "a model's name: hand it to one subagent on that model, or, when it is another provider's, on your own model of the same tier, judged from what you know of that model.",
       'Never move, note or close a card that was not named to you or added by you in this conversation',
       "leave other people's and agents' cards alone",
       'alone shows the cards in flight, and move also takes pending and archived',
@@ -838,12 +838,12 @@ test(
       "Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's link",
       'Model (--model): who should do the work',
       'Set it on every card',
-      "otherwise your own model of the tier that fits the work, not the cheapest. Write the model's short name, never the tier's:",
-      'light mechanical edits whose every change is spelled out (haiku, flash-lite)',
-      'standard a build with a spec and a clear check (sonnet, flash)',
-      'strong design, or decisions that cross several files or systems (opus, pro)',
-      'max only when the user asks for it (fable, else your strongest)',
-      "Claude writes haiku, sonnet, opus or fable; Gemini flash-lite, flash or pro; another agent its own model's short name",
+      'otherwise your own model of the tier that fits the work, not the cheapest:',
+      'light mechanical edits whose every change is spelled out',
+      'standard a build with a spec and a clear check',
+      'strong design, or decisions that cross several files or systems',
+      'max your strongest model, only when the user asks for it',
+      "Write your model's short name: its name without provider or version (a model whose full id is acme-turbo-2.1 is turbo), never the tier's.",
       'A card for work whose choices the user will make later with the agent that picks it up',
       'stays pending, and its description gives context and facts, no design picks',
       'Name the outcome, never a review step',
@@ -853,6 +853,12 @@ test(
       assert.ok(text.includes(words), words)
     }
     assert.ok(!text.includes('Working a card') && !text.includes(`${launcher} phase`))
+    // The guide names no provider's models: each agent writes and reads them by tier.
+    for (const part of [kanban(home, root, ['prime']).out, cards.out]) {
+      const guide = part.split(launcher).join('kanban').split(root).join('~/x')
+      const named = guide.match(/haiku|sonnet|opus|fable|flash|gemini|claude|gpt/i)
+      assert.equal(named, null, `the guide names ${named?.[0]}`)
+    }
     let lines = cards.out.trimEnd().split('\n')
     assert.deepEqual(lines.slice(-2), ['', here])
 
