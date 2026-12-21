@@ -795,7 +795,7 @@ test("the footer's off text says what agents will not do, and its tooltip adds t
   const tip = /id="foot-agents-text" title="([^"]*)"/.exec(off)![1]
   assert.match(
     tip,
-    /A Claude skill in ~\/\.claude\/skills\/agent-kanban[^]*\n\nSend to agent and the kanban CLI still work without it\.$/,
+    /A skill in ~\/\.claude\/skills\/agent-kanban for Claude Code, and the same in ~\/\.agents\/skills\/agent-kanban for Codex, Gemini CLI[^]*\n\nSend to agent and the kanban CLI still work without it\.$/,
   )
   const on = footHtml('', false, { on: true, problem: null, asked: true }, false, '')
   assert.ok(!on.includes('still work without it'))
@@ -807,7 +807,7 @@ test('the setup card is offered only while agents are off and the person has not
   assert.match(card, /Let agents use your boards/)
   assert.match(
     card,
-    /“track this”[^]*“work web-12”[^]*<code>~\/\.claude\/skills\/agent-kanban\/SKILL\.md<\/code>[^]*switch at the bottom/,
+    /Claude Code, Codex, Gemini CLI[^]*“track this”[^]*“work web-12”[^]*<code>~\/\.claude\/skills<\/code> and <code>~\/\.agents\/skills<\/code>[^]*switch at the bottom/,
   )
   assert.match(card, /data-action="agents-on">Turn on<\/button>/)
   assert.match(card, /data-action="agents-later">Not now<\/button>/)
@@ -821,7 +821,7 @@ test('the setup card is offered only while agents are off and the person has not
 })
 
 test('the setup card shows a problem in place of Turn on, waits while a write runs, and shows a failed press, which the footer then leaves out', () => {
-  const problem = '~/.claude is missing, so Claude Code has not run here'
+  const problem = 'something else is at ~/.agents/skills/agent-kanban'
   const blocked = setupHtml({ on: false, problem, asked: false }, false, '')
   assert.ok(blocked.includes(`<p class="setup-problem">${problem}</p>`))
   assert.ok(!blocked.includes('Turn on'))

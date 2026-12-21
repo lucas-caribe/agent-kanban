@@ -1574,7 +1574,7 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
-    // Sidebar setup card: the first-run offer of the Claude skill, over the foot's off line.
+    // Sidebar setup card: the first-run offer of the agent skill, over the foot's off line.
     ...[
       page('sidebar-setup', 360, 640, 'class="setup"', sidebar({ foot: { agents: unasked } })),
       page(
@@ -1586,7 +1586,7 @@ export function renderPages(cssUrl: string): Page[] {
           foot: {
             agents: {
               on: false,
-              problem: '~/.claude is missing, so Claude Code has not run here',
+              problem: 'something else is at ~/.agents/skills/agent-kanban',
               asked: false,
             },
           },

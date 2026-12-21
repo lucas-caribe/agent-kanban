@@ -10,7 +10,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `cli/kanban` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
 | `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, file writes, lock, tab placeholder), `board.py` (a board's active file and archive, the move from one file to two), `model.py` (statuses, cards, phases), `views.py` (list and show output), `texts/` (the texts as plain files, `help.txt` for `-h` and the agents' guide in `prime.txt`, `cards.txt`, `phases.txt` and `sizes.txt`, read by `__init__.py`, which also builds the command agents type). |
 | `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `kanban.changed` after its own writes. It runs in Node with the user's access. |
-| `src/agents.ts`, `src/send.ts` | The launcher and Claude skill written for agents; Send to agent. |
+| `src/agents.ts`, `src/send.ts` | The launcher and the skill written for agents (`~/.claude/skills`, `~/.agents/skills`); Send to agent. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts` and the fonts. |
 | `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, with `layout.test.ts` beside it; `contrast.ts` does the same for contrast, with `contrast.test.ts` beside it); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
@@ -89,7 +89,7 @@ secret, made with `claude setup-token`; when the token expires the review fails 
 ## Conventions
 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
-- Tests never touch `~/.claude/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
+- Tests never touch `~/.claude/skills`, `~/.agents/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
 - Text meets WCAG 2.2 AA contrast in both themes (4.5:1, or 3:1 for large text), and icons that carry meaning, marks
   that show a state and focus rings reach 3:1. Two exceptions: placeholders stay lighter than typed text, at 3:1 or

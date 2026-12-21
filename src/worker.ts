@@ -43,10 +43,10 @@ import { changedFields, withRev } from './rev'
 import { chatListIdOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameFromPath } from './repo'
 import {
-  defaultSkillsDir,
   installSkill,
   launcherPath,
   removeSkill,
+  skillsDirsOf,
   skillsPlace,
   skillState,
   skillText,
@@ -237,7 +237,7 @@ const lstatOrNull = (p: string) => {
   }
 }
 
-/** Storage key of the person's choice about the Claude skill: `on` or `off` (a stored `removed`, from
+/** Storage key of the person's choice about the agent skill: `on` or `off` (a stored `removed`, from
  * older installs, counts as `off`); absent while they have not been asked. */
 export const AGENTS_KEY = 'agents.skill'
 /** Storage key of what a new agent starts as, `chat` or `terminal` (absent or unknown: `chat`). */
@@ -245,35 +245,38 @@ export const SURFACE_KEY = 'send.surface'
 /** The one Orca variable the CLI keeps: it selects this Orca's profile, and with it the local server. */
 const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 
-/** `cli`, `store`, `orcaCli`, `skillsDir` and `python` are for tests only: Orca calls
+/** `cli`, `store`, `orcaCli`, `skillsHome` and `python` are for tests only: Orca calls
  * activate(orca), so the bundled CLI, the user's store, Orca's own CLI (found where Orca installs
- * it, `findOrcaCli`), `~/.claude/skills` and the `python3` on PATH are what run. A test that names
- * a store and no skills folder installs no skill. */
+ * it, `findOrcaCli`), the skills folders of the home folder (`~/.claude/skills`, `~/.agents/skills`)
+ * and the `python3` on PATH are what run. A test that names a store and no skills home installs no
+ * skill. */
 export default function activate(
   orca: OrcaWorkerApi,
   cli: string = findCli(),
   storeDir?: string,
   orcaCli?: string | null,
-  skillsDir?: string | null,
+  skillsHome?: string | null,
   python: string = 'python3',
 ): void {
   /** Read on each use, so a bad KANBAN_HOME fails the request that needs it, with its message. */
   const home = (): string => storeDir ?? defaultStore()
-  const skills =
-    skillsDir !== undefined ? skillsDir : storeDir === undefined ? defaultSkillsDir() : null
+  const skillsAt = skillsHome !== undefined ? skillsHome : storeDir === undefined ? homedir() : null
+  const places = skillsAt ? skillsDirsOf(skillsAt) : null
 
-  // Agents find the boards through two files this worker keeps: the launcher, rewritten on every
-  // start so it runs this copy of the CLI, and the Claude skill that sends them to `kanban prime`,
-  // which is written and refreshed only while the person's stored choice is `on`.
+  // Agents find the boards through files this worker keeps: the launcher, rewritten on every start
+  // so it runs this copy of the CLI, and the skill that sends them to `kanban prime`, one copy in
+  // each skills folder, written and refreshed only while the person's stored choice is `on`.
   /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. */
   const agentCli = (): string => {
     const launcher = launcherPath(home())
     return lstatOrNull(launcher)?.isFile() ? launcher : cli
   }
-  function installAgents(): string {
-    const r = installSkill(skills!, skillText(shownPath(agentCli())))
-    orca.log(`agent skill: ${r}`)
-    return r
+  function installAgents(): void {
+    const text = skillText(shownPath(agentCli()))
+    for (const p of places!) {
+      const r = installSkill(p.dir, text, skillsAt!, p.create)
+      orca.log(`agent skill in ${shownPath(p.dir)}: ${r}`)
+    }
   }
   async function startAgents(): Promise<void> {
     try {
@@ -283,7 +286,7 @@ export default function activate(
       const e = raw as Failure
       orca.log(`launcher: ${e.message}`)
     }
-    if (!skills) return
+    if (!places) return
     try {
       if ((await orca.storage.get(AGENTS_KEY)) !== 'on') return
       installAgents()
@@ -293,24 +296,35 @@ export default function activate(
     }
   }
   const agentsReady = startAgents()
-  /** Why the skill cannot be in place, as the panel says it; null when nothing stands in the way. */
-  function blocked(): string | null {
-    if (!skills) return 'no skills folder'
-    const place = skillsPlace(skills)
-    if (place === 'no-claude')
-      return `${shownPath(dirname(skills))} is missing, so Claude Code has not run here`
-    if (place === 'outside-home') return `${shownPath(skills)} is outside your home folder`
-    return skillState(skills).kind === 'other'
-      ? `something else is at ${shownPath(join(skills, 'agent-kanban'))}`
+  /** What stands in the way of the skill in folder `p`, as the panel says it; null for nothing. A
+   * folder whose agent has not made its parent (`~/.claude`) is skipped: `skip`. */
+  function problemAt(p: { dir: string; create: boolean }): string | null | 'skip' {
+    const place = skillsPlace(p.dir, skillsAt!, p.create)
+    if (place === 'no-parent') return 'skip'
+    if (place === 'outside-home') return `${shownPath(p.dir)} is outside your home folder`
+    return skillState(p.dir).kind === 'other'
+      ? `something else is at ${shownPath(join(p.dir, 'agent-kanban'))}`
       : null
   }
-  /** Whether agents know about the boards: the skill is Agent Kanban's and in place. */
+  /** Why the skill cannot be in place, as the panel says it: the first folder's problem; null when
+   * nothing stands in the way. */
+  function blocked(): string | null {
+    if (!places) return 'no skills folder'
+    for (const p of places) {
+      const problem = problemAt(p)
+      if (problem && problem !== 'skip') return problem
+    }
+    return null
+  }
+  /** Whether agents know about the boards: nothing stands in the way, and Agent Kanban's skill is in
+   * a skills folder (a stored `on` writes it to each on every start). */
   async function agents(): Promise<AgentsState> {
     await agentsReady
     const problem = blocked()
     const choice = await orca.storage.get(AGENTS_KEY)
     const asked = choice === 'on' || choice === 'off' || choice === 'removed'
-    return { on: !problem && skillState(skills!).kind === 'ours', problem, asked }
+    const on = !problem && places!.some((p) => skillState(p.dir).kind === 'ours')
+    return { on, problem, asked }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */
   const known = new Map<string, Resolved>()
@@ -1188,8 +1202,9 @@ export default function activate(
 
   orca.panels.handle('kanban.agents', () => agents())
   // Turning on writes the skill, then stores `on`, so a failed write leaves the person unasked. Turning
-  // off stores `off` and deletes only Agent Kanban's skill folder (when something else stands at the
-  // path there is nothing of ours to delete); a start never writes under the skills folder after that.
+  // off stores `off` and deletes only Agent Kanban's skill folder from each skills folder (one where
+  // something else stands at the path has nothing of ours to delete); a start never writes under the
+  // skills folders after that.
   orca.panels.handle('kanban.setAgents', async ({ on }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
@@ -1200,10 +1215,9 @@ export default function activate(
       await orca.storage.set(AGENTS_KEY, 'on')
     } else {
       await orca.storage.set(AGENTS_KEY, 'off')
-      if (!problem) {
-        removeSkill(skills!)
-        orca.log('agent skill: removed')
-      }
+      for (const p of places ?? [])
+        if (problemAt(p) === null)
+          orca.log(`agent skill in ${shownPath(p.dir)}: ${removeSkill(p.dir)}`)
     }
     const state = await agents()
     orca.panels.post('kanban.agents.changed', state)

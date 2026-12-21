@@ -738,7 +738,7 @@ export function noBoardHtml(
     ? `<p class="step-problem">${esc(agents.problem)}</p>`
     : `<button class="btn primary" type="button" data-action="agents-on"${busy ? ' disabled' : ''}>Turn on</button>`
   const failed = error ? `<p class="step-error" role="alert">${esc(error)}</p>` : ''
-  return `${head}<ol class="steps"><li class="step"><h3 class="step-title">Let agents use your boards</h3><p class="step-text">Turning this on writes one Claude skill, so agents can make and fill boards when you ask them to track work.</p>${failed}${turnOn}</li>${askStepHtml(workspace.root, true)}</ol></div>`
+  return `${head}<ol class="steps"><li class="step"><h3 class="step-title">Let agents use your boards</h3><p class="step-text">Turning this on writes a skill for Claude Code, Codex, Gemini CLI and other agents that read skills, so they can make and fill boards when you ask them to track work.</p>${failed}${turnOn}</li>${askStepHtml(workspace.root, true)}</ol></div>`
 }
 
 /** The panel on a workspace whose repo picks no project of the board: no card names it (`tied`
@@ -752,12 +752,13 @@ export function noFollowHtml(repo: string | null, tied: readonly string[]): stri
 }
 
 /** A failed load offers a retry; a failed write keeps its draft, so its message is only dismissed. */
-/** The skill's folder, as the person would look for it. */
-const SKILL_PATH = '~/.claude/skills/agent-kanban'
+/** The skills folders the skill goes in, as the person would look for them: Claude Code's, and the
+ * one most other agents read. */
+const SKILLS_DIRS = ['~/.claude/skills', '~/.agents/skills']
 
-/** What the skill has Claude do, as the agents line's tooltip says it, one point a line. */
+/** What the skill has agents do, as the agents line's tooltip says it, one point a line. */
 const SKILL_TIP = [
-  `A Claude skill in ${SKILL_PATH}, read by every Claude Code session you run on this machine. With it, Claude:`,
+  `A skill in ${SKILLS_DIRS[0]}/agent-kanban for Claude Code, and the same in ${SKILLS_DIRS[1]}/agent-kanban for Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor and other agents that read skills. With it, an agent:`,
   '• adds cards when you ask it to track work',
   '• works a card when you name its id, moving it and adding notes',
   '• offers a card when work is left for later',
@@ -770,7 +771,7 @@ export function setupShown(agents: AgentsState | null): boolean {
   return !!agents && !agents.on && !agents.asked
 }
 
-/** The panel's first-run card that offers the Claude skill, near the top. A problem takes the place of
+/** The panel's first-run card that offers the agent skill, near the top. A problem takes the place of
  * Turn on; a failed press shows its message here, and the footer leaves it out then. Empty when it is
  * not shown. */
 export function setupHtml(agents: AgentsState | null, busy: boolean, error: string): string {
@@ -780,13 +781,13 @@ export function setupHtml(agents: AgentsState | null, busy: boolean, error: stri
     ? `<p class="setup-problem">${esc(agents.problem)}</p>`
     : `<button class="btn primary" type="button" data-action="agents-on"${off}>Turn on</button>`
   const failed = error ? `<p class="setup-error" role="alert">${esc(error)}</p>` : ''
-  return `<section class="setup" aria-labelledby="setup-title"><h2 class="setup-title" id="setup-title">Let agents use your boards</h2><p class="setup-text">In any Claude Code session, asking Claude to “track this” or to “work web-12” reaches the board. Turning this on writes one file, <code>${SKILL_PATH}/SKILL.md</code>, which the switch at the bottom of the panel removes.</p>${failed}<div class="setup-actions">${turnOn}<button class="btn ghost" type="button" data-action="agents-later"${off}>Not now</button></div></section>`
+  return `<section class="setup" aria-labelledby="setup-title"><h2 class="setup-title" id="setup-title">Let agents use your boards</h2><p class="setup-text">In Claude Code, Codex, Gemini CLI and other agents that read skills, asking to “track this” or to “work web-12” reaches the board. Turning this on writes one skill in <code>${SKILLS_DIRS[0]}</code> and <code>${SKILLS_DIRS[1]}</code>, which the switch at the bottom of the panel removes.</p>${failed}<div class="setup-actions">${turnOn}<button class="btn ghost" type="button" data-action="agents-later"${off}>Not now</button></div></section>`
 }
 
 const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
 
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
- * are listed (`listed`), then whether agents know about the boards (Agent Kanban's Claude skill),
+ * are listed (`listed`), then whether agents know about the boards (Agent Kanban's agent skill),
  * with a switch that adds or removes the skill, in every state. Nothing for the agents line until
  * the worker answers. */
 export function footHtml(
@@ -801,19 +802,19 @@ export function footHtml(
     error && !setupShown(agents) ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
   if (agents?.problem) {
     parts.push(
-      `<div class="foot-agents is-off" title="Agent Kanban writes its Claude skill only in ${SKILL_PATH}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
+      `<div class="foot-agents is-off" title="Agent Kanban writes its skill only in ${SKILLS_DIRS.join(' and ')}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
     )
   } else if (agents) {
     const [text, action, tip] = agents.on
       ? [
           'Agents know about your boards',
           'agents-off',
-          'Removes the skill: Claude stops adding or working cards on its own. Cards sent with Send to agent still work, since the message carries the instructions.',
+          'Removes the skill: agents stop adding or working cards on their own. Cards sent with Send to agent still work, since the message carries the instructions.',
         ]
       : [
           "Agents don't know about your boards: they won't add or work cards",
           'agents-on',
-          'Adds the skill, so Claude can keep your boards in any Claude Code session: when you ask it to track work, name a card or mention your board.',
+          'Adds the skill, so your agents can keep your boards in any session: when you ask them to track work, name a card or mention your board.',
         ]
     parts.push(
       `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
