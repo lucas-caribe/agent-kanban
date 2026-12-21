@@ -60,9 +60,10 @@ Working a card:
 Who does the work, from the card's model:
 - you: it is the user's own task. Say what they need to do, and do only the parts they ask you to.
 - main, no model, or a change of a few small edits you can make from where you are: do it yourself.
-- haiku, sonnet, opus or fable: hand it to one subagent on that model. Brief it with the card's
-  description and check and what you already know (files, causes), so it does not search again;
-  send follow-ups to that same subagent rather than a new one; check its result against the
+- a model's name: hand it to one subagent on that model, or, when it is another provider's, on
+  your own model of the same tier, judged from what you know of that model. Brief it with the
+  card's description and check and what you already know (files, causes), so it does not search
+  again; send follow-ups to that same subagent rather than a new one; check its result against the
   card's check without redoing its work. The card's notes and status stay with you.
 - The user's own instructions about subagents win. When you cannot choose a subagent's model, do
   the work yourself.

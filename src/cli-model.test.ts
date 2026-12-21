@@ -1,5 +1,6 @@
-// The bundled kanban CLI's model rule: `add --model` and `set <id> model` take one of the models
-// and refuse anything else with the same message, and an empty model clears it.
+// The bundled kanban CLI's model rule: `add --model` and `set <id> model` take you, main or any
+// model's short name, in lower case, refuse a malformed one with the same message, and an empty
+// model clears it. A tier's name is refused.
 import './testenv'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -52,9 +53,33 @@ const card = (extra: object = {}) => ({
   ...extra,
 })
 
-const MODELS = ['you', 'haiku', 'sonnet', 'opus', 'fable', 'main']
-const MESSAGE = `kanban: model is one of ${MODELS.join(', ')}`
-const REFUSED = ['bogus', 'Haiku', 'claude-opus', 'haiku sonnet']
+const MODELS = [
+  'you',
+  'main',
+  'haiku',
+  'sonnet',
+  'opus',
+  'fable',
+  'flash-lite',
+  'flash',
+  'pro',
+  'gpt-5.1',
+  'o3',
+  'a'.repeat(20),
+]
+const FOLDED = { Haiku: 'haiku', ' PRO ': 'pro', 'Flash-Lite': 'flash-lite' }
+const MESSAGE =
+  /^kanban: A model is you, main, or a model's short name: letters and digits, joined by dots or hyphens, at most 20 characters\. .*prime cards says who each model is for\.$/
+const REFUSED = [
+  'haiku sonnet',
+  'x"<b>',
+  '-flash',
+  'flash-',
+  'a..b',
+  'flash_lite',
+  'claude/opus',
+  'a'.repeat(21),
+]
 
 test('add --model and set model accept each model', { skip }, () => {
   for (const model of MODELS) {
@@ -66,8 +91,18 @@ test('add --model and set model accept each model', { skip }, () => {
   }
 })
 
+test('add --model and set model keep a model in lower case and trimmed', { skip }, () => {
+  for (const [given, kept] of Object.entries(FOLDED)) {
+    const b = boardOf([card()])
+    assert.equal(b.run('add', 'web', 'Other work', '--model', given).code, 0, given)
+    assert.equal(b.read().cards[1].model, kept)
+    assert.equal(b.run('set', 'web-1', 'model', given).code, 0, given)
+    assert.equal(b.read().cards[0].model, kept)
+  }
+})
+
 test(
-  'add --model and set model refuse anything else with one message and save nothing',
+  'add --model and set model refuse a malformed model with one message and save nothing',
   { skip },
   () => {
     for (const model of REFUSED) {
@@ -75,15 +110,30 @@ test(
       const before = b.raw()
       const added = b.run('add', 'web', 'Other work', '--model', model)
       assert.notEqual(added.code, 0, model)
-      assert.equal(added.err.trim(), MESSAGE)
+      assert.match(added.err.trim(), MESSAGE)
       assert.equal(b.raw(), before, model)
       const set = b.run('set', 'web-1', 'model', ...model.split(' '))
       assert.notEqual(set.code, 0, model)
-      assert.equal(set.err.trim(), MESSAGE)
+      assert.match(set.err.trim(), MESSAGE)
       assert.equal(b.raw(), before, model)
     }
   },
 )
+
+test('add --model and set model refuse a tier and save nothing', { skip }, () => {
+  for (const tier of ['light', 'Standard', 'strong', 'max']) {
+    const b = boardOf([card()])
+    const before = b.raw()
+    const message = `kanban: ${tier.toLowerCase()} is a tier, not a model. Write the short name of your own model of that tier.`
+    const added = b.run('add', 'web', 'Other work', '--model', tier)
+    assert.notEqual(added.code, 0, tier)
+    assert.equal(added.err.trim(), message)
+    const set = b.run('set', 'web-1', 'model', tier)
+    assert.notEqual(set.code, 0, tier)
+    assert.equal(set.err.trim(), message)
+    assert.equal(b.raw(), before, tier)
+  }
+})
 
 test('an empty model clears it on set', { skip }, () => {
   for (const empty of ['', '  ']) {
