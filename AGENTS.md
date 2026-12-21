@@ -158,7 +158,7 @@ Orca asks the user to approve the access first (fingerprints look like `ap1-...`
 | `workspace:read` | `workspace.list` and `workspace.readContext`: the focused workspace and its folder, to find its board. |
 | `workspace:write` | `editor.open` (opening the kanban tab on the board's placeholder file) and `terminal.focus` (showing an agent's terminal, or a terminal session recorded on a card). |
 | `agent:launch` | `agent.launch`: Send to agent starting a new agent with the card's prompt; with `agent:read`, prompting an existing chat through Orca's CLI (`orca agent list`, `orca agent send`); `agent.resume`: Resume on a closed terminal session of a card. |
-| `agent:read` | `agents.list`: the live state of a card's sessions, and the picker's note about agents running in a terminal; `agent.status.changed` on the pages. |
+| `agent:read` | `agents.list`: the live state of a card's sessions, and the picker's note about agents running in a terminal; `agent.status.changed` on the pages, and in the worker, which records on the card the agent session id Orca reports for a terminal. |
 
 The sidebar panel and the kanban tab show the board of the focused workspace. The tab opens on
 `.agent-kanban/Agent Kanban` in the focused workspace's own folder, a self-ignoring placeholder that

@@ -705,6 +705,64 @@ test('kanban.sessions records the conversation Orca reports for a terminal sessi
   }
 })
 
+test("Orca's status change records a terminal's conversation on its card with no panel open, once", async () => {
+  const open = term(1, { resume: undefined, agent: undefined })
+  world([card('web-1', [open, term(2)])], [])
+  const rows = {
+    'w-web': [
+      { terminalId: 't1', state: 'working', stateStartedAt: 4, sessionId: 'g-1', agent: 'gemini' },
+    ],
+  }
+  const status = (terminalId: string, sessionId?: string) => ({
+    workspaceId: 'w-web',
+    workspaceListId: 'w-web',
+    paneKey: `p-${terminalId}`,
+    terminalId,
+    state: 'working' as const,
+    receivedAt: 4,
+    ...(sessionId ? { sessionId } : {}),
+  })
+  /** The status fills run one after another, after the event: wait for the writes to land. */
+  const settle = async (n: number) => {
+    for (let i = 0; i < 200 && writes().length < n; i++) await new Promise((r) => setTimeout(r, 10))
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  // No kanban.list first: the worker has never shown this board.
+  const w = await mountWorker(plugin, { host: host(rows) })
+  try {
+    // A change that names no conversation, or a terminal no card holds without one, writes nothing.
+    await w.emit('agent.status.changed', status('t1'))
+    await w.emit('agent.status.changed', status('t9', 'x-9'))
+    await w.emit('agent.status.changed', status('t2', 'r2'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(1)
+    assert.deepEqual(writes(), [
+      ['session', 'web-1', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
+    ])
+    assert.equal(changes(w), 1)
+    // Once the card holds it, later changes of that terminal read nothing again.
+    world([card('web-1', [{ ...open, resume: 'g-1', agent: 'gemini' }, term(2)])], [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+  } finally {
+    await w.deactivate()
+  }
+  // Without agent:read nothing is read or recorded.
+  world([card('web-1', [open])], [])
+  const blind = await mountWorker(plugin, { host: host(rows, ['workspace:read']) })
+  try {
+    await blind.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(0)
+    assert.deepEqual(writes(), [])
+  } finally {
+    await blind.deactivate()
+  }
+})
+
 test('Show focuses a terminal recorded on the card it names, and nothing else', async () => {
   world([card('web-1', [term(1), chat(2)]), card('web-2', [term(5)])])
   const h = host()

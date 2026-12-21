@@ -195,7 +195,8 @@ def caller_session(env):
     """The Orca session this process runs in, as a card's session entry without at and via, or None
     outside Orca. A terminal agent has ORCA_TERMINAL_HANDLE (and its pane and workspace); a chat has
     ORCA_AGENT_SESSION_ID. Claude Code's own session id (CLAUDE_CODE_SESSION_ID) is the one Orca
-    resumes it by; the worker records other agents' ids as Orca reports them (src/live.ts fillsOf). ORCA_WORKSPACE_ID is the workspace's worktree id (`<repo-uuid>::<path>` for a git
+    resumes it by; the plugin's worker records other agents' ids as Orca reports them (src/live.ts
+    fillsOf). ORCA_WORKSPACE_ID is the workspace's worktree id (`<repo-uuid>::<path>` for a git
     worktree), not always the id Orca's host workspace.list gives, so it is kept as `worktree`."""
     if env.get("ORCA_TERMINAL_HANDLE"):
         found = {
