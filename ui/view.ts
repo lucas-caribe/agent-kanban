@@ -1077,10 +1077,11 @@ export function sessionsPropHtml(
   if (!rows.length) return ''
   const via = (x: Session) =>
     esc(`${x.via === 'sent' ? 'Sent from the board' : 'Picked up by the agent'}, ${x.at}`)
-  // While its resume runs, the spinner takes the word's place and the link keeps the word's width.
+  // While its resume runs, the spinner takes the word's place and the link keeps the word's width;
+  // the hidden word leaves the accessible name, so the label carries it.
   const resume = (r: SessionRow) =>
     canResume(r)
-      ? `<button class="link-btn agent-act" type="button" id="${esc(`agent-resume-${sessionKey(r.session)}`)}" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}${s.resuming === r.session.resume ? ` aria-busy="true"><span class="link-label">Resume</span>${spinner}` : '>Resume'}</button>`
+      ? `<button class="link-btn agent-act" type="button" id="${esc(`agent-resume-${sessionKey(r.session)}`)}" data-action="resume-session" data-resume="${esc(r.session.resume)}"${s.resuming ? ' disabled' : ''}${s.resuming === r.session.resume ? ` aria-busy="true" aria-label="Resume"><span class="link-label">Resume</span>${spinner}` : '>Resume'}</button>`
       : ''
   const kindIcon = (x: Session) => (x.kind === 'terminal' ? ICON.terminal : ICON.chat)
   // The icon of a session with the agent's own id is a button of the same size that copies the id:
