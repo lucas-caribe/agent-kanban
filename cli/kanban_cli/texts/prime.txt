@@ -51,7 +51,8 @@ Working a card:
      open, checks passing, its merge left to the user). When you report that, note what you did
      and how you tested it against the card's check; if the card's model did not do the work, end
      that note with "planned <model>, done by <who>" and {L} set <id> model <who> (main for
-     yourself, you for the user; this set needs no prime cards); then {L} move <id> review.
+     yourself, you for the user; this set needs no prime cards). With no model, skip "planned"
+     and only set <who>. Then {L} move <id> review.
    - blocked: the work cannot go on without something outside you and this conversation (a
      decision the user will make later, a login, another card):
      {L} move <id> blocked "<what it waits on>" (the move saves the reason as a note).
@@ -59,12 +60,14 @@ Working a card:
 4. {L} close <id> "<verdict>" only when the card's check holds; say what you checked.
 Who does the work, from the card's model:
 - you: it is the user's own task. Say what they need to do, and do only the parts they ask you to.
-- main, no model, or a change of a few small edits you can make from where you are: do it yourself.
+- main: do the work yourself.
 - a model's name: hand it to one subagent on that model, or, when it is another provider's, on
   your own model of the same tier, judged from what you know of that model. Brief it with the
   card's description and check and what you already know (files, causes), so it does not search
   again; send follow-ups to that same subagent rather than a new one; check its result against the
   card's check without redoing its work. The card's notes and status stay with you.
+- no model: the same, on the default model (the one a subagent gets when you name none); when
+  that is not plain to you, do the work yourself.
 - The user's own instructions about subagents win. When you cannot choose a subagent's model, do
   the work yourself.
 Never move, note or close a card that was not named to you or added by you in this conversation, and
