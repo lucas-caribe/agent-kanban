@@ -842,7 +842,7 @@ test(
       'light mechanical edits whose every change is spelled out (haiku, flash-lite)',
       'standard a build with a spec and a clear check (sonnet, flash)',
       'strong design, or decisions that cross several files or systems (opus, pro)',
-      'max only when the user asks for it (fable)',
+      'max only when the user asks for it (fable, else your strongest)',
       "Claude writes haiku, sonnet, opus or fable; Gemini flash-lite, flash or pro; another agent its own model's short name",
       'A card for work whose choices the user will make later with the agent that picks it up',
       'stays pending, and its description gives context and facts, no design picks',
