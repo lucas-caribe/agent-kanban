@@ -744,7 +744,7 @@ test(
       'if the card\'s model did not do the work, end that note with "planned <model>, done by <who>"',
       'set <id> model <who> (main for yourself, you for the user; this set needs no prime cards)',
       "Who does the work, from the card's model",
-      'hand it to one subagent on that model',
+      "a model's name: hand it to one subagent on that model, or, when it is another provider's, on your own model of its tier (light: haiku, flash-lite; standard: sonnet, flash; strong: opus, pro; max: fable)",
       'Never move, note or close a card that was not named to you or added by you in this conversation',
       "leave other people's and agents' cards alone",
       'alone shows the cards in flight, and move also takes pending and archived',
@@ -785,7 +785,7 @@ test(
       .join('~/.local/share/agent-kanban/bin/kanban')
       .split(root)
       .join('~/Documents/x')
-    assert.ok(real.length < 5800, `${real.length} characters`)
+    assert.ok(real.length < 6000, `${real.length} characters`)
     // --board is not needed and changes nothing; -h prints its usage line.
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime']).code, 0)
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime', 'cards']).code, 0)
@@ -838,7 +838,12 @@ test(
       "Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's link",
       'Model (--model): who should do the work',
       'Set it on every card',
-      'the tier that fits it, not the cheapest',
+      "otherwise your own model of the tier that fits the work, not the cheapest. Write the model's short name, never the tier's:",
+      'light mechanical edits whose every change is spelled out (haiku, flash-lite)',
+      'standard a build with a spec and a clear check (sonnet, flash)',
+      'strong design, or decisions that cross several files or systems (opus, pro)',
+      'max only when the user asks for it (fable)',
+      "Claude writes haiku, sonnet, opus or fable; Gemini flash-lite, flash or pro; another agent its own model's short name",
       'A card for work whose choices the user will make later with the agent that picks it up',
       'stays pending, and its description gives context and facts, no design picks',
       'Name the outcome, never a review step',

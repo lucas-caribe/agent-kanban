@@ -35,9 +35,13 @@ Writing a card (the panel renders Markdown in the description and the check):
   another URL (a doc, an error report) or a GitHub owner/repo#12. Leave it out otherwise. The
   card it comes from goes in --parent, the cards it waits on in --deps (their ids), and the files
   it reads or changes (a plan, a spec) in the description. add and set refuse any other ref.
-- Model (--model): who should do the work, the tier that fits it, not the cheapest:
-  you when only the user can do it (a decision, a login, a purchase); haiku for mechanical
-  edits whose every change is spelled out; sonnet for a build with a spec and a clear check;
-  opus for design, or decisions that cross several files or systems; main when the session
-  that works the card should do it itself (back-and-forth with the user, coordination); fable
-  only when the user asks for it. Set it on every card; a model the user names wins.
+- Model (--model): who should do the work. you when only the user can do it (a decision, a
+  login, a purchase); main when the session that works the card should do it itself
+  (back-and-forth with the user, coordination); otherwise your own model of the tier that fits
+  the work, not the cheapest. Write the model's short name, never the tier's:
+    light     mechanical edits whose every change is spelled out (haiku, flash-lite)
+    standard  a build with a spec and a clear check (sonnet, flash)
+    strong    design, or decisions that cross several files or systems (opus, pro)
+    max       only when the user asks for it (fable)
+  Claude writes haiku, sonnet, opus or fable; Gemini flash-lite, flash or pro; another agent its
+  own model's short name. Set it on every card; a model the user names wins.
