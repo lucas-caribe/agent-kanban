@@ -1234,9 +1234,19 @@ test('a chip per choice set, each opening the panel and dropped by its x, then C
   assert.ok(/aria-label="Size XS, S">Size XS, S</.test(h))
   assert.ok(/aria-label="Who No model">Who No model</.test(h))
   assert.ok(/aria-label="Ready to start">Ready to start</.test(h))
-  assert.equal(
-    (h.match(/class="chip-btn" type="button" data-action="open-display"/g) ?? []).length,
-    4,
+  // Each chip's button carries its own key, so a repaint keeps focus on that chip.
+  assert.deepEqual(
+    [
+      ...h.matchAll(
+        /data-chip="(\w+)"><button class="chip-btn" type="button" data-action="open-display" data-value="(\w+)"/g,
+      ),
+    ].map((m) => [m[1], m[2]]),
+    [
+      ['sort', 'sort'],
+      ['size', 'size'],
+      ['who', 'who'],
+      ['ready', 'ready'],
+    ],
   )
   for (const drop of ['drop-sort', 'drop-size', 'drop-who', 'drop-ready'])
     assert.ok(h.includes(`data-action="${drop}"`), drop)

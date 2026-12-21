@@ -367,7 +367,7 @@ export function focusAfterDrop(
 /** One chip: its text (trusted markup), which opens the panel, then its x. `name` is what a screen
  * reader calls it. */
 const chip = (key: ChipKey, body: string, name: string) =>
-  `<span class="chip" data-chip="${key}"><button class="chip-btn" type="button" data-action="open-display" aria-haspopup="dialog" aria-label="${esc(name)}">${body}</button><button class="chip-x" type="button" data-action="drop-${key}" aria-label="${esc(`Remove ${name}`)}" title="Remove">${ICON.close}</button></span>`
+  `<span class="chip" data-chip="${key}"><button class="chip-btn" type="button" data-action="open-display" data-value="${key}" aria-haspopup="dialog" aria-label="${esc(name)}">${body}</button><button class="chip-x" type="button" data-action="drop-${key}" aria-label="${esc(`Remove ${name}`)}" title="Remove">${ICON.close}</button></span>`
 
 /** The chips of what is set, one per choice, then Clear; '' while nothing is. The sort's reads
  * `Sort: Size` and its direction's arrow. */
