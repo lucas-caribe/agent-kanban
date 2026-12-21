@@ -835,6 +835,8 @@ test(
       'Description: what the work is and why',
       'Check: how to tell it is done',
       'Repo (--repo): the folder name of the git repo',
+      'or of the folder when it is not a repo',
+      'Set it whenever the work happens in a folder: the panel uses it, not the project',
       "Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's link",
       'Model (--model): who should do the work',
       'Set it on every card',

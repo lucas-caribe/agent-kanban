@@ -30,8 +30,8 @@ Writing a card (the panel renders Markdown in the description and the check):
   outcome, never a review step (a second read, a review pass by another agent): the session that
   works the card takes the check as its definition of done and would run that review itself.
 - Repo (--repo): the folder name of the git repo the work happens in, usually the one you are
-  in; several, comma separated. Set it whenever the work is in a repo: the panel uses it to show
-  a workspace its project's cards.
+  in, or of the folder when it is not a repo; several, comma separated. Set it whenever the work
+  happens in a folder: the panel uses it, not the project, to show a workspace its project's cards.
 - Ref (--ref): where the work comes from outside the board, if it does: the ticket's or issue's
   link when you have it (https://acme.atlassian.net/browse/ACME-123), else its key (ACME-123),
   another URL (a doc, an error report) or a GitHub owner/repo#12. Leave it out otherwise. The
