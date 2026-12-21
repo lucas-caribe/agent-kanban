@@ -40,7 +40,7 @@ import type {
 } from './protocol'
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
-import { chatListIdOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
+import { chatListIdOf, fillsOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameFromPath } from './repo'
 import {
   defaultSkillsDir,
@@ -1103,7 +1103,9 @@ export default function activate(
 
   // The live state of every session on a board's cards: one `orca agent list --json` run for the
   // chats, `workspace.list` for the names, and host `agents.list` once for each workspace a terminal session names and each worktree of a
-  // listed chat whose session names its conversation (the conversation each chat runs now).
+  // listed chat whose session names its conversation (the conversation each chat runs now). A
+  // terminal session of an active card that names no conversation takes the one its row reports
+  // (fillsOf), so Resume can reopen it: one CLI write each, then `kanban.changed`.
   orca.panels.handle('kanban.sessions', async ({ board: b, ids: named }): Promise<LiveSessions> => {
     const board = trusted(b)
     if (
@@ -1115,7 +1117,8 @@ export default function activate(
       throw new Error('Invalid card ids')
     const shown = new Set(named ?? [])
     const archived = shown.size ? (await archiveOf(board).read).filter((c) => shown.has(c.id)) : []
-    const sessions = [...(await listOf(board)).cards, ...archived].flatMap((c) => c.sessions ?? [])
+    const active = (await listOf(board)).cards
+    const sessions = [...active, ...archived].flatMap((c) => c.sessions ?? [])
     if (!sessions.length) return { sessions: {}, workspaces: {} }
     const failed = (what: string) => (raw: unknown) => {
       orca.log(`sessions: ${what}: ${(raw as Failure)?.message ?? raw}`)
@@ -1150,6 +1153,21 @@ export default function activate(
           ),
         ),
       )
+    let filled = false
+    for (const f of read ? fillsOf(active, { workspaces, agents }) : []) {
+      const args = sessionArgs(
+        f.id,
+        { terminal: f.terminal, resume: f.resume, agent: f.agent },
+        null,
+      )
+      try {
+        if (args) await boardRaw(board.file, args)
+        filled = true
+      } catch (raw) {
+        failed(`recording the session of ${f.id} in ${f.terminal}`)(raw)
+      }
+    }
+    if (filled) orca.panels.post('kanban.changed', { mtime: mtimeOf(board), board: board.file })
     return liveOf(sessions, { workspaces, complete: read && !listed?.truncated, chats, agents })
   })
 
