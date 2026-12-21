@@ -92,6 +92,7 @@ import {
   noFollowHtml,
   projectMenuGroups,
   sendDialogHtml,
+  skillOffDialogHtml,
   sentWarns,
   sendMenuFooter,
   TERMINALS_NOTE,
@@ -799,9 +800,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     runFind(false)
   }
 
-  /** The dialog that is up: Close card, or Send to agent (its preview, then its receipt). */
+  /** The dialog that is up: Close card, Send to agent (its preview, then its receipt), or the question
+   * before turning off an edited skill. */
   function dialogKind(): DialogKind | null {
     if (store.closingCard()) return 'close'
+    if (state.agentsAsk && state.agents?.edited) return 'skill'
     return (state.sending || state.sent) && store.sendDialogCard() ? 'send' : null
   }
   /** A send or a close is in flight: its dialog stays up until the result shows. */
@@ -817,24 +820,26 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const kind = dialogKind()
     const c = kind === 'close' ? store.closingCard() : store.sendDialogCard()
     const html =
-      kind === 'close' && c
-        ? closeDialogHtml(c, {
-            verdict: state.closing?.verdict ?? '',
-            writing: state.pending === 'close',
-            busy: store.busy,
-            error: state.error,
-            changed: state.closing?.changed ?? null,
-            gone: !!state.closing?.gone,
-          })
-        : kind === 'send' && c
-          ? sendDialogHtml(c, {
-              sending: state.sending?.id === c.id ? state.sending : null,
-              sent: state.sent?.id === c.id ? state.sent : null,
-              mod,
+      kind === 'skill'
+        ? skillOffDialogHtml(state.agents?.edited ?? '', state.agentsBusy)
+        : kind === 'close' && c
+          ? closeDialogHtml(c, {
+              verdict: state.closing?.verdict ?? '',
+              writing: state.pending === 'close',
+              busy: store.busy,
               error: state.error,
-              live: state.live,
+              changed: state.closing?.changed ?? null,
+              gone: !!state.closing?.gone,
             })
-          : ''
+          : kind === 'send' && c
+            ? sendDialogHtml(c, {
+                sending: state.sending?.id === c.id ? state.sending : null,
+                sent: state.sent?.id === c.id ? state.sent : null,
+                mod,
+                error: state.error,
+                live: state.live,
+              })
+            : ''
     layer.hidden = !html
     for (const el of document.querySelectorAll(surface === 'tab' ? '#detail-modal' : '.app'))
       el.toggleAttribute('inert', !!html)
@@ -896,8 +901,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         wanted.setSelectionRange(wanted.value.length, wanted.value.length)
       wantControl = null
     } else if (!up) wantControl = null
+    // The skill's question starts on Cancel, which keeps the edits.
     if (up && !layer.contains(document.activeElement))
-      $('dialog-box')?.focus({ preventScroll: true })
+      (dialogKind() === 'skill'
+        ? document.querySelector<HTMLElement>('[data-action="cancel-skill-off"]')
+        : $('dialog-box')
+      )?.focus({ preventScroll: true })
   }
   let footFocusPending = false
   /** The buttons of the setup card and of the no-board screen's Turn on step. */
@@ -1021,32 +1030,22 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : ''
       // A failed press shows in the Turn on step while that step is there, not twice.
       const error = steps && state.agents && !state.agents.on ? '' : state.agentsError
-      const html = footHtml(updated, listed, state.agents, state.agentsBusy, error, state.agentsAsk)
+      const html = footHtml(updated, listed, state.agents, state.agentsBusy, error)
       const a = document.activeElement
-      const onSwitch = !!a?.closest('.foot-switch')
-      // A press in the question counts as one on the switch, which the answer brings back.
-      const active =
-        onSwitch || a?.closest('.foot-ask')
-          ? 'button'
-          : !a || a === document.body
-            ? 'body'
-            : 'other'
+      const active = a?.closest('.foot-switch')
+        ? 'button'
+        : !a || a === document.body
+          ? 'body'
+          : 'other'
       if (foot.dataset.html !== html) {
         foot.innerHTML = html
         foot.dataset.html = html
       }
-      // A press on the switch repaints it; focus goes to its replacement, or to Keep it when the
-      // footer asks first.
-      const keepIt = foot.querySelector<HTMLButtonElement>('[data-action="agents-off-cancel"]')
+      // A press on the switch repaints it; focus goes to its replacement.
       const btn = foot.querySelector<HTMLButtonElement>('.foot-switch')
-      if (keepIt && (onSwitch || footFocusPending)) {
-        footFocusPending = false
-        keepIt.focus({ preventScroll: true })
-      } else if (!keepIt) {
-        const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
-        footFocusPending = keep.pending
-        if (keep.focus) btn?.focus({ preventScroll: true })
-      }
+      const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
+      footFocusPending = keep.pending
+      if (keep.focus) btn?.focus({ preventScroll: true })
     }
   }
 
@@ -1112,6 +1111,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
    * detail's status row when a redraw removed that. */
   function cancelDialog() {
     const kind = dialogKind()
+    if (kind === 'skill') {
+      leaveForSwitch()
+      return store.askAgentsOff(false)
+    }
     const inDetail = !!state.detail && (kind !== 'close' || state.closing?.id === state.detail.id)
     const shut =
       kind === 'close'
@@ -1279,15 +1282,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'dismiss':
         state.error = ''
         return render()
-      // Turning off with an edited copy changes nothing and the footer asks; Turn off there discards
-      // it.
+      // Turning off with an edited copy changes nothing and a dialog asks; Turn off there discards it.
       case 'agents-off':
       case 'agents-on':
         return void store.setAgents(t.dataset.action === 'agents-on')
       case 'agents-off-confirm':
-        return void store.setAgents(false, true)
-      case 'agents-off-cancel':
-        return store.askAgentsOff(false)
+        return confirmSkillOff()
+      case 'cancel-skill-off':
+        return cancelDialog()
       case 'agents-later':
         return void store.setAgents(false)
       case 'retry':
@@ -1472,7 +1474,19 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       return
     }
     if (kind === 'close') return void confirmClose()
+    if (kind === 'skill') return confirmSkillOff()
     if (state.sending) void sendCard()
+  }
+
+  /** Focus leaves the skill's dialog for the footer's switch, which takes it once it can. */
+  function leaveForSwitch() {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    footFocusPending = true
+  }
+  /** Turn off in the skill's dialog: the edited copy goes too. */
+  function confirmSkillOff() {
+    leaveForSwitch()
+    void store.setAgents(false, true)
   }
 
   // The sort and filter panel closes on a press or focus outside it, its button and its lists.

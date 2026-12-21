@@ -1281,23 +1281,6 @@ html:has(.surface-sidebar) {
   margin: 4px 0 0 20px;
 }
 
-.foot-ask {
-  margin: 8px 0 0 20px;
-  color: var(--fg);
-  font-size: 12px;
-}
-
-.foot-ask-text {
-  margin: 0;
-}
-
-.foot-ask-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
-
 .foot-error {
   margin: 4px 0 0;
   color: color-mix(in srgb, var(--danger) 75%, var(--fg));
@@ -3319,6 +3302,13 @@ html.dark .dialog-backdrop {
 
 .dlg-field {
   flex: none;
+}
+
+.dlg-text {
+  margin: 0;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .dlg-body .error {

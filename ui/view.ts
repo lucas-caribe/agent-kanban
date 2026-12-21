@@ -789,15 +789,13 @@ const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's agent skill),
  * with a switch that adds or removes the skill, in every state, and below it the agents left out of
- * it, if any. `ask`: a press on the switch found an edited copy, and the footer asks before turning
- * off. Nothing for the agents line until the worker answers. */
+ * it, if any. Nothing for the agents line until the worker answers. */
 export function footHtml(
   updated: string,
   listed: boolean,
   agents: AgentsState | null,
   busy: boolean,
   error: string,
-  ask: boolean = false,
 ): string {
   const parts = updated && listed ? [`<div class="foot-time">${esc(updated)}</div>`] : []
   const failed =
@@ -821,10 +819,6 @@ export function footHtml(
     parts.push(
       `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
-    if (ask && agents.on && agents.edited)
-      parts.push(
-        `<div class="foot-ask" role="alert"><p class="foot-ask-text">You edited the skill in ${esc(agents.edited)}. Turning it off deletes your changes.</p><div class="foot-ask-actions"><button class="btn ghost" type="button" data-action="agents-off-cancel"${busy ? ' disabled' : ''}>Keep it</button><button class="btn primary" type="button" data-action="agents-off-confirm"${busy ? ' disabled' : ''}>Turn off</button></div></div>`,
-      )
     if (agents.gap) parts.push(`<p class="foot-gap">${esc(agents.gap)}</p>`)
   }
   return parts.join('') + failed
@@ -1145,6 +1139,13 @@ export function sessionsPropHtml(
  * that labels the dialog, the card it acts on, its body, then a key hint and its buttons. */
 function dialogHtml(title: string, c: Card, body: string, hint: string, buttons: string): string {
   return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">${esc(title)}</h2><p class="dlg-card"><span class="card-id">${esc(c.id)}</span><span class="dlg-card-title">${esc(c.title)}</span></p></div><div class="dlg-body">${body}</div><div class="dlg-foot">${hint ? `<span class="hint">${hint}</span>` : ''}<span class="dlg-actions">${buttons}</span></div>`
+}
+
+/** Turning off the agent skill while a copy is edited (`edited`, its skills folder): the dialog asks
+ * first, since turning off deletes the edits. Its buttons wait while the turn off runs (`busy`). */
+export function skillOffDialogHtml(edited: string, busy: boolean): string {
+  const off = busy ? ' disabled' : ''
+  return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">Turn off the agent skill?</h2></div><div class="dlg-body"><p class="dlg-text">You edited the skill in <code>${esc(edited)}</code>. Turning it off deletes your changes.</p></div><div class="dlg-foot"><span class="dlg-actions"><button class="btn ghost" type="button" data-action="cancel-skill-off"${off}>Cancel</button><button class="btn primary" type="button" data-action="agents-off-confirm"${off}>Turn off</button></span></div>`
 }
 
 /** What the send dialog draws: the preview (`sending`) or, once sent, the receipt (`sent`). `error`:

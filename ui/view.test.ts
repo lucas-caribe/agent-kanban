@@ -21,6 +21,7 @@ import {
   esc,
   footFocus,
   footHtml,
+  skillOffDialogHtml,
   setupHtml,
   groupHtml,
   noBoardHtml,
@@ -798,17 +799,6 @@ test('the panel footer says whether agents know about the boards, with a switch,
     gap,
     /aria-checked="true"[^>]*data-action="agents-off"[^>]*><\/button><\/div><p class="foot-gap">Not written for Claude Code: &lt;x&gt;<\/p>$/,
   )
-  // A press on the switch that found an edited copy: the footer asks before turning off.
-  const edited = { on: true, problem: null, edited: '~/.claude/skills', asked: true }
-  const ask = footHtml('', true, edited, false, '', true)
-  assert.match(
-    ask,
-    /data-action="agents-off"[^>]*><\/button><\/div><div class="foot-ask" role="alert"><p class="foot-ask-text">You edited the skill in ~\/\.claude\/skills\. Turning it off deletes your changes\.<\/p><div class="foot-ask-actions"><button class="btn ghost" type="button" data-action="agents-off-cancel">Keep it<\/button><button class="btn primary" type="button" data-action="agents-off-confirm">Turn off<\/button><\/div><\/div>$/,
-  )
-  assert.ok(!/foot-ask/.test(footHtml('', true, edited, false, '')))
-  assert.ok(
-    !/foot-ask/.test(footHtml('', true, { on: true, problem: null, asked: true }, false, '', true)),
-  )
   // Until the worker answers there is no agents line.
   assert.equal(footHtml('', true, null, false, ''), '')
 })
@@ -1301,4 +1291,18 @@ test('a dropped chip hands focus to the chip after it, else Clear, else the sort
   assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'size', ['sort', 'ready']), 'ready')
   assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'ready', ['sort', 'size']), 'clear')
   assert.equal(focusAfterDrop(['who'], 'who', []), 'toggle')
+})
+
+test('the skill dialog names the edited copy, and its buttons wait while the turn off runs', () => {
+  const d = skillOffDialogHtml('~/.claude/<skills>', false)
+  assert.match(d, /<h2 class="dlg-title" id="dialog-title">Turn off the agent skill\?<\/h2>/)
+  assert.match(
+    d,
+    /You edited the skill in <code>~\/\.claude\/&lt;skills&gt;<\/code>\. Turning it off deletes your changes\./,
+  )
+  assert.match(
+    d,
+    /<button class="btn ghost" type="button" data-action="cancel-skill-off">Cancel<\/button><button class="btn primary" type="button" data-action="agents-off-confirm">Turn off<\/button>/,
+  )
+  assert.equal(skillOffDialogHtml('~/.claude/skills', true).match(/ disabled>/g)?.length, 2)
 })

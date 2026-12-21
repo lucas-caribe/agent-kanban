@@ -29,6 +29,7 @@ import {
   launcherText,
   SKILL_DESCRIPTION,
   SKILL_VERSION,
+  skillState,
   skillText,
   writeLauncher,
 } from './agents'
@@ -261,6 +262,32 @@ test("the worker's own defaults are HOME's ~/.claude/skills and ~/.agents/skills
       skillText(launcherPath(store)),
     )
   await worker.deactivate()
+})
+
+test("a copy saved by an editor that only changed whitespace is not edited, and a start puts back the plugin's text", async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-ws-')
+  const file = join(skills, 'agent-kanban', 'SKILL.md')
+  mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
+  const current = skillText(launcherPath(store))
+  const [body, marker] = [bodyOf(current), current.slice(bodyOf(current).length)]
+  // A Markdown editor's hard breaks (two spaces at line ends), Windows line ends, a blank line
+  // before the marker, and no newline after it.
+  for (const saved of [
+    current.replace(/missing:\n/, 'missing:  \n').replace(/here,\n/, 'here,  \n'),
+    current.replace(/\n/g, '\r\n'),
+    `${body}\n${marker}`,
+    `${body}${marker.trimEnd()}`,
+  ]) {
+    writeFileSync(file, saved)
+    const now = skillState(skills)
+    assert.equal(now.kind === 'ours' && now.edited, false, JSON.stringify(saved))
+    await (await mount(cli, store, skills, chose('on'))).worker.deactivate()
+    assert.equal(readFileSync(file, 'utf8'), current)
+  }
+  // A changed word is an edit.
+  writeFileSync(file, current.replace('follow the guide', 'read the guide'))
+  const now = skillState(skills)
+  assert.equal(now.kind === 'ours' && now.edited, true)
 })
 
 test('an unedited skill is replaced when older or naming another launcher; a newer or edited copy is kept', async () => {

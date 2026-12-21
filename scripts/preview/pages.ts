@@ -685,7 +685,7 @@ export function builders(cssUrl: string) {
     focus?: Focus
     live?: LiveSessions
     /** The footer's agents line, when not on and idle: the skill's state, a write running, its error. */
-    foot?: { agents?: AgentsState; busy?: boolean; error?: string; ask?: boolean }
+    foot?: { agents?: AgentsState; busy?: boolean; error?: string }
   }) => {
     const { cards: all = cards, board = true } = load
     const noBoard = all !== null && !board
@@ -761,7 +761,6 @@ export function builders(cssUrl: string) {
         foot.busy ?? false,
         // The Turn on step shows a failed press, so the footer leaves it out.
         noBoard && !(foot.agents ?? agents).on ? '' : (foot.error ?? ''),
-        foot.ask ?? false,
       ),
     )
     if (detail) {
@@ -1579,15 +1578,13 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
       page(
-        'sidebar-foot-ask',
+        'dialog-skill-off',
         360,
         640,
-        'class="foot-ask"',
+        'data-action="cancel-skill-off"',
         sidebar({
-          foot: {
-            agents: { on: true, problem: null, edited: '~/.claude/skills', asked: true },
-            ask: true,
-          },
+          foot: { agents: { on: true, problem: null, edited: '~/.claude/skills', asked: true } },
+          dialog: v.skillOffDialogHtml('~/.claude/skills', false),
         }),
       ),
       page(
