@@ -1,6 +1,7 @@
 // How agents find the boards with no setup: a fixed launcher for the kanban CLI in the store
-// (`<store>/bin/kanban`), and a user-level Claude skill (`~/.claude/skills/agent-kanban/SKILL.md`)
-// that sends an agent to `kanban prime`. The worker writes both when it starts (src/worker.ts).
+// (`<store>/bin/kanban`), and a user-level skill that sends an agent to `kanban prime`, in Claude
+// Code's skills folder (`~/.claude/skills/agent-kanban/SKILL.md`) and in the one most other agents
+// read (`~/.agents/skills/agent-kanban/SKILL.md`). The worker writes them when it starts (src/worker.ts).
 // Only Node's own modules here, so a script can load this file outside Orca.
 import { createHash, randomBytes } from 'node:crypto'
 import {
@@ -11,6 +12,7 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -127,8 +129,17 @@ export function skillText(launcher: string): string {
   return `${body}<!-- agent-kanban-skill ${SKILL_VERSION} ${bodyHash(body)} -->\n`
 }
 
-/** Where Claude Code reads the user's own skills. */
-export const defaultSkillsDir = (): string => join(homedir(), '.claude', 'skills')
+/** A folder agents read the user's own skills from. `create`: Agent Kanban creates its parent when it
+ * is missing; otherwise the parent is an agent's own folder, and the skill is written only once that
+ * agent has made it. `who`: the agents that read it, as the panel names them. */
+export type SkillsDir = { dir: string; create: boolean; who: string }
+/** The skills folders under `home`: Claude Code's (`~/.claude/skills`, only once `~/.claude` exists),
+ * and the one Codex, Gemini CLI, Copilot CLI, OpenCode, Cursor and most other agents read
+ * (`~/.agents/skills`). Agents that read both load one copy; the two files are the same. */
+export const skillsDirsOf = (home: string): SkillsDir[] => [
+  { dir: join(home, '.claude', 'skills'), create: false, who: 'Claude Code' },
+  { dir: join(home, '.agents', 'skills'), create: true, who: 'Codex, Gemini CLI and other agents' },
+]
 export const skillFolder = (skills: string): string => join(skills, SKILL_NAME)
 
 /** The marker of an installed skill file: its version, and whether the text above the marker is
@@ -178,35 +189,64 @@ const realOrNull = (p: string): string | null => {
   }
 }
 
-/** Why the skill may not be written under `skills`: its parent (`~/.claude`) is missing
- * (`no-claude`; it is never created), or it or the skills folder resolves outside `home`. */
+const isFolder = (p: string): boolean => {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** Why the skill may not be written under `skills`: its parent (`~/.claude`) is missing and is not
+ * one Agent Kanban creates (`no-parent`), it or the skills folder resolves outside `home`, or one of
+ * them is there but is not a folder (`not-folder`). A missing parent that `create` allows is made
+ * inside `home`. */
 export function skillsPlace(
   skills: string,
   home: string = homedir(),
-): 'no-claude' | 'outside-home' | null {
-  const parent = realOrNull(dirname(skills))
-  if (parent === null) return 'no-claude'
+  create: boolean = false,
+): 'no-parent' | 'outside-home' | 'not-folder' | null {
   const realHome = realOrNull(home)
+  const parent = realOrNull(dirname(skills))
+  if (parent === null) {
+    if (!create) return 'no-parent'
+    // A link that leads nowhere is never followed to make its target.
+    if (lstatOrNull(dirname(skills))) return 'outside-home'
+    const above = realOrNull(dirname(dirname(skills)))
+    return realHome !== null && above !== null && within(above, realHome) ? null : 'outside-home'
+  }
   // The skills folder itself, when it exists, may be a link elsewhere too.
   const realSkills = lstatOrNull(skills) ? realOrNull(skills) : join(parent, basename(skills))
-  return realHome !== null &&
-    within(parent, realHome) &&
-    realSkills !== null &&
-    within(realSkills, realHome)
-    ? null
-    : 'outside-home'
+  if (
+    realHome === null ||
+    !within(parent, realHome) ||
+    realSkills === null ||
+    !within(realSkills, realHome)
+  )
+    return 'outside-home'
+  return isFolder(parent) && (!lstatOrNull(skills) || isFolder(skills)) ? null : 'not-folder'
 }
 
 /** Writes the skill when it is missing, or when the installed copy is unedited and older than `text`
  * or the same version with other text (the launcher moved). Nothing is written when the skills
- * folder's parent (`~/.claude`) is missing or resolves outside `home`; a newer copy, an edited copy,
- * a symlink and a skill Agent Kanban did not write are left alone. */
+ * folder's parent is missing and `create` does not allow making it, or when it resolves outside
+ * `home`; a newer copy, an edited copy, a symlink and a skill Agent Kanban did not write are left
+ * alone. */
 export function installSkill(
   skills: string,
   text: string,
   home: string = homedir(),
-): 'written' | 'current' | 'newer' | 'edited' | 'other' | 'no-claude' | 'outside-home' {
-  const place = skillsPlace(skills, home)
+  create: boolean = false,
+):
+  | 'written'
+  | 'current'
+  | 'newer'
+  | 'edited'
+  | 'other'
+  | 'no-parent'
+  | 'outside-home'
+  | 'not-folder' {
+  const place = skillsPlace(skills, home, create)
   if (place) return place
   const now = skillState(skills)
   if (now.kind === 'other') return 'other'

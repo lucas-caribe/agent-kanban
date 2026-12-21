@@ -1,7 +1,7 @@
 // How agents find the boards (src/agents.ts, run by the worker when it starts): the launcher in the
-// store, the Claude skill in ~/.claude/skills, and the panel's Turn on, Not now and switch. HOME and KANBAN_HOME
-// point at temporary folders for the whole file, and each test makes its own, so nothing here
-// reaches the user's ~/.claude or ~/.local/share/agent-kanban.
+// store, the skill in ~/.claude/skills and ~/.agents/skills, and the panel's Turn on, Not now and
+// switch. HOME and KANBAN_HOME point at temporary folders for the whole file, and each test makes its
+// own, so nothing here reaches the user's ~/.claude, ~/.agents or ~/.local/share/agent-kanban.
 import './testenv'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -51,6 +51,7 @@ function sandbox(prefix: string, claude: boolean = true) {
     home,
     store,
     skills: join(home, '.claude', 'skills'),
+    shared: join(home, '.agents', 'skills'),
     cli: stubCli(join(top, 'plugin', 'cli')),
   }
 }
@@ -71,10 +72,14 @@ function stubCli(dir: string, name: string = 'kanban'): string {
   return file
 }
 
-type AgentsState = { on: boolean; problem: string | null; asked: boolean }
+type AgentsState = { on: boolean; problem: string | null; gap?: string; asked: boolean }
+/** The agents of each skills folder, as the panel names them when one is left out. */
+const CLAUDE = 'Claude Code'
+const OTHERS = 'Codex, Gemini CLI and other agents'
 /** Storage holding the person's choice to have the skill written. */
 const chose = (choice: string) => ({ [main.AGENTS_KEY]: choice })
-/** The worker over `cli`, `store` and `skills`, with the plugin's storage holding `storage`. */
+/** The worker over `cli`, `store` and the skills folders of the home folder `skills` sits in (it is
+ * `<home>/.claude/skills`), with the plugin's storage holding `storage`. */
 async function mount(
   cli: string,
   store: string,
@@ -86,7 +91,7 @@ async function mount(
     {
       ...main,
       default: (o: Parameters<typeof main.default>[0]) =>
-        main.default(o, cli, store, null, skills, PYTHON),
+        main.default(o, cli, store, null, skills && dirname(dirname(skills)), PYTHON),
     },
     { host },
   )
@@ -198,13 +203,16 @@ test("the launcher is written only in a bin folder of the user's that nobody els
 })
 
 test('the skill is written with its single-sentence description of explicit tracking, sends agents to prime, and leaves other skills alone', async () => {
-  const { store, skills, cli } = sandbox('kanban-skill-')
+  const { store, skills, shared, cli } = sandbox('kanban-skill-')
   mkdirSync(join(skills, 'other'), { recursive: true })
   writeFileSync(join(skills, 'other', 'SKILL.md'), 'not ours\n')
   const { worker, state } = await mount(cli, store, skills, chose('on'))
   assert.deepEqual(state, { on: true, problem: null, asked: true })
   const text = readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8')
   assert.equal(text, skillText(launcherPath(store)))
+  // The same file for the agents that read ~/.agents/skills, which is made for it.
+  assert.equal(readFileSync(join(shared, 'agent-kanban', 'SKILL.md'), 'utf8'), text)
+  assert.deepEqual(readdirSync(shared), ['agent-kanban'])
   assert.match(text, /^---\nname: agent-kanban\ndescription: (.+)\n---\n/)
   assert.equal(JSON.parse(/^description: (.+)$/m.exec(text)![1]), SKILL_DESCRIPTION)
   // One sentence that names what triggers it, and none of the words that collide with planning,
@@ -232,7 +240,7 @@ test('the skill is written with its single-sentence description of explicit trac
   await worker.deactivate()
 })
 
-test("the worker's own defaults are HOME's ~/.claude/skills and KANBAN_HOME", async () => {
+test("the worker's own defaults are HOME's ~/.claude/skills and ~/.agents/skills, and KANBAN_HOME", async () => {
   const { home, store, cli } = sandbox('kanban-skill-d-')
   const host = mockHost({ storage: chose('on') })
   const worker = await mountWorker(
@@ -241,10 +249,11 @@ test("the worker's own defaults are HOME's ~/.claude/skills and KANBAN_HOME", as
   )
   assert.deepEqual(await worker.request('kanban.agents'), { on: true, problem: null, asked: true })
   assert.ok(existsSync(launcherPath(store)))
-  assert.equal(
-    readFileSync(join(home, '.claude', 'skills', 'agent-kanban', 'SKILL.md'), 'utf8'),
-    skillText(launcherPath(store)),
-  )
+  for (const dir of ['.claude', '.agents'])
+    assert.equal(
+      readFileSync(join(home, dir, 'skills', 'agent-kanban', 'SKILL.md'), 'utf8'),
+      skillText(launcherPath(store)),
+    )
   await worker.deactivate()
 })
 
@@ -284,43 +293,124 @@ test('an unedited skill is replaced when older or naming another launcher; a new
   }
 })
 
-test('the skill is written only under an existing ~/.claude that resolves inside the home folder', async () => {
-  // No ~/.claude: nothing is written and ~/.claude is not created.
+test('the skill is written under ~/.claude only once it exists, under ~/.agents always, and only inside the home folder', async () => {
+  // No ~/.claude: only ~/.agents/skills gets the skill, and ~/.claude is not created.
   const none = sandbox('kanban-skill-h-', false)
   const a = await mount(none.cli, none.store, none.skills)
   assert.ok(!existsSync(join(none.home, '.claude')))
-  assert.deepEqual(a.state, {
-    on: false,
-    problem: '~/.claude is missing, so Claude Code has not run here',
-    asked: false,
+  assert.deepEqual(a.state, { on: false, problem: null, asked: false })
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
+    on: true,
+    problem: null,
+    asked: true,
   })
-  await assert.rejects(
-    () => a.worker.request('kanban.setAgents', { on: true }),
-    /leaves the skill alone: ~\/\.claude is missing/,
-  )
   assert.ok(!existsSync(join(none.home, '.claude')))
+  assert.ok(existsSync(join(none.shared, 'agent-kanban', 'SKILL.md')))
+  await a.worker.request('kanban.setAgents', { on: false })
+  assert.ok(!existsSync(join(none.shared, 'agent-kanban')))
   await a.worker.deactivate()
 
-  // ~/.claude, or ~/.claude/skills, links outside the home folder: nothing is written there.
-  for (const link of ['.claude', join('.claude', 'skills')]) {
+  // ~/.claude, ~/.claude/skills, ~/.agents or ~/.agents/skills links outside the home folder:
+  // nothing is written there, the other folder still gets the skill, and the panel names the
+  // agents left out.
+  for (const link of ['.claude', join('.claude', 'skills'), '.agents', join('.agents', 'skills')]) {
     const s = sandbox('kanban-skill-o-', link !== '.claude')
     const outside = join(s.top, 'outside')
     mkdirSync(outside)
+    mkdirSync(dirname(join(s.home, link)), { recursive: true })
     symlinkSync(outside, join(s.home, link))
+    const top = link.split('/')[0]
+    const [other, who] = top === '.claude' ? [s.shared, CLAUDE] : [s.skills, OTHERS]
+    const gap = `Not written for ${who}: ~/${top}/skills is outside your home folder`
     const b = await mount(s.cli, s.store, s.skills)
-    assert.deepEqual(readdirSync(outside), [])
-    assert.deepEqual(b.state, {
-      on: false,
-      problem: '~/.claude/skills is outside your home folder',
-      asked: false,
+    assert.deepEqual(b.state, { on: false, problem: null, gap, asked: false })
+    assert.deepEqual(await b.worker.request('kanban.setAgents', { on: true }), {
+      on: true,
+      problem: null,
+      gap,
+      asked: true,
     })
-    await assert.rejects(
-      () => b.worker.request('kanban.setAgents', { on: true }),
-      /outside your home folder/,
-    )
     assert.deepEqual(readdirSync(outside), [])
+    assert.ok(existsSync(join(other, 'agent-kanban', 'SKILL.md')), link)
     await b.worker.deactivate()
+    // A start with the choice stored on writes the other folder alone too.
+    rmSync(join(other, 'agent-kanban'), { recursive: true })
+    const started = await mount(s.cli, s.store, s.skills, chose('on'))
+    assert.deepEqual(readdirSync(outside), [])
+    assert.ok(existsSync(join(other, 'agent-kanban', 'SKILL.md')), link)
+    await started.worker.deactivate()
   }
+
+  // A link to a folder that does not exist is never followed to make it.
+  const dangling = sandbox('kanban-skill-g-')
+  symlinkSync(join(dangling.top, 'nowhere'), join(dangling.home, '.agents'))
+  const g = await mount(dangling.cli, dangling.store, dangling.skills, chose('on'))
+  assert.equal(
+    g.state.gap,
+    `Not written for ${OTHERS}: ~/.agents/skills is outside your home folder`,
+  )
+  assert.ok(!existsSync(join(dangling.top, 'nowhere')))
+  assert.ok(existsSync(join(dangling.skills, 'agent-kanban', 'SKILL.md')))
+  await g.worker.deactivate()
+
+  // A file where ~/.agents should be, or a ~/.agents that cannot be written: nothing is written
+  // there, and Claude Code's folder still gets the skill.
+  const filed = sandbox('kanban-skill-f-')
+  writeFileSync(join(filed.home, '.agents'), 'a file\n')
+  const f = await mount(filed.cli, filed.store, filed.skills, chose('on'))
+  assert.equal(
+    f.state.gap,
+    `Not written for ${OTHERS}: ~/.agents/skills or the folder above it is not a folder`,
+  )
+  assert.ok(existsSync(join(filed.skills, 'agent-kanban', 'SKILL.md')))
+  await f.worker.deactivate()
+  // A folder that cannot be written fails at the write, and the other is still written: Turn on
+  // stores the choice once a copy is in place, tells the panels, then reports the failure. Turn off
+  // still tries a folder that holds a copy and cannot be written, and reports that failure too.
+  if (process.getuid?.() !== 0) {
+    const locked = sandbox('kanban-skill-r-')
+    mkdirSync(join(locked.home, '.agents'), { mode: 0o555 })
+    const r = await mount(locked.cli, locked.store, locked.skills)
+    await assert.rejects(() => r.worker.request('kanban.setAgents', { on: true }), /EACCES/)
+    assert.equal(r.host.data().storage[main.AGENTS_KEY], 'on')
+    assert.ok(existsSync(join(locked.skills, 'agent-kanban', 'SKILL.md')))
+    const unwritten = `Not written for ${OTHERS}: ~/.agents/skills could not be written (EACCES)`
+    assert.deepEqual(
+      r.worker.posts.filter((p) => p.event === 'kanban.agents.changed').map((p) => p.payload),
+      [{ on: true, problem: null, asked: true, gap: unwritten }],
+    )
+    // A start with the choice on tries the folder again, and the panel keeps naming the agents left out.
+    const again = await mount(locked.cli, locked.store, locked.skills, chose('on'))
+    assert.equal(again.state.gap, unwritten)
+    await again.worker.deactivate()
+    chmodSync(join(locked.home, '.agents'), 0o755)
+    assert.ok(!existsSync(locked.shared))
+    assert.equal((await r.worker.request('kanban.setAgents', { on: true })).gap, undefined)
+    chmodSync(join(locked.shared, 'agent-kanban'), 0o555)
+    await assert.rejects(() => r.worker.request('kanban.setAgents', { on: false }), /EACCES/)
+    assert.equal(r.host.data().storage[main.AGENTS_KEY], 'off')
+    assert.ok(!existsSync(join(locked.skills, 'agent-kanban')))
+    assert.ok(existsSync(join(locked.shared, 'agent-kanban', 'SKILL.md')))
+    assert.deepEqual((await r.worker.request('kanban.agents')).on, true)
+    chmodSync(join(locked.shared, 'agent-kanban'), 0o755)
+    await r.worker.deactivate()
+  }
+
+  // No folder can take it: turning on is refused, and nothing is stored.
+  const neither = sandbox('kanban-skill-b-', false)
+  writeFileSync(join(neither.home, '.agents'), 'a file\n')
+  const n = await mount(neither.cli, neither.store, neither.skills)
+  assert.deepEqual(n.state, {
+    on: false,
+    problem: '~/.agents/skills or the folder above it is not a folder',
+    asked: false,
+  })
+  await assert.rejects(
+    () => n.worker.request('kanban.setAgents', { on: true }),
+    /leaves the skill alone/,
+  )
+  assert.ok(!(main.AGENTS_KEY in n.host.data().storage))
+  await n.worker.deactivate()
 
   // A link that stays inside the home folder (dotfiles kept in ~/dotfiles) is fine.
   const dot = sandbox('kanban-skill-i-', false)
@@ -333,8 +423,8 @@ test('the skill is written only under an existing ~/.claude that resolves inside
 })
 
 test("a symlink or a skill Agent Kanban did not write at the skill's path is never followed, written over or removed", async () => {
-  const { top, home, store, skills, cli } = sandbox('kanban-skill-l-')
-  const problem = 'something else is at ~/.claude/skills/agent-kanban'
+  const { top, home, store, skills, shared, cli } = sandbox('kanban-skill-l-')
+  const gap = `Not written for ${CLAUDE}: something else is at ~/.claude/skills/agent-kanban`
 
   // The skill folder is a symlink: nothing is written through it.
   const target = join(home, 'target')
@@ -344,18 +434,23 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
   const a = await mount(cli, store, skills)
   assert.deepEqual(readdirSync(target), [])
   assert.ok(lstatSync(join(skills, 'agent-kanban')).isSymbolicLink())
-  assert.deepEqual(a.state, { on: false, problem, asked: false })
-  await assert.rejects(
-    () => a.worker.request('kanban.setAgents', { on: true }),
-    /leaves the skill alone: something else/,
-  )
-  // Turning off with something else in the way keeps only the choice.
+  assert.deepEqual(a.state, { on: false, problem: null, gap, asked: false })
+  // Turning on writes only the other folder's copy, and turning off removes only that one.
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
+    on: true,
+    problem: null,
+    gap,
+    asked: true,
+  })
+  assert.ok(existsSync(join(shared, 'agent-kanban', 'SKILL.md')))
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
     on: false,
-    problem,
+    problem: null,
+    gap,
     asked: true,
   })
   assert.equal(a.host.data().storage[main.AGENTS_KEY], 'off')
+  assert.ok(!existsSync(join(shared, 'agent-kanban')))
   assert.deepEqual(readdirSync(target), [])
   assert.ok(lstatSync(join(skills, 'agent-kanban')).isSymbolicLink())
   await a.worker.deactivate()
@@ -369,7 +464,7 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
   const b = await mount(cli, store, skills)
   assert.equal(readFileSync(elsewhere, 'utf8'), 'mine\n')
   assert.ok(lstatSync(join(skills, 'agent-kanban', 'SKILL.md')).isSymbolicLink())
-  assert.deepEqual(b.state, { on: false, problem, asked: false })
+  assert.deepEqual(b.state, { on: false, problem: null, gap, asked: false })
   await b.worker.deactivate()
 
   // A skill of the same name that someone else wrote.
@@ -384,7 +479,7 @@ test("a symlink or a skill Agent Kanban did not write at the skill's path is nev
     readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8'),
     '---\nname: agent-kanban\n---\nsomeone else\n',
   )
-  assert.deepEqual(c.state, { on: false, problem, asked: false })
+  assert.deepEqual(c.state, { on: false, problem: null, gap, asked: false })
   await c.worker.request('kanban.setAgents', { on: false })
   assert.ok(existsSync(join(skills, 'agent-kanban', 'SKILL.md')))
   await c.worker.deactivate()
@@ -427,14 +522,6 @@ test('turning on writes the skill and stores the choice, and only then does a st
   const c = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), edited)
   await c.worker.deactivate()
-
-  // A failed write leaves the person unasked.
-  const d = sandbox('kanban-skill-on-f-')
-  writeFileSync(d.skills, 'a file where the folder should be\n')
-  const f = await mount(d.cli, d.store, d.skills)
-  await assert.rejects(() => f.worker.request('kanban.setAgents', { on: true }))
-  assert.ok(!(main.AGENTS_KEY in f.host.data().storage))
-  await f.worker.deactivate()
 })
 
 test('every kanban.setAgents answer is also posted as kanban.agents.changed, and a refused one posts nothing', async () => {
@@ -491,11 +578,15 @@ test('Not now stores off without writing, is kept across restarts, and the switc
   await b.worker.deactivate()
 
   // Turning off deletes only the skill; something else left in its folder stays, with the folder.
+  // The copy in ~/.agents/skills goes too.
   writeFileSync(join(skills, 'agent-kanban', 'notes.txt'), 'kept\n')
+  const shared = join(dirname(dirname(skills)), '.agents', 'skills')
+  assert.ok(existsSync(join(shared, 'agent-kanban', 'SKILL.md')))
   const c = await mount(cli, store, skills, b.host.data().storage)
   await c.worker.request('kanban.setAgents', { on: false })
   assert.deepEqual(readdirSync(join(skills, 'agent-kanban')), ['notes.txt'])
   assert.deepEqual(readdirSync(skills).sort(), ['agent-kanban', 'other'])
+  assert.deepEqual(readdirSync(shared), [])
   await c.worker.deactivate()
 })
 
@@ -530,21 +621,42 @@ test('an Agent Kanban copy with no stored choice shows as on and is not refreshe
   }
 })
 
-test('with a problem, Not now still stores off and turning on is refused', async () => {
-  const none = sandbox('kanban-skill-p-', false)
-  const a = await mount(none.cli, none.store, none.skills)
+test("with something else in one folder, the other folder's copy shows as on, is refreshed, and the switch turns it off and on", async () => {
+  const p = sandbox('kanban-skill-p-')
+  const ours = join(p.skills, 'agent-kanban', 'SKILL.md')
+  const current = skillText(launcherPath(p.store))
+  mkdirSync(join(p.skills, 'agent-kanban'), { recursive: true })
+  writeFileSync(ours, current)
+  mkdirSync(join(p.shared, 'agent-kanban'), { recursive: true })
+  writeFileSync(join(p.shared, 'agent-kanban', 'SKILL.md'), 'another tool\n')
+  const gap = `Not written for ${OTHERS}: something else is at ~/.agents/skills/agent-kanban`
+  const a = await mount(p.cli, p.store, p.skills)
+  assert.deepEqual(a.state, { on: true, problem: null, gap, asked: false })
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
     on: false,
-    problem: '~/.claude is missing, so Claude Code has not run here',
+    problem: null,
+    gap,
     asked: true,
   })
   assert.equal(a.host.data().storage[main.AGENTS_KEY], 'off')
-  await assert.rejects(
-    () => a.worker.request('kanban.setAgents', { on: true }),
-    /leaves the skill alone/,
-  )
-  assert.ok(!existsSync(join(none.home, '.claude')))
+  assert.ok(!existsSync(join(p.skills, 'agent-kanban')))
+  assert.equal(readFileSync(join(p.shared, 'agent-kanban', 'SKILL.md'), 'utf8'), 'another tool\n')
+  assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
+    on: true,
+    problem: null,
+    gap,
+    asked: true,
+  })
+  assert.equal(readFileSync(ours, 'utf8'), current)
+  assert.equal(readFileSync(join(p.shared, 'agent-kanban', 'SKILL.md'), 'utf8'), 'another tool\n')
   await a.worker.deactivate()
+
+  // A start with the choice stored on refreshes the copy it can.
+  writeFileSync(ours, marked(bodyOf(current).replace('Run ', 'Please run '), SKILL_VERSION - 1))
+  const b = await mount(p.cli, p.store, p.skills, chose('on'))
+  assert.equal(readFileSync(ours, 'utf8'), current)
+  assert.equal(readFileSync(join(p.shared, 'agent-kanban', 'SKILL.md'), 'utf8'), 'another tool\n')
+  await b.worker.deactivate()
 })
 
 test('a worker given a store and no skills folder writes no skill', async () => {

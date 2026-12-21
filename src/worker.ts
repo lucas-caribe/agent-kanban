@@ -43,14 +43,15 @@ import { changedFields, withRev } from './rev'
 import { chatListIdOf, fillsOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
 import { folderBelow, repoNameFromPath } from './repo'
 import {
-  defaultSkillsDir,
   installSkill,
   launcherPath,
   removeSkill,
+  skillsDirsOf,
   skillsPlace,
   skillState,
   skillText,
   writeLauncher,
+  type SkillsDir,
 } from './agents'
 import {
   buildPrompt,
@@ -239,7 +240,7 @@ const lstatOrNull = (p: string) => {
   }
 }
 
-/** Storage key of the person's choice about the Claude skill: `on` or `off` (a stored `removed`, from
+/** Storage key of the person's choice about the agent skill: `on` or `off` (a stored `removed`, from
  * older installs, counts as `off`); absent while they have not been asked. */
 export const AGENTS_KEY = 'agents.skill'
 /** Storage key of what a new agent starts as, `chat` or `terminal` (absent or unknown: `chat`). */
@@ -249,35 +250,55 @@ export const AGENT_KEY = 'send.agent'
 /** The one Orca variable the CLI keeps: it selects this Orca's profile, and with it the local server. */
 const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 
-/** `cli`, `store`, `orcaCli`, `skillsDir` and `python` are for tests only: Orca calls
+/** `cli`, `store`, `orcaCli`, `skillsHome` and `python` are for tests only: Orca calls
  * activate(orca), so the bundled CLI, the user's store, Orca's own CLI (found where Orca installs
- * it, `findOrcaCli`), `~/.claude/skills` and the `python3` on PATH are what run. A test that names
- * a store and no skills folder installs no skill. */
+ * it, `findOrcaCli`), the skills folders of the home folder (`~/.claude/skills`, `~/.agents/skills`)
+ * and the `python3` on PATH are what run. A test that names a store and no skills home installs no
+ * skill. */
 export default function activate(
   orca: OrcaWorkerApi,
   cli: string = findCli(),
   storeDir?: string,
   orcaCli?: string | null,
-  skillsDir?: string | null,
+  skillsHome?: string | null,
   python: string = 'python3',
 ): void {
   /** Read on each use, so a bad KANBAN_HOME fails the request that needs it, with its message. */
   const home = (): string => storeDir ?? defaultStore()
-  const skills =
-    skillsDir !== undefined ? skillsDir : storeDir === undefined ? defaultSkillsDir() : null
+  const skillsAt = skillsHome !== undefined ? skillsHome : storeDir === undefined ? homedir() : null
+  const places = skillsAt ? skillsDirsOf(skillsAt) : null
 
-  // Agents find the boards through two files this worker keeps: the launcher, rewritten on every
-  // start so it runs this copy of the CLI, and the Claude skill that sends them to `kanban prime`,
-  // which is written and refreshed only while the person's stored choice is `on`.
+  // Agents find the boards through files this worker keeps: the launcher, rewritten on every start
+  // so it runs this copy of the CLI, and the skill that sends them to `kanban prime`, one copy in
+  // each skills folder, written and refreshed only while the person's stored choice is `on`. Each
+  // folder is handled on its own: one where something stands in the way is left alone, and the
+  // other still gets the skill.
   /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. */
   const agentCli = (): string => {
     const launcher = launcherPath(home())
     return lstatOrNull(launcher)?.isFile() ? launcher : cli
   }
-  function installAgents(): string {
-    const r = installSkill(skills!, skillText(shownPath(agentCli())))
-    orca.log(`agent skill: ${r}`)
-    return r
+  /** Why the last write of the skill failed, by skills folder, until a write there succeeds or the
+   * skill is turned off. */
+  const unwritten = new Map<string, string>()
+  /** Writes or refreshes the skill in each folder that can take it. A failure in one leaves the
+   * others written; the first is returned. */
+  function installAgents(): unknown {
+    const text = skillText(shownPath(agentCli()))
+    let failed: unknown = null
+    for (const p of usable())
+      try {
+        orca.log(
+          `agent skill in ${shownPath(p.dir)}: ${installSkill(p.dir, text, skillsAt!, p.create)}`,
+        )
+        unwritten.delete(p.dir)
+      } catch (e) {
+        orca.log(`agent skill in ${shownPath(p.dir)}: ${(e as Error)?.message ?? e}`)
+        const code = (e as NodeJS.ErrnoException)?.code
+        unwritten.set(p.dir, `${shownPath(p.dir)} could not be written${code ? ` (${code})` : ''}`)
+        failed ??= e
+      }
+    return failed
   }
   async function startAgents(): Promise<void> {
     try {
@@ -287,9 +308,11 @@ export default function activate(
       const e = raw as Failure
       orca.log(`launcher: ${e.message}`)
     }
-    if (!skills) return
+    if (!places) return
     try {
       if ((await orca.storage.get(AGENTS_KEY)) !== 'on') return
+      for (const f of folders())
+        if (f.problem) orca.log(`agent skill in ${shownPath(f.p.dir)}: left alone: ${f.problem}`)
       installAgents()
     } catch (raw) {
       const e = raw as Failure
@@ -297,24 +320,49 @@ export default function activate(
     }
   }
   const agentsReady = startAgents()
-  /** Why the skill cannot be in place, as the panel says it; null when nothing stands in the way. */
-  function blocked(): string | null {
-    if (!skills) return 'no skills folder'
-    const place = skillsPlace(skills)
-    if (place === 'no-claude')
-      return `${shownPath(dirname(skills))} is missing, so Claude Code has not run here`
-    if (place === 'outside-home') return `${shownPath(skills)} is outside your home folder`
-    return skillState(skills).kind === 'other'
-      ? `something else is at ${shownPath(join(skills, 'agent-kanban'))}`
+  /** What stands in the way of the skill in folder `p`, as the panel says it; null for nothing. A
+   * folder whose agent has not made its parent (`~/.claude`) is skipped: `skip`. */
+  function problemAt(p: SkillsDir): string | null | 'skip' {
+    const place = skillsPlace(p.dir, skillsAt!, p.create)
+    if (place === 'no-parent') return 'skip'
+    if (place === 'outside-home') return `${shownPath(p.dir)} is outside your home folder`
+    if (place === 'not-folder') return `${shownPath(p.dir)} or the folder above it is not a folder`
+    return skillState(p.dir).kind === 'other'
+      ? `something else is at ${shownPath(join(p.dir, 'agent-kanban'))}`
       : null
   }
-  /** Whether agents know about the boards: the skill is Agent Kanban's and in place. */
+  /** The skills folders with what stands in the way in each (null for nothing), leaving out those
+   * whose agent has not made their parent. */
+  function folders(): { p: SkillsDir; problem: string | null }[] {
+    return (places ?? []).flatMap((p) => {
+      const problem = problemAt(p)
+      return problem === 'skip' ? [] : [{ p, problem }]
+    })
+  }
+  /** The skills folders the skill can go in. */
+  function usable(): SkillsDir[] {
+    return folders().flatMap((f) => (f.problem ? [] : [f.p]))
+  }
+  /** Whether agents know about the boards: Agent Kanban's skill is in a folder that can take it (a
+   * stored `on` writes it to each on every start). `problem` when no folder can take it; `gap`
+   * names the agents of a folder left out while another takes it, or whose last write failed. */
   async function agents(): Promise<AgentsState> {
     await agentsReady
-    const problem = blocked()
     const choice = await orca.storage.get(AGENTS_KEY)
     const asked = choice === 'on' || choice === 'off' || choice === 'removed'
-    return { on: !problem && skillState(skills!).kind === 'ours', problem, asked }
+    const all = folders()
+    const ok = all.filter((f) => !f.problem)
+    const on = ok.some((f) => skillState(f.p.dir).kind === 'ours')
+    const blocked = all.find((f) => f.problem)
+    if (!ok.length) return { on, problem: blocked?.problem ?? 'no skills folder', asked }
+    const failed = on ? ok.find((f) => unwritten.has(f.p.dir)) : undefined
+    const left = blocked ?? (failed && { p: failed.p, problem: unwritten.get(failed.p.dir) })
+    return {
+      on,
+      problem: null,
+      asked,
+      ...(left ? { gap: `Not written for ${left.p.who}: ${left.problem}` } : {}),
+    }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */
   const known = new Map<string, Resolved>()
@@ -1294,26 +1342,34 @@ export default function activate(
   })
 
   orca.panels.handle('kanban.agents', () => agents())
-  // Turning on writes the skill, then stores `on`, so a failed write leaves the person unasked. Turning
-  // off stores `off` and deletes only Agent Kanban's skill folder (when something else stands at the
-  // path there is nothing of ours to delete); a start never writes under the skills folder after that.
+  // Turning on writes the skill in each folder that can take it, then stores `on` once one holds it,
+  // so a write that failed everywhere leaves the person unasked. Turning off stores `off` and deletes
+  // only Agent Kanban's skill folder from each folder that can take it (one where something else
+  // stands at the path has nothing of ours to delete); a start never writes under the skills folders
+  // after that. Each folder is tried whatever happens in the other, and the first failure is
+  // reported once the panels have the state it left.
   orca.panels.handle('kanban.setAgents', async ({ on }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
-    const problem = blocked()
+    let failed: unknown = null
     if (on) {
+      const { problem } = await agents()
       if (problem) throw new Error(`Agent Kanban leaves the skill alone: ${problem}`)
-      installAgents()
-      await orca.storage.set(AGENTS_KEY, 'on')
+      failed = installAgents()
+      if ((await agents()).on) await orca.storage.set(AGENTS_KEY, 'on')
     } else {
       await orca.storage.set(AGENTS_KEY, 'off')
-      if (!problem) {
-        removeSkill(skills!)
-        orca.log('agent skill: removed')
-      }
+      unwritten.clear()
+      for (const p of usable())
+        try {
+          orca.log(`agent skill in ${shownPath(p.dir)}: ${removeSkill(p.dir)}`)
+        } catch (e) {
+          failed ??= e
+        }
     }
     const state = await agents()
     orca.panels.post('kanban.agents.changed', state)
+    if (failed) throw failed
     return state
   })
 }

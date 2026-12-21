@@ -216,9 +216,11 @@ export type Started = {
   warning: string | null
 }
 
-/** Whether agents know about the boards (`kanban.agents`). `asked`: the person's choice (on or off) is
- * stored; false until they answer the panel's setup card or use the footer switch. */
-export type AgentsState = { on: boolean; problem: string | null; asked: boolean }
+/** Whether agents know about the boards (`kanban.agents`). `problem`: why no skills folder can take
+ * the skill. `gap`: while one folder takes it, the agents of a folder left out and why. `asked`: the
+ * person's choice (on or off) is stored; false until they answer the panel's setup card or use the
+ * footer switch. */
+export type AgentsState = { on: boolean; problem: string | null; gap?: string; asked: boolean }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -342,11 +344,12 @@ declare module 'orca' {
       input: { id: string; board: string; resume: string }
       output: { terminalId: string; started: boolean; cardError?: string }
     }
-    /** Whether agents know about the boards: Agent Kanban's Claude skill is in place. `problem`: what
+    /** Whether agents know about the boards: Agent Kanban's agent skill is in place. `problem`: what
      * stands at the skill's path instead, which Agent Kanban never writes over or removes. */
     'kanban.agents': { input: undefined; output: AgentsState }
-    /** Turn on (`on: true`: write the Claude skill, then keep the choice) or off (keep the choice and
-     * remove the skill); a start refreshes the skill only while the choice is on. */
+    /** Turn on (`on: true`: write the agent skill to each skills folder that can take it, then keep
+     * the choice once one holds it) or off (keep the choice and remove the skill from each); a start
+     * refreshes the skill only while the choice is on. */
     'kanban.setAgents': { input: { on: boolean }; output: AgentsState }
     /** The board file's mtime in ms and which board that is, resolved on each call. */
     'kanban.mtime': {
