@@ -103,8 +103,9 @@ ran_kanban() { local run=$1; shift; conversation_runs "$@" | grep -x -e "$run" >
 primed_cards() { [ "$(conversation_runs "$@" | grep -m1 -xE 'prime-cards|add')" = prime-cards ]; }
 yes_no() { "$@" && echo yes || echo no; }
 cards() { (cd "$1" && "$L" list --json -a 2>/dev/null) || echo '{"cards":[]}'; }
-# From a list --json on stdin: the ids of the cards that do not name the repo $1 and a model from
-# the card's list, comma separated, and, when $2 is on, a size from XS to XL, or, when $2 is off, no
+# From a list --json on stdin: the ids of the cards that do not name the repo $1 and you, main or
+# one of Claude's models (the sessions are Claude's, and the guide has them write their own models,
+# though the CLI takes any model's short name), comma separated, and, when $2 is on, a size from XS to XL, or, when $2 is off, no
 # size; and each card's repo, model and size, for a detail line.
 bad_fields() { jq -r --arg repo "$1" --arg sizes "$2" '.cards[] | select(.repo != $repo or ((.model // "") | IN("you", "haiku", "sonnet", "opus", "fable", "main") | not) or (if $sizes == "on" then ((.size // "") | IN("XS", "S", "M", "L", "XL") | not) else (.size // "") != "" end)) | .id' | paste -sd, -; }
 card_fields() { jq -r '.cards[] | "\(.id): repo=\(.repo // "-") model=\(.model // "-") size=\(.size // "-")"' | paste -sd';' -; }

@@ -744,7 +744,7 @@ test(
       'if the card\'s model did not do the work, end that note with "planned <model>, done by <who>"',
       'set <id> model <who> (main for yourself, you for the user; this set needs no prime cards)',
       "Who does the work, from the card's model",
-      "a model's name: hand it to one subagent on that model, or, when it is another provider's, on your own model of its tier (light: haiku, flash-lite; standard: sonnet, flash; strong: opus, pro; max: fable)",
+      "a model's name: hand it to one subagent on that model, or, when it is another provider's, on your own model of its tier (light: haiku, flash-lite; standard: sonnet, flash; strong: opus, pro; max: fable, else your strongest), judged from what you know of a model not listed",
       'Never move, note or close a card that was not named to you or added by you in this conversation',
       "leave other people's and agents' cards alone",
       'alone shows the cards in flight, and move also takes pending and archived',
