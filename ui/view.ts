@@ -720,8 +720,8 @@ function askStepHtml(root: string, numbered: boolean): string {
 }
 
 /** A workspace with no board at or above it. Boards are made by agents, so a local workspace gets
- * steps that lead to asking one: with the skill off, first Turn on (as the setup card's, which this
- * stands in for), then the ask. Otherwise only the ask. */
+ * steps that lead to asking one: while agents are offered (`agentsOffered`), first Turn on (as the
+ * setup card's, which this stands in for), then the ask. Otherwise only the ask. */
 export function noBoardHtml(
   workspace: { name: string; root: string; local: boolean } | null,
   agents: AgentsState | null = null,
@@ -733,7 +733,7 @@ export function noBoardHtml(
   if (!workspace.local)
     return `<div class="empty">${ICON.board}<p class="empty-title">${esc(workspace.name)} is on another host</p><p class="empty-sub">Boards are local only: open a workspace on this machine to see its board.</p></div>`
   const head = `<div class="empty no-board" tabindex="-1">${ICON.board}<p class="empty-title">${esc(workspace.name)} has no board yet</p>`
-  if (!agents || agents.on) return `${head}${askStepHtml(workspace.root, false)}</div>`
+  if (!agents || !agentsOffered(agents)) return `${head}${askStepHtml(workspace.root, false)}</div>`
   const turnOn = agents.problem
     ? `<p class="step-problem">${esc(agents.problem)}</p>`
     : `<button class="btn primary" type="button" data-action="agents-on"${busy ? ' disabled' : ''}>Turn on</button>`
@@ -765,10 +765,16 @@ const SKILL_TIP = [
   '• checks the board before chasing a problem a card may cover',
 ].join('\n')
 
-/** Whether the panel offers to turn agents on: the worker answered, agents do not know about the
- * boards and the person has not chosen yet. */
+/** Whether the panel offers to turn agents on (the Turn on step, or the problem in its place): the
+ * worker answered and agents do not know about the boards. Not when no folder can take the skill
+ * while agents still read a copy Agent Kanban cannot reach: the footer names that copy. */
+export function agentsOffered(agents: AgentsState | null): boolean {
+  return !!agents && !agents.on && !(agents.problem && agents.stranded?.length)
+}
+
+/** Whether the panel shows its setup card: agents are offered and the person has not chosen yet. */
 export function setupShown(agents: AgentsState | null): boolean {
-  return !!agents && !agents.on && !agents.asked
+  return agentsOffered(agents) && !agents?.asked
 }
 
 /** The panel's first-run card that offers the agent skill, near the top. A problem takes the place of
@@ -788,8 +794,10 @@ const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
 
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's agent skill),
- * with a switch that adds or removes the skill, in every state, and below it the agents left out of
- * it, if any. Nothing for the agents line until the worker answers. */
+ * with a switch that adds or removes the skill, in every state, and below it each copy agents still
+ * read that the switch cannot reach and the agents left out, if any. With no switch, the first such
+ * copy takes the agents line's place, since agents do know about the boards then. Nothing for the
+ * agents line until the worker answers. */
 export function footHtml(
   updated: string,
   listed: boolean,
@@ -800,9 +808,13 @@ export function footHtml(
   const parts = updated && listed ? [`<div class="foot-time">${esc(updated)}</div>`] : []
   const failed =
     error && !setupShown(agents) ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
+  const lines = (texts: string[]) => texts.map((t) => `<p class="foot-gap">${esc(t)}</p>`)
+  const gap = agents?.gap ? [agents.gap] : []
   if (agents?.problem) {
+    const [read, ...more] = agents.stranded ?? []
     parts.push(
-      `<div class="foot-agents is-off" title="Agent Kanban writes its skill only in ${SKILLS_DIRS.join(' and ')}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
+      `<div class="foot-agents is-off" title="Agent Kanban writes its skill only in ${SKILLS_DIRS.join(' and ')}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">${read !== undefined ? esc(read) : `Agents don't know about your boards: ${esc(agents.problem)}`}</span></div>`,
+      ...lines([...more, ...gap]),
     )
   } else if (agents) {
     const [text, action, tip] = agents.on
@@ -819,7 +831,7 @@ export function footHtml(
     parts.push(
       `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
-    if (agents.gap) parts.push(`<p class="foot-gap">${esc(agents.gap)}</p>`)
+    parts.push(...lines([...(agents.stranded ?? []), ...gap]))
   }
   return parts.join('') + failed
 }
