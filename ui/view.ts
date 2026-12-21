@@ -1141,11 +1141,12 @@ function dialogHtml(title: string, c: Card, body: string, hint: string, buttons:
   return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">${esc(title)}</h2><p class="dlg-card"><span class="card-id">${esc(c.id)}</span><span class="dlg-card-title">${esc(c.title)}</span></p></div><div class="dlg-body">${body}</div><div class="dlg-foot">${hint ? `<span class="hint">${hint}</span>` : ''}<span class="dlg-actions">${buttons}</span></div>`
 }
 
-/** Turning off the agent skill while a copy is edited (`edited`, its skills folder): the dialog asks
- * first, since turning off deletes the edits. Its buttons wait while the turn off runs (`busy`). */
-export function skillOffDialogHtml(edited: string, busy: boolean): string {
+/** Turning off the agent skill while copies are edited (`edited`, their skills folders): the dialog
+ * asks first, since turning off deletes the edits. Its buttons wait while the turn off runs (`busy`). */
+export function skillOffDialogHtml(edited: string[], busy: boolean): string {
   const off = busy ? ' disabled' : ''
-  return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">Turn off the agent skill?</h2></div><div class="dlg-body"><p class="dlg-text">You edited the skill in <code>${esc(edited)}</code>. Turning it off deletes your changes.</p></div><div class="dlg-foot"><span class="dlg-actions"><button class="btn ghost" type="button" data-action="cancel-skill-off"${off}>Cancel</button><button class="btn primary" type="button" data-action="agents-off-confirm"${off}>Turn off</button></span></div>`
+  const where = edited.map((d) => `<code>${esc(d)}</code>`).join(' and ')
+  return `<div class="dlg-head"><h2 class="dlg-title" id="dialog-title">Turn off the agent skill?</h2></div><div class="dlg-body"><p class="dlg-text">You edited the skill in ${where}. Turning it off deletes your changes.</p></div><div class="dlg-foot"><span class="dlg-actions"><button class="btn ghost" type="button" data-action="cancel-skill-off"${off}>Cancel</button><button class="btn primary" type="button" data-action="agents-off-confirm"${off}>Turn off</button></span></div>`
 }
 
 /** What the send dialog draws: the preview (`sending`) or, once sent, the receipt (`sent`). `error`:

@@ -48,6 +48,9 @@ const ui = (file: string) => readFileSync(new URL(`../../ui/${file}`, import.met
 const THEME =
   '<style>html.dark{--orca-background:#0a0a0a;--orca-foreground:#f0f0f0;--orca-muted-foreground:#acacac;--orca-border:#ffffff12;--orca-ring:#737373;--orca-primary:#e5e5e5;--orca-primary-foreground:#171717}html.light{--orca-background:#fff;--orca-foreground:#0a0a0a;--orca-muted-foreground:#696969;--orca-border:#e5e5e5;--orca-ring:#a1a1a1;--orca-primary:#171717;--orca-primary-foreground:#fafafa}</style>'
 
+/** Both skills folders, each holding an edited copy of the skill. */
+const BOTH_SKILLS = ['~/.claude/skills', '~/.agents/skills']
+
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
   id,
   project: 'web',
@@ -1583,8 +1586,8 @@ export function renderPages(cssUrl: string): Page[] {
         640,
         'data-action="cancel-skill-off"',
         sidebar({
-          foot: { agents: { on: true, problem: null, edited: '~/.claude/skills', asked: true } },
-          dialog: v.skillOffDialogHtml('~/.claude/skills', false),
+          foot: { agents: { on: true, problem: null, edited: BOTH_SKILLS, asked: true } },
+          dialog: v.skillOffDialogHtml(BOTH_SKILLS, false),
         }),
       ),
       page(

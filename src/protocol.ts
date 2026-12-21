@@ -209,14 +209,14 @@ export type Started = {
 
 /** Whether agents know about the boards (`kanban.agents`). `problem`: why no skills folder can take
  * the skill. `gap`: while one folder takes it, the agents of a folder left out and why. `edited`: the
- * skills folder of a copy the person edited, which turning off deletes too. `asked`: the person's
+ * skills folders of copies the person edited, which turning off deletes too. `asked`: the person's
  * choice (on or off) is stored; false until they answer the panel's setup card or use the footer
  * switch. */
 export type AgentsState = {
   on: boolean
   problem: string | null
   gap?: string
-  edited?: string
+  edited?: string[]
   asked: boolean
 }
 

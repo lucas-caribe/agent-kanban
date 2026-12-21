@@ -1166,7 +1166,7 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
       const { on, discard } = (input ?? {}) as { on: boolean; discard?: boolean }
       if (name === 'kanban.agents') return { on: true, problem: null, asked: true }
       return edited && !on && !discard
-        ? { on: true, problem: null, edited: '~/.claude/skills', asked: true }
+        ? { on: true, problem: null, edited: ['~/.claude/skills'], asked: true }
         : { on, problem: null, asked: true }
     },
   }
@@ -1208,7 +1208,7 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
   assert.deepEqual(store.state.agents, {
     on: true,
     problem: null,
-    edited: '~/.claude/skills',
+    edited: ['~/.claude/skills'],
     asked: true,
   })
 })

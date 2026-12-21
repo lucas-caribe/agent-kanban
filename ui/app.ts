@@ -821,7 +821,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const c = kind === 'close' ? store.closingCard() : store.sendDialogCard()
     const html =
       kind === 'skill'
-        ? skillOffDialogHtml(state.agents?.edited ?? '', state.agentsBusy)
+        ? skillOffDialogHtml(state.agents?.edited ?? [], state.agentsBusy)
         : kind === 'close' && c
           ? closeDialogHtml(c, {
               verdict: state.closing?.verdict ?? '',

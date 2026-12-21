@@ -77,7 +77,7 @@ type AgentsState = {
   on: boolean
   problem: string | null
   gap?: string
-  edited?: string
+  edited?: string[]
   asked: boolean
 }
 /** The agents of each skills folder, as the panel names them when one is left out. */
@@ -320,7 +320,12 @@ test('an unedited skill is replaced when older or naming another launcher; a new
     writeFileSync(file, edited)
     const e = await mount(cli, other, skills, chose('on'))
     assert.equal(readFileSync(file, 'utf8'), edited)
-    assert.deepEqual(e.state, { on: true, problem: null, edited: '~/.claude/skills', asked: true })
+    assert.deepEqual(e.state, {
+      on: true,
+      problem: null,
+      edited: ['~/.claude/skills'],
+      asked: true,
+    })
     await e.worker.deactivate()
     assert.equal(installSkill(skills, skillText(launcherPath(other))), 'edited')
   }
@@ -530,7 +535,7 @@ test('with no stored choice a start writes nothing under the skills folder, and 
 })
 
 test('turning on writes the skill and stores the choice, and only then does a start refresh an unedited older copy', async () => {
-  const { store, skills, cli } = sandbox('kanban-skill-on-')
+  const { store, skills, shared, cli } = sandbox('kanban-skill-on-')
   const file = join(skills, 'agent-kanban', 'SKILL.md')
   const a = await mount(cli, store, skills)
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
@@ -554,8 +559,15 @@ test('turning on writes the skill and stores the choice, and only then does a st
   writeFileSync(file, edited)
   const c = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), edited)
-  assert.equal(c.state.edited, '~/.claude/skills')
+  assert.deepEqual(c.state.edited, ['~/.claude/skills'])
   await c.worker.deactivate()
+  // With both copies edited, the panel is told of each.
+  const sharedFile = join(shared, 'agent-kanban', 'SKILL.md')
+  writeFileSync(sharedFile, edited)
+  const both = await mount(cli, store, skills, chose('on'))
+  assert.deepEqual(both.state.edited, ['~/.claude/skills', '~/.agents/skills'])
+  await both.worker.deactivate()
+  writeFileSync(sharedFile, current)
 
   // Turning off checks for an edited copy at the press, even one edited after the panel read the
   // state: it changes nothing, posts nothing and names the copy, and deletes it only with discard.
@@ -566,7 +578,7 @@ test('turning on writes the skill and stores the choice, and only then does a st
   assert.deepEqual(await d.worker.request('kanban.setAgents', { on: false }), {
     on: true,
     problem: null,
-    edited: '~/.claude/skills',
+    edited: ['~/.claude/skills'],
     asked: true,
   })
   assert.equal(readFileSync(file, 'utf8'), edited)
