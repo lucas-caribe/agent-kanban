@@ -983,10 +983,10 @@ export default function activate(
               prompt: text,
             })
           ).terminalId
-          // The host answers when the terminal exists. Orca puts the prompt on the command line that
-          // starts the agent, quoted for the terminal's shell, and never confirms that it took it; it
-          // logs "agent.launch: the prompt did not reach <terminal>" to this plugin's log when its
-          // hand-off fails.
+          // The host answers when the terminal exists. Orca hands the prompt over the way it does for
+          // that agent (on the command line that starts it, or typed into the agent once it is up) and
+          // never confirms that it took it; it logs "agent.launch: the prompt did not reach
+          // <terminal>" to this plugin's log when its hand-off fails.
           started = { surface: 'terminal', why: null, delivery: 'pending', warning: null }
           link = { terminal: terminalId, workspace: t.workspaceId, agent: t.agent }
           named = { terminal: terminalId }
