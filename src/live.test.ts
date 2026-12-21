@@ -705,7 +705,7 @@ test('kanban.sessions records the conversation Orca reports for a terminal sessi
   }
 })
 
-test("Orca's status change records a terminal's conversation on its card with no panel open, once", async () => {
+test("Orca's status change records a terminal's conversation on each card that holds the terminal without one, with no panel open", async () => {
   const open = term(1, { resume: undefined, agent: undefined })
   world([card('web-1', [open, term(2)])], [])
   const rows = {
@@ -742,12 +742,19 @@ test("Orca's status change records a terminal's conversation on its card with no
       ['session', 'web-1', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
     ])
     assert.equal(changes(w), 1)
-    // Once the card holds it, later changes of that terminal read nothing again.
-    world([card('web-1', [{ ...open, resume: 'g-1', agent: 'gemini' }, term(2)])], [])
-    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    // Held with its conversation, the terminal writes nothing again...
+    const held = { ...open, resume: 'g-1', agent: 'gemini' }
+    world([card('web-1', [held, term(2)])], [])
     await w.emit('agent.status.changed', status('t1', 'g-1'))
     await settle(0)
     assert.deepEqual(writes(), [])
+    // ...until the same agent takes on a second card, which the CLI records with no conversation.
+    world([card('web-1', [held, term(2)]), card('web-2', [open])], [])
+    await w.emit('agent.status.changed', status('t1', 'g-1'))
+    await settle(1)
+    assert.deepEqual(writes(), [
+      ['session', 'web-2', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
+    ])
   } finally {
     await w.deactivate()
   }

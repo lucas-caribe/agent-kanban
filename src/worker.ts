@@ -1175,8 +1175,7 @@ export default function activate(
   // that names a terminal and the conversation it runs reads the board of that terminal's workspace
   // (the CLI's rule from its folder). When an active card holds that terminal with no conversation,
   // the workspace's agents.list, which names the agent, gives the fills (fillsOf), written as above.
-  // One change at a time; a terminal and conversation already on a card are not read again.
-  const onCards = new Set<string>()
+  // One change at a time; listOf runs the CLI again only once the board changed.
   let statusFills: Promise<void> = Promise.resolve()
   async function fillFromStatus(e: {
     workspaceId: string | null
@@ -1187,8 +1186,6 @@ export default function activate(
     const { terminalId: terminal, sessionId: resume } = e
     const listId = e.workspaceListId ?? e.workspaceId
     if (!granted('agent:read') || !terminal || !resume || !listId) return
-    const pair = `${terminal}\n${resume}`
-    if (onCards.has(pair)) return
     const { workspaces } = await orca.host.call('workspace.list')
     const w = workspaces.find((x) => x.id === listId)
     const board = w && isLocal(w) ? remember(boardOf(home(), w.path)) : null
@@ -1197,7 +1194,6 @@ export default function activate(
     const held = active
       .flatMap((c) => c.sessions ?? [])
       .filter((s) => s.kind === 'terminal' && s.terminal === terminal)
-    if (held.some((s) => s.resume === resume)) return void onCards.add(pair)
     if (!held.some((s) => !s.resume)) return
     const rows = (await orca.host.call('agents.list', { workspaceId: w.id })).agents
     const listed = workspaces.map((x) => ({ id: x.id, name: x.name, path: x.path }))
