@@ -7,7 +7,9 @@ Add one card per piece of work, then tell the user the ids.
 - No board here (the last line below says so), and no board named to you with --board: run {L} init
   in the root of the repo or workspace (it registers that folder with a new board), then add the
   cards.
-- Project: the repo's folder name, unless {L} list -a shows the board already uses another for it.
+- Project: a short key of 2 to 4 lower-case letters for the repo, which starts each card's id,
+  like a ticket key (vv-12 for veriview, camp-12 for campaign), unless {L} list -a shows the board
+  already uses another for it.
 - Replacing a card: when a new card you add replaces one named to you or added by you in this
   conversation, archive the old one with a pointer to the new: {L} move <old id> archived
   "Replaced by <new id>". Point the cards that name the old id in their deps or parent at the

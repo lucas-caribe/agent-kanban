@@ -769,7 +769,7 @@ test(
       '--repo',
       '--model',
       '--phase',
-      "repo's folder name",
+      '2 to 4 lower-case letters',
       "Title: the work's name",
       'Ref (--ref)',
       'never create them unasked',
@@ -829,7 +829,7 @@ test(
     for (const words of [
       `${launcher} set <id> <field> <value>`,
       `No board here (the last line below says so), and no board named to you with --board: run ${launcher} init in the root of the repo or workspace`,
-      "Project: the repo's folder name",
+      "Project: a short key of 2 to 4 lower-case letters for the repo, which starts each card's id, like a ticket key (vv-12 for veriview, camp-12 for campaign)",
       "Title: the work's name in a few words",
       'add refuses titles over 60',
       'Description: what the work is and why',

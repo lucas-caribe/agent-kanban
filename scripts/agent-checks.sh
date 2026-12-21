@@ -134,15 +134,17 @@ positive() { # name, repo description, first prompt, second prompt
   json=$(cards "$dir")
   n=$(jq '.cards | length' <<<"$json")
   # Every card of turn 1 names the repo it was made in and a model from the card's list, and no
-  # size (the check turns sizes off first), and prime cards ran before the first add.
-  local bad fields primed
+  # size (the check turns sizes off first), its id starts with a project key of 2 to 4 letters (the
+  # board is new, so no project was there to reuse), and prime cards ran before the first add.
+  local bad long fields primed
   bad=$(bad_fields "$name" off <<<"$json")
+  long=$(jq -r '.cards[] | select(.id | test("^[a-z]{2,4}-[0-9]+$") | not) | .id' <<<"$json" | paste -sd, -)
   fields=$(card_fields <<<"$json")
   primed=$(yes_no primed_cards "$log1")
-  if [ "$n" -ge 1 ] && [ -z "$bad" ] && [ "$primed" = yes ]; then
+  if [ "$n" -ge 1 ] && [ -z "$bad" ] && [ -z "$long" ] && [ "$primed" = yes ]; then
     record "$name-fields" ok "prime cards before the first add: yes; $fields"
   else
-    record "$name-fields" fail "repo $name, a model and no size expected; ${bad:+off: $bad; }prime cards before the first add: $primed; $fields"
+    record "$name-fields" fail "repo $name, a model, no size and a project key of 2 to 4 letters expected; ${bad:+off: $bad; }${long:+long key: $long; }prime cards before the first add: $primed; $fields"
   fi
   ask "$dir" "$log2" yes "$4" Bash Skill Read Write Edit
   json=$(cards "$dir")
