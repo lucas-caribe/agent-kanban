@@ -289,6 +289,12 @@ export default function activate(
     if (!places) return
     try {
       if ((await orca.storage.get(AGENTS_KEY)) !== 'on') return
+      // A problem in either folder leaves both alone, as it does for Turn on.
+      const problem = blocked()
+      if (problem) {
+        orca.log(`agent skill: not refreshed: ${problem}`)
+        return
+      }
       installAgents()
     } catch (raw) {
       const e = raw as Failure
@@ -302,6 +308,7 @@ export default function activate(
     const place = skillsPlace(p.dir, skillsAt!, p.create)
     if (place === 'no-parent') return 'skip'
     if (place === 'outside-home') return `${shownPath(p.dir)} is outside your home folder`
+    if (place === 'not-folder') return `${shownPath(p.dir)} or the folder above it is not a folder`
     return skillState(p.dir).kind === 'other'
       ? `something else is at ${shownPath(join(p.dir, 'agent-kanban'))}`
       : null
@@ -1215,9 +1222,16 @@ export default function activate(
       await orca.storage.set(AGENTS_KEY, 'on')
     } else {
       await orca.storage.set(AGENTS_KEY, 'off')
+      // Each folder is tried, whatever happens in the other; the first failure is reported.
+      let failed: unknown = null
       for (const p of places ?? [])
-        if (problemAt(p) === null)
-          orca.log(`agent skill in ${shownPath(p.dir)}: ${removeSkill(p.dir)}`)
+        try {
+          if (problemAt(p) === null)
+            orca.log(`agent skill in ${shownPath(p.dir)}: ${removeSkill(p.dir)}`)
+        } catch (e) {
+          failed ??= e
+        }
+      if (failed) throw failed
     }
     const state = await agents()
     orca.panels.post('kanban.agents.changed', state)

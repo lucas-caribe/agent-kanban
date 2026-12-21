@@ -12,6 +12,7 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -188,14 +189,23 @@ const realOrNull = (p: string): string | null => {
   }
 }
 
+const isFolder = (p: string): boolean => {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
+
 /** Why the skill may not be written under `skills`: its parent (`~/.claude`) is missing and is not
- * one Agent Kanban creates (`no-parent`), or it or the skills folder resolves outside `home`. A
- * missing parent that `create` allows is made inside `home`. */
+ * one Agent Kanban creates (`no-parent`), it or the skills folder resolves outside `home`, or one of
+ * them is there but is not a folder (`not-folder`). A missing parent that `create` allows is made
+ * inside `home`. */
 export function skillsPlace(
   skills: string,
   home: string = homedir(),
   create: boolean = false,
-): 'no-parent' | 'outside-home' | null {
+): 'no-parent' | 'outside-home' | 'not-folder' | null {
   const realHome = realOrNull(home)
   const parent = realOrNull(dirname(skills))
   if (parent === null) {
@@ -207,12 +217,14 @@ export function skillsPlace(
   }
   // The skills folder itself, when it exists, may be a link elsewhere too.
   const realSkills = lstatOrNull(skills) ? realOrNull(skills) : join(parent, basename(skills))
-  return realHome !== null &&
-    within(parent, realHome) &&
-    realSkills !== null &&
-    within(realSkills, realHome)
-    ? null
-    : 'outside-home'
+  if (
+    realHome === null ||
+    !within(parent, realHome) ||
+    realSkills === null ||
+    !within(realSkills, realHome)
+  )
+    return 'outside-home'
+  return isFolder(parent) && (!lstatOrNull(skills) || isFolder(skills)) ? null : 'not-folder'
 }
 
 /** Writes the skill when it is missing, or when the installed copy is unedited and older than `text`
@@ -225,7 +237,15 @@ export function installSkill(
   text: string,
   home: string = homedir(),
   create: boolean = false,
-): 'written' | 'current' | 'newer' | 'edited' | 'other' | 'no-parent' | 'outside-home' {
+):
+  | 'written'
+  | 'current'
+  | 'newer'
+  | 'edited'
+  | 'other'
+  | 'no-parent'
+  | 'outside-home'
+  | 'not-folder' {
   const place = skillsPlace(skills, home, create)
   if (place) return place
   const now = skillState(skills)

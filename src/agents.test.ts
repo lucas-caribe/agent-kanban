@@ -328,15 +328,34 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
     )
     assert.deepEqual(readdirSync(outside), [])
     await b.worker.deactivate()
+    // A start with the choice stored on writes nothing either, in neither folder.
+    const started = await mount(s.cli, s.store, s.skills, chose('on'))
+    assert.deepEqual(readdirSync(outside), [])
+    for (const dir of ['.claude', '.agents'])
+      assert.ok(!existsSync(join(s.home, dir, 'skills', 'agent-kanban')), dir)
+    await started.worker.deactivate()
   }
 
   // A link to a folder that does not exist is never followed to make it.
   const dangling = sandbox('kanban-skill-g-')
   symlinkSync(join(dangling.top, 'nowhere'), join(dangling.home, '.agents'))
-  const g = await mount(dangling.cli, dangling.store, dangling.skills)
+  const g = await mount(dangling.cli, dangling.store, dangling.skills, chose('on'))
   assert.equal(g.state.problem, '~/.agents/skills is outside your home folder')
   assert.ok(!existsSync(join(dangling.top, 'nowhere')))
+  assert.ok(!existsSync(join(dangling.skills, 'agent-kanban')))
   await g.worker.deactivate()
+
+  // A file where ~/.agents should be: a problem, and nothing is written in either folder.
+  const filed = sandbox('kanban-skill-f-')
+  writeFileSync(join(filed.home, '.agents'), 'a file\n')
+  const f = await mount(filed.cli, filed.store, filed.skills, chose('on'))
+  assert.equal(f.state.problem, '~/.agents/skills or the folder above it is not a folder')
+  await assert.rejects(
+    () => f.worker.request('kanban.setAgents', { on: true }),
+    /leaves the skill alone/,
+  )
+  assert.ok(!existsSync(join(filed.skills, 'agent-kanban')))
+  await f.worker.deactivate()
 
   // A link that stays inside the home folder (dotfiles kept in ~/dotfiles) is fine.
   const dot = sandbox('kanban-skill-i-', false)
