@@ -364,17 +364,30 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
   )
   assert.ok(existsSync(join(filed.skills, 'agent-kanban', 'SKILL.md')))
   await f.worker.deactivate()
-  // Read-only, or writable but closed to search: neither can take a new folder.
-  for (const mode of process.getuid?.() === 0 ? [] : [0o555, 0o666]) {
+  // A folder that cannot be written fails at the write, and the other is still written: Turn on
+  // stores the choice once a copy is in place, tells the panels, then reports the failure. Turn off
+  // still tries a folder that holds a copy and cannot be written, and reports that failure too.
+  if (process.getuid?.() !== 0) {
     const locked = sandbox('kanban-skill-r-')
-    mkdirSync(join(locked.home, '.agents'), { mode })
+    mkdirSync(join(locked.home, '.agents'), { mode: 0o555 })
     const r = await mount(locked.cli, locked.store, locked.skills)
-    assert.equal(r.state.gap, `Not written for ${OTHERS}: ~/.agents/skills cannot be written`)
-    assert.equal((await r.worker.request('kanban.setAgents', { on: true })).on, true)
+    await assert.rejects(() => r.worker.request('kanban.setAgents', { on: true }), /EACCES/)
     assert.equal(r.host.data().storage[main.AGENTS_KEY], 'on')
     assert.ok(existsSync(join(locked.skills, 'agent-kanban', 'SKILL.md')))
+    assert.deepEqual(
+      r.worker.posts.filter((p) => p.event === 'kanban.agents.changed').map((p) => p.payload),
+      [{ on: true, problem: null, asked: true }],
+    )
     chmodSync(join(locked.home, '.agents'), 0o755)
     assert.ok(!existsSync(locked.shared))
+    await r.worker.request('kanban.setAgents', { on: true })
+    chmodSync(join(locked.shared, 'agent-kanban'), 0o555)
+    await assert.rejects(() => r.worker.request('kanban.setAgents', { on: false }), /EACCES/)
+    assert.equal(r.host.data().storage[main.AGENTS_KEY], 'off')
+    assert.ok(!existsSync(join(locked.skills, 'agent-kanban')))
+    assert.ok(existsSync(join(locked.shared, 'agent-kanban', 'SKILL.md')))
+    assert.deepEqual((await r.worker.request('kanban.agents')).on, true)
+    chmodSync(join(locked.shared, 'agent-kanban'), 0o755)
     await r.worker.deactivate()
   }
 

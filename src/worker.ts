@@ -317,7 +317,6 @@ export default function activate(
     if (place === 'no-parent') return 'skip'
     if (place === 'outside-home') return `${shownPath(p.dir)} is outside your home folder`
     if (place === 'not-folder') return `${shownPath(p.dir)} or the folder above it is not a folder`
-    if (place === 'read-only') return `${shownPath(p.dir)} cannot be written`
     return skillState(p.dir).kind === 'other'
       ? `something else is at ${shownPath(join(p.dir, 'agent-kanban'))}`
       : null
