@@ -1189,7 +1189,7 @@ test('a new agent is any agent Orca has installed, its default first; the one st
   }
 })
 
-test('when Orca cannot list its installed agents, or its CLI is missing, the new agent is Claude', async () => {
+test('when Orca cannot list its installed agents, lists none, or its CLI is missing, the new agent is Claude', async () => {
   orcaWorld([], 'fail-installed')
   const w = await worker(hostAt())
   const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
@@ -1198,6 +1198,15 @@ test('when Orca cannot list its installed agents, or its CLI is missing, the new
     [`new:claude:${FID}`],
   )
   assert.ok(w.logs.some((l: string) => /installed agents: .*not reachable/.test(l)))
+  // An empty list, or one with no usable id, is Claude too.
+  for (const installed of [[], [{ id: '--json', name: 'Flag' }]]) {
+    orcaWorld([], '', installed)
+    const none: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+    assert.deepEqual(
+      none.targets.map((t: any) => t.key),
+      [`new:claude:${FID}`],
+    )
+  }
   await w.deactivate()
   orcaWorld()
   const bare = await worker(hostAt(), noOrca)

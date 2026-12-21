@@ -787,11 +787,15 @@ export default function activate(
   const chatsNow = async (): Promise<CliAgent[]> =>
     parseAgentList(await orcaRun(['agent', 'list', '--json'], ORCA_TIMEOUTS.listMs))
   /** The agents a new agent can be, as `orca agent installed` lists them; Claude alone when Orca's
-   * CLI is missing or its answer cannot be read, as the host's agent.launch still starts it. */
+   * CLI is missing, its answer cannot be read or it lists none (Orca started without the agents on
+   * its PATH), as the host's agent.launch still starts it in the person's shell. */
   async function installedNow(): Promise<Agent[]> {
     if (!orcaBin()) return [FALLBACK_AGENT]
     try {
-      return parseInstalled(await orcaRun(['agent', 'installed', '--json'], ORCA_TIMEOUTS.listMs))
+      const agents = parseInstalled(
+        await orcaRun(['agent', 'installed', '--json'], ORCA_TIMEOUTS.listMs),
+      )
+      return agents.length ? agents : [FALLBACK_AGENT]
     } catch (raw) {
       orca.log(`installed agents: ${(raw as Failure)?.message ?? raw}`)
       return [FALLBACK_AGENT]
