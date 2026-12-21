@@ -722,22 +722,32 @@ test("Orca's status change records a terminal's conversation on each card that h
     receivedAt: 4,
     ...(sessionId ? { sessionId } : {}),
   })
-  /** The status fills run one after another, after the event: wait for the writes to land. */
-  const settle = async (n: number) => {
-    for (let i = 0; i < 200 && writes().length < n; i++) await new Promise((r) => setTimeout(r, 10))
-    await new Promise((r) => setTimeout(r, 50))
-  }
   // No kanban.list first: the worker has never shown this board.
-  const w = await mountWorker(plugin, { host: host(rows) })
+  const h = host(rows)
+  const w = await mountWorker(plugin, { host: h })
+  let named = 0
+  const emit = async (terminalId: string, sessionId?: string) => {
+    if (sessionId) named++
+    await w.emit('agent.status.changed', status(terminalId, sessionId))
+  }
+  /** The status fills run one after another, after the event, and each change that names a
+   * conversation starts its fill with workspace.list. Settling sends one more, for a terminal no card
+   * holds, and waits for every call: once the last one comes, every earlier fill is done. */
+  const settle = async () => {
+    await emit('t9', 'x-9')
+    for (let i = 0; i < 500 && h.callsOf('workspace.list').length < named; i++)
+      await new Promise((r) => setTimeout(r, 10))
+    assert.equal(h.callsOf('workspace.list').length, named)
+  }
   try {
     // A change that names no conversation, or a terminal no card holds without one, writes nothing.
-    await w.emit('agent.status.changed', status('t1'))
-    await w.emit('agent.status.changed', status('t9', 'x-9'))
-    await w.emit('agent.status.changed', status('t2', 'r2'))
-    await settle(0)
+    await emit('t1')
+    await emit('t9', 'x-9')
+    await emit('t2', 'r2')
+    await settle()
     assert.deepEqual(writes(), [])
-    await w.emit('agent.status.changed', status('t1', 'g-1'))
-    await settle(1)
+    await emit('t1', 'g-1')
+    await settle()
     assert.deepEqual(writes(), [
       ['session', 'web-1', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
     ])
@@ -745,13 +755,13 @@ test("Orca's status change records a terminal's conversation on each card that h
     // Held with its conversation, the terminal writes nothing again...
     const held = { ...open, resume: 'g-1', agent: 'gemini' }
     world([card('web-1', [held, term(2)])], [])
-    await w.emit('agent.status.changed', status('t1', 'g-1'))
-    await settle(0)
+    await emit('t1', 'g-1')
+    await settle()
     assert.deepEqual(writes(), [])
     // ...until the same agent takes on a second card, which the CLI records with no conversation.
     world([card('web-1', [held, term(2)]), card('web-2', [open])], [])
-    await w.emit('agent.status.changed', status('t1', 'g-1'))
-    await settle(1)
+    await emit('t1', 'g-1')
+    await settle()
     assert.deepEqual(writes(), [
       ['session', 'web-2', '--', '--terminal', 't1', '--resume', 'g-1', '--agent', 'gemini'],
     ])
@@ -760,10 +770,13 @@ test("Orca's status change records a terminal's conversation on each card that h
   }
   // Without agent:read nothing is read or recorded.
   world([card('web-1', [open])], [])
-  const blind = await mountWorker(plugin, { host: host(rows, ['workspace:read']) })
+  const bh = host(rows, ['workspace:read'])
+  const blind = await mountWorker(plugin, { host: bh })
   try {
     await blind.emit('agent.status.changed', status('t1', 'g-1'))
-    await settle(0)
+    // Its fill stops before its first call, so it is over once the pending callbacks have run.
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual(bh.callsOf('workspace.list'), [])
     assert.deepEqual(writes(), [])
   } finally {
     await blind.deactivate()
