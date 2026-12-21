@@ -88,6 +88,7 @@ import {
   groupHtml,
   ICON,
   noBoardHtml,
+  agentsOffered,
   noBoardSteps,
   noFollowHtml,
   projectMenuGroups,
@@ -1029,7 +1030,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         ? `Board updated ${friendlyDate(state.updated).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}`
         : ''
       // A failed press shows in the Turn on step while that step is there, not twice.
-      const error = steps && state.agents && !state.agents.on ? '' : state.agentsError
+      const error = steps && agentsOffered(state.agents) ? '' : state.agentsError
       const html = footHtml(updated, listed, state.agents, state.agentsBusy, error)
       const a = document.activeElement
       const active = a?.closest('.foot-switch')

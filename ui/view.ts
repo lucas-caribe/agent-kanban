@@ -720,8 +720,8 @@ function askStepHtml(root: string, numbered: boolean): string {
 }
 
 /** A workspace with no board at or above it. Boards are made by agents, so a local workspace gets
- * steps that lead to asking one: with the skill off, first Turn on (as the setup card's, which this
- * stands in for), then the ask. Otherwise only the ask. */
+ * steps that lead to asking one: while agents are offered (`agentsOffered`), first Turn on (as the
+ * setup card's, which this stands in for), then the ask. Otherwise only the ask. */
 export function noBoardHtml(
   workspace: { name: string; root: string; local: boolean } | null,
   agents: AgentsState | null = null,
@@ -733,7 +733,7 @@ export function noBoardHtml(
   if (!workspace.local)
     return `<div class="empty">${ICON.board}<p class="empty-title">${esc(workspace.name)} is on another host</p><p class="empty-sub">Boards are local only: open a workspace on this machine to see its board.</p></div>`
   const head = `<div class="empty no-board" tabindex="-1">${ICON.board}<p class="empty-title">${esc(workspace.name)} has no board yet</p>`
-  if (!agents || agents.on) return `${head}${askStepHtml(workspace.root, false)}</div>`
+  if (!agents || !agentsOffered(agents)) return `${head}${askStepHtml(workspace.root, false)}</div>`
   const turnOn = agents.problem
     ? `<p class="step-problem">${esc(agents.problem)}</p>`
     : `<button class="btn primary" type="button" data-action="agents-on"${busy ? ' disabled' : ''}>Turn on</button>`
@@ -765,10 +765,16 @@ const SKILL_TIP = [
   '• checks the board before chasing a problem a card may cover',
 ].join('\n')
 
-/** Whether the panel offers to turn agents on: the worker answered, agents do not know about the
- * boards and the person has not chosen yet. */
+/** Whether the panel offers to turn agents on (the Turn on step, or the problem in its place): the
+ * worker answered and agents do not know about the boards. Not when no folder can take the skill
+ * while agents still read a copy Agent Kanban cannot reach: the footer names that copy. */
+export function agentsOffered(agents: AgentsState | null): boolean {
+  return !!agents && !agents.on && !(agents.problem && agents.stranded?.length)
+}
+
+/** Whether the panel shows its setup card: agents are offered and the person has not chosen yet. */
 export function setupShown(agents: AgentsState | null): boolean {
-  return !!agents && !agents.on && !agents.asked
+  return agentsOffered(agents) && !agents?.asked
 }
 
 /** The panel's first-run card that offers the agent skill, near the top. A problem takes the place of

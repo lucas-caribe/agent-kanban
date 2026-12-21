@@ -629,6 +629,24 @@ test('a copy agents still read in a folder Agent Kanban leaves alone is named wi
     asked: false,
   })
   await d.worker.deactivate()
+
+  // A link from Claude Code's folder to the copy in ~/.agents/skills, as skill managers make: its
+  // agents read the copy Agent Kanban keeps, so no line names it, and turning off removes that copy.
+  const s = sandbox('kanban-skill-v-')
+  mkdirSync(s.skills)
+  symlinkSync(join(s.shared, 'agent-kanban'), join(s.skills, 'agent-kanban'))
+  const e = await mount(s.cli, s.store, s.skills, chose('on'))
+  assert.deepEqual(e.state, { on: true, problem: null, asked: true })
+  assert.ok(existsSync(join(s.skills, 'agent-kanban', 'SKILL.md')))
+  assert.deepEqual(await e.worker.request('kanban.setAgents', { on: false }), {
+    on: false,
+    problem: null,
+    gap: `Not written for ${CLAUDE}: ~/.claude/skills/agent-kanban is a symlink`,
+    asked: true,
+  })
+  assert.ok(!existsSync(join(s.shared, 'agent-kanban')))
+  assert.ok(lstatSync(join(s.skills, 'agent-kanban')).isSymbolicLink())
+  await e.worker.deactivate()
 })
 
 test('with no stored choice a start writes nothing under the skills folder, and the panel is told it has not asked', async () => {

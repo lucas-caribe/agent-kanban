@@ -450,7 +450,9 @@ test('the no-board steps stand in for the setup card only on a loaded local work
 })
 
 test('the no-board screen with the skill on, or not yet answered, is only the unnumbered ask step', () => {
-  for (const agents of [{ on: true, problem: null, asked: true }, null]) {
+  // A copy agents still read while no folder can take the skill counts as on: nothing to turn on.
+  const read = { on: false, problem: '<p>', stranded: ['<read>'], asked: false }
+  for (const agents of [{ on: true, problem: null, asked: true }, null, read]) {
     const html = noBoardHtml(bare, agents, false, 'ignored')
     assert.ok(!html.includes('class="steps"') && !html.includes('data-action'))
     assert.ok(!html.includes('role="alert"'))
@@ -857,8 +859,15 @@ test('the setup card is offered only while agents are off and the person has not
     null,
     { on: true, problem: null, asked: false },
     { on: false, problem: null, asked: true },
+    // No folder can take the skill, and agents still read a copy the footer names.
+    { on: false, problem: '<p>', stranded: ['<read>'], asked: false },
   ])
     assert.equal(setupHtml(hidden, false, ''), '')
+  // With a copy out of reach and a folder that can take the skill, Turn on is still offered.
+  assert.match(
+    setupHtml({ on: false, problem: null, stranded: ['<read>'], asked: false }, false, ''),
+    /data-action="agents-on">Turn on/,
+  )
 })
 
 test('the setup card shows a problem in place of Turn on, waits while a write runs, and shows a failed press, which the footer then leaves out', () => {

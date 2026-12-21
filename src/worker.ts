@@ -47,7 +47,7 @@ import {
   launcherPath,
   removeSkill,
   skillFolder,
-  skillFound,
+  skillAt,
   skillsDirsOf,
   skillsPlace,
   skillState,
@@ -337,15 +337,19 @@ export default function activate(
    * and agents still find Agent Kanban's skill there, the line that says so (`stranded`): Agent
    * Kanban neither updates nor removes that copy. */
   type Folder = { p: SkillsDir; problem: string | null; stranded: string | null }
-  /** The skills folders, leaving out those whose agent has not made their parent. */
+  /** The skills folders, leaving out those whose agent has not made their parent, and those whose
+   * skill path links to the copy of a folder that takes the skill: their agents read that copy. */
   function folders(): Folder[] {
-    return (places ?? []).flatMap((p) => {
+    const all = (places ?? []).flatMap((p) => {
       const problem = problemAt(p)
-      if (problem === 'skip') return []
-      const at = shownPath(skillFolder(p.dir))
+      return problem === 'skip' ? [] : [{ p, problem, at: skillAt(p.dir) }]
+    })
+    const kept = new Set(all.flatMap((f) => (!f.problem && f.at ? [f.at] : [])))
+    return all.flatMap(({ p, problem, at }) => {
+      if (problem && at && kept.has(at)) return []
       const stranded =
-        problem && skillFound(p.dir)
-          ? `The skill in ${at} is still read by ${p.who}, but Agent Kanban cannot update or remove it: ${problem}. Delete that folder to remove it.`
+        problem && at
+          ? `The skill in ${shownPath(skillFolder(p.dir))} is still read by ${p.who}, but Agent Kanban cannot update or remove it: ${problem}. Delete that folder to remove it.`
           : null
       return [{ p, problem, stranded }]
     })

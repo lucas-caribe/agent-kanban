@@ -186,14 +186,18 @@ export function skillState(skills: string): SkillState {
     : { kind: 'ours', ...marker, text }
 }
 
-/** Whether agents that read `skills` find Agent Kanban's skill there, following every link: also a
- * copy in a folder Agent Kanban does not write. Only reads. */
-export function skillFound(skills: string): boolean {
-  const file = join(skillFolder(skills), 'SKILL.md')
+/** Where agents that read `skills` find Agent Kanban's skill, following every link: the real path
+ * of its folder, also for a copy in a folder Agent Kanban does not write; null when they find none.
+ * Only reads. */
+export function skillAt(skills: string): string | null {
+  const folder = skillFolder(skills)
+  const file = join(folder, 'SKILL.md')
   try {
     return statSync(file).isFile() && markerOf(readFileSync(file, 'utf8')) !== null
+      ? realpathSync(folder)
+      : null
   } catch {
-    return false
+    return null
   }
 }
 
