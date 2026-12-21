@@ -504,16 +504,40 @@ test('turning on writes the skill and stores the choice, and only then does a st
   assert.equal(readFileSync(file, 'utf8'), current)
   await b.worker.deactivate()
 
-  // An edited copy is kept even while the choice is on, and the panel is told where it is, since
-  // turning off deletes it too.
+  // An edited copy is kept even while the choice is on, and the panel is told where it is.
   const edited = `${bodyOf(marked(bodyOf(current), SKILL_VERSION - 1))}Mine.\n<!-- agent-kanban-skill ${SKILL_VERSION - 1} ${'0'.repeat(16)} -->\n`
   writeFileSync(file, edited)
   const c = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), edited)
   assert.equal(c.state.edited, '~/.claude/skills')
-  assert.equal((await c.worker.request('kanban.setAgents', { on: false })).edited, undefined)
-  assert.ok(!existsSync(file))
   await c.worker.deactivate()
+
+  // Turning off checks for an edited copy at the press, even one edited after the panel read the
+  // state: it changes nothing, posts nothing and names the copy, and deletes it only with discard.
+  writeFileSync(file, current)
+  const d = await mount(cli, store, skills, chose('on'))
+  assert.equal(d.state.edited, undefined)
+  writeFileSync(file, edited)
+  assert.deepEqual(await d.worker.request('kanban.setAgents', { on: false }), {
+    on: true,
+    problem: null,
+    edited: '~/.claude/skills',
+    asked: true,
+  })
+  assert.equal(readFileSync(file, 'utf8'), edited)
+  assert.equal(d.host.data().storage[main.AGENTS_KEY], 'on')
+  assert.deepEqual(
+    d.worker.posts.filter((p) => p.event === 'kanban.agents.changed'),
+    [],
+  )
+  assert.deepEqual(await d.worker.request('kanban.setAgents', { on: false, discard: true }), {
+    on: false,
+    problem: null,
+    asked: true,
+  })
+  assert.ok(!existsSync(file))
+  assert.equal(d.host.data().storage[main.AGENTS_KEY], 'off')
+  await d.worker.deactivate()
 })
 
 test('every kanban.setAgents answer is also posted as kanban.agents.changed, and a refused one posts nothing', async () => {

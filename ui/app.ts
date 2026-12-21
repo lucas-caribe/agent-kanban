@@ -1039,8 +1039,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       // footer asks first.
       const keepIt = foot.querySelector<HTMLButtonElement>('[data-action="agents-off-cancel"]')
       const btn = foot.querySelector<HTMLButtonElement>('.foot-switch')
-      if (keepIt && onSwitch) keepIt.focus({ preventScroll: true })
-      else if (!keepIt) {
+      if (keepIt && (onSwitch || footFocusPending)) {
+        footFocusPending = false
+        keepIt.focus({ preventScroll: true })
+      } else if (!keepIt) {
         const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
         footFocusPending = keep.pending
         if (keep.focus) btn?.focus({ preventScroll: true })
@@ -1277,12 +1279,13 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'dismiss':
         state.error = ''
         return render()
-      // Turning off deletes an edited copy too: the footer asks first.
+      // Turning off with an edited copy changes nothing and the footer asks; Turn off there discards
+      // it.
       case 'agents-off':
-        return state.agents?.edited ? store.askAgentsOff(true) : void store.setAgents(false)
       case 'agents-on':
-      case 'agents-off-confirm':
         return void store.setAgents(t.dataset.action === 'agents-on')
+      case 'agents-off-confirm':
+        return void store.setAgents(false, true)
       case 'agents-off-cancel':
         return store.askAgentsOff(false)
       case 'agents-later':

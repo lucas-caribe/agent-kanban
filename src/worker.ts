@@ -1236,9 +1236,12 @@ export default function activate(
   // so a write that failed everywhere leaves the person unasked. Turning off stores `off` and deletes
   // only Agent Kanban's skill folder from each folder that can take it (one where something else
   // stands at the path has nothing of ours to delete); a start never writes under the skills folders
-  // after that. Each folder is tried whatever happens in the other, and the first failure is
-  // reported once the panels have the state it left.
-  orca.panels.handle('kanban.setAgents', async ({ on }) => {
+  // after that. An edited copy is deleted only with `discard`: without it, turning off answers the
+  // state as it is, naming the edited copy, so the panel asks first; the check is made here, at the
+  // press, since the file may have changed after the panel last read the state. Each folder is tried
+  // whatever happens in the other, and the first failure is reported once the panels have the state
+  // it left.
+  orca.panels.handle('kanban.setAgents', async ({ on, discard }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
     let failed: unknown = null
@@ -1248,6 +1251,8 @@ export default function activate(
       failed = installAgents()
       if ((await agents()).on) await orca.storage.set(AGENTS_KEY, 'on')
     } else {
+      const now = await agents()
+      if (now.edited && discard !== true) return now
       await orca.storage.set(AGENTS_KEY, 'off')
       for (const p of usable())
         try {

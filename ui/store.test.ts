@@ -1158,13 +1158,16 @@ test('a bound store follows its own poll onto the board its root has now, and st
 test('agents: the state comes from the worker; Remove and Add go one at a time and a failure is kept for the footer', async () => {
   const calls: unknown[] = []
   let fail = false
+  let edited = false
   const api: Api = {
     request: async (name: string, input?: unknown) => {
       calls.push([name, input])
       if (fail) throw new Error('EACCES')
-      return name === 'kanban.agents'
-        ? { on: true, problem: null, asked: true }
-        : { on: (input as { on: boolean }).on, problem: null, asked: true }
+      const { on, discard } = (input ?? {}) as { on: boolean; discard?: boolean }
+      if (name === 'kanban.agents') return { on: true, problem: null, asked: true }
+      return edited && !on && !discard
+        ? { on: true, problem: null, edited: '~/.claude/skills', asked: true }
+        : { on, problem: null, asked: true }
     },
   }
   const store = createStore(api)
@@ -1179,18 +1182,35 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
     ['kanban.agents', undefined],
     ['kanban.setAgents', { on: false }],
   ])
-  // The footer's question before turning off an edited copy ends with any press.
-  store.askAgentsOff(true)
+  // A Remove the worker answers with an edited copy changed nothing: the footer asks. Keep it ends
+  // the question, and Turn off sends the Remove again with discard.
+  edited = true
+  await store.setAgents(false)
   assert.equal(store.state.agentsAsk, true)
   store.askAgentsOff(false)
   assert.equal(store.state.agentsAsk, false)
-  store.askAgentsOff(true)
+  await store.setAgents(false)
+  await store.setAgents(false, true)
+  assert.equal(store.state.agentsAsk, false)
+  assert.deepEqual(calls.slice(-3), [
+    ['kanban.setAgents', { on: false }],
+    ['kanban.setAgents', { on: false }],
+    ['kanban.setAgents', { on: false, discard: true }],
+  ])
+  await store.setAgents(false)
+  assert.equal(store.state.agentsAsk, true)
   fail = true
   await store.setAgents(true)
   assert.equal(store.state.agentsAsk, false)
   assert.equal(store.state.agentsError, 'EACCES')
   assert.equal(store.state.agentsBusy, false)
-  assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })
+  // A failed press keeps the last answer.
+  assert.deepEqual(store.state.agents, {
+    on: true,
+    problem: null,
+    edited: '~/.claude/skills',
+    asked: true,
+  })
 })
 
 test('agents: a slow read started before an Add or Remove does not undo its answer', async () => {

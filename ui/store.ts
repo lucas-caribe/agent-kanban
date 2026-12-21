@@ -746,8 +746,9 @@ export function createStore(
       state.agentsAsk = ask
       emit()
     },
-    /** Add (`on`) or Remove the skill that tells agents about the boards; one at a time. */
-    async setAgents(on: boolean): Promise<void> {
+    /** Add (`on`) or Remove the skill that tells agents about the boards; one at a time. A Remove
+     * that finds an edited copy changes nothing, and the footer asks; `discard` removes it anyway. */
+    async setAgents(on: boolean, discard: boolean = false): Promise<void> {
       if (state.agentsBusy) return
       agentsSeq++
       state.agentsBusy = true
@@ -755,7 +756,12 @@ export function createStore(
       state.agentsError = ''
       emit()
       try {
-        state.agents = (await api.request('kanban.setAgents', { on })) as AgentsState
+        const got = (await api.request(
+          'kanban.setAgents',
+          discard ? { on, discard } : { on },
+        )) as AgentsState
+        state.agents = got
+        state.agentsAsk = !on && !discard && !!got.edited
       } catch (e) {
         state.agentsError = message(e)
       } finally {
