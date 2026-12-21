@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.11.0...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* Sort and filter the board's cards ([#107](https://github.com/lucas-caribe/agent-kanban/issues/107)) ([b495519](https://github.com/lucas-caribe/agent-kanban/commit/b49551954940b9902ef056622e4a6a4823f7bc7f))
+
+
+### Bug Fixes
+
+* Keep focus on the search field after Clear search ([#109](https://github.com/lucas-caribe/agent-kanban/issues/109)) ([3f0a3f2](https://github.com/lucas-caribe/agent-kanban/commit/3f0a3f2443fc5047aebef2e0fcaa5fd4adcaea8d))
+
 ## [0.11.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.10.0...v0.11.0) (2026-12-20)
 
 
