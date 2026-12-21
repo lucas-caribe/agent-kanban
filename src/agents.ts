@@ -201,7 +201,8 @@ const isFolder = (p: string): boolean => {
 
 const writable = (p: string): boolean => {
   try {
-    accessSync(p, constants.W_OK)
+    // Making or removing an entry in a folder takes both.
+    accessSync(p, constants.W_OK | constants.X_OK)
     return true
   } catch {
     return false

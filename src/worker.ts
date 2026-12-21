@@ -350,7 +350,7 @@ export default function activate(
       on,
       problem: null,
       asked,
-      ...(left ? { gap: `${left.p.who} won't find it: ${left.problem}` } : {}),
+      ...(left ? { gap: `Not written for ${left.p.who}: ${left.problem}` } : {}),
     }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */

@@ -790,13 +790,13 @@ test('the panel footer says whether agents know about the boards, with a switch,
   const gap = footHtml(
     '',
     true,
-    { on: true, problem: null, gap: "Claude Code won't find it: <x>", asked: true },
+    { on: true, problem: null, gap: 'Not written for Claude Code: <x>', asked: true },
     false,
     '',
   )
   assert.match(
     gap,
-    /aria-checked="true"[^>]*data-action="agents-off"[^>]*><\/button><\/div><p class="foot-gap">Claude Code won&#39;t find it: &lt;x&gt;<\/p>$/,
+    /aria-checked="true"[^>]*data-action="agents-off"[^>]*><\/button><\/div><p class="foot-gap">Not written for Claude Code: &lt;x&gt;<\/p>$/,
   )
   // Until the worker answers there is no agents line.
   assert.equal(footHtml('', true, null, false, ''), '')

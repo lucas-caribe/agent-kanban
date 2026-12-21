@@ -1571,7 +1571,7 @@ export function renderPages(cssUrl: string): Page[] {
             agents: {
               on: true,
               problem: null,
-              gap: "Codex, Gemini CLI and other agents won't find it: something else is at ~/.agents/skills/agent-kanban",
+              gap: 'Not written for Codex, Gemini CLI and other agents: something else is at ~/.agents/skills/agent-kanban',
               asked: true,
             },
           },

@@ -321,7 +321,7 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
     symlinkSync(outside, join(s.home, link))
     const top = link.split('/')[0]
     const [other, who] = top === '.claude' ? [s.shared, CLAUDE] : [s.skills, OTHERS]
-    const gap = `${who} won't find it: ~/${top}/skills is outside your home folder`
+    const gap = `Not written for ${who}: ~/${top}/skills is outside your home folder`
     const b = await mount(s.cli, s.store, s.skills)
     assert.deepEqual(b.state, { on: false, problem: null, gap, asked: false })
     assert.deepEqual(await b.worker.request('kanban.setAgents', { on: true }), {
@@ -345,7 +345,10 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
   const dangling = sandbox('kanban-skill-g-')
   symlinkSync(join(dangling.top, 'nowhere'), join(dangling.home, '.agents'))
   const g = await mount(dangling.cli, dangling.store, dangling.skills, chose('on'))
-  assert.equal(g.state.gap, `${OTHERS} won't find it: ~/.agents/skills is outside your home folder`)
+  assert.equal(
+    g.state.gap,
+    `Not written for ${OTHERS}: ~/.agents/skills is outside your home folder`,
+  )
   assert.ok(!existsSync(join(dangling.top, 'nowhere')))
   assert.ok(existsSync(join(dangling.skills, 'agent-kanban', 'SKILL.md')))
   await g.worker.deactivate()
@@ -357,20 +360,21 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
   const f = await mount(filed.cli, filed.store, filed.skills, chose('on'))
   assert.equal(
     f.state.gap,
-    `${OTHERS} won't find it: ~/.agents/skills or the folder above it is not a folder`,
+    `Not written for ${OTHERS}: ~/.agents/skills or the folder above it is not a folder`,
   )
   assert.ok(existsSync(join(filed.skills, 'agent-kanban', 'SKILL.md')))
   await f.worker.deactivate()
-  if (process.getuid?.() !== 0) {
+  // Read-only, or writable but closed to search: neither can take a new folder.
+  for (const mode of process.getuid?.() === 0 ? [] : [0o555, 0o666]) {
     const locked = sandbox('kanban-skill-r-')
-    mkdirSync(join(locked.home, '.agents'), { mode: 0o555 })
+    mkdirSync(join(locked.home, '.agents'), { mode })
     const r = await mount(locked.cli, locked.store, locked.skills)
-    assert.equal(r.state.gap, `${OTHERS} won't find it: ~/.agents/skills cannot be written`)
+    assert.equal(r.state.gap, `Not written for ${OTHERS}: ~/.agents/skills cannot be written`)
     assert.equal((await r.worker.request('kanban.setAgents', { on: true })).on, true)
     assert.equal(r.host.data().storage[main.AGENTS_KEY], 'on')
     assert.ok(existsSync(join(locked.skills, 'agent-kanban', 'SKILL.md')))
-    assert.ok(!existsSync(locked.shared))
     chmodSync(join(locked.home, '.agents'), 0o755)
+    assert.ok(!existsSync(locked.shared))
     await r.worker.deactivate()
   }
 
@@ -402,7 +406,7 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
 
 test("a symlink or a skill Agent Kanban did not write at the skill's path is never followed, written over or removed", async () => {
   const { top, home, store, skills, shared, cli } = sandbox('kanban-skill-l-')
-  const gap = `${CLAUDE} won't find it: something else is at ~/.claude/skills/agent-kanban`
+  const gap = `Not written for ${CLAUDE}: something else is at ~/.claude/skills/agent-kanban`
 
   // The skill folder is a symlink: nothing is written through it.
   const target = join(home, 'target')
@@ -607,7 +611,7 @@ test("with something else in one folder, the other folder's copy shows as on, is
   writeFileSync(ours, current)
   mkdirSync(join(p.shared, 'agent-kanban'), { recursive: true })
   writeFileSync(join(p.shared, 'agent-kanban', 'SKILL.md'), 'another tool\n')
-  const gap = `${OTHERS} won't find it: something else is at ~/.agents/skills/agent-kanban`
+  const gap = `Not written for ${OTHERS}: something else is at ~/.agents/skills/agent-kanban`
   const a = await mount(p.cli, p.store, p.skills)
   assert.deepEqual(a.state, { on: true, problem: null, gap, asked: false })
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: false }), {
