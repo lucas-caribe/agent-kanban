@@ -72,7 +72,13 @@ function stubCli(dir: string, name: string = 'kanban'): string {
   return file
 }
 
-type AgentsState = { on: boolean; problem: string | null; gap?: string; asked: boolean }
+type AgentsState = {
+  on: boolean
+  problem: string | null
+  gap?: string
+  edited?: string
+  asked: boolean
+}
 /** The agents of each skills folder, as the panel names them when one is left out. */
 const CLAUDE = 'Claude Code'
 const OTHERS = 'Codex, Gemini CLI and other agents'
@@ -287,7 +293,7 @@ test('an unedited skill is replaced when older or naming another launcher; a new
     writeFileSync(file, edited)
     const e = await mount(cli, other, skills, chose('on'))
     assert.equal(readFileSync(file, 'utf8'), edited)
-    assert.deepEqual(e.state, { on: true, problem: null, asked: true })
+    assert.deepEqual(e.state, { on: true, problem: null, edited: '~/.claude/skills', asked: true })
     await e.worker.deactivate()
     assert.equal(installSkill(skills, skillText(launcherPath(other))), 'edited')
   }
@@ -498,11 +504,15 @@ test('turning on writes the skill and stores the choice, and only then does a st
   assert.equal(readFileSync(file, 'utf8'), current)
   await b.worker.deactivate()
 
-  // An edited copy is kept even while the choice is on.
+  // An edited copy is kept even while the choice is on, and the panel is told where it is, since
+  // turning off deletes it too.
   const edited = `${bodyOf(marked(bodyOf(current), SKILL_VERSION - 1))}Mine.\n<!-- agent-kanban-skill ${SKILL_VERSION - 1} ${'0'.repeat(16)} -->\n`
   writeFileSync(file, edited)
   const c = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), edited)
+  assert.equal(c.state.edited, '~/.claude/skills')
+  assert.equal((await c.worker.request('kanban.setAgents', { on: false })).edited, undefined)
+  assert.ok(!existsSync(file))
   await c.worker.deactivate()
 })
 

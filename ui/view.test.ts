@@ -798,6 +798,17 @@ test('the panel footer says whether agents know about the boards, with a switch,
     gap,
     /aria-checked="true"[^>]*data-action="agents-off"[^>]*><\/button><\/div><p class="foot-gap">Not written for Claude Code: &lt;x&gt;<\/p>$/,
   )
+  // A press on the switch that found an edited copy: the footer asks before turning off.
+  const edited = { on: true, problem: null, edited: '~/.claude/skills', asked: true }
+  const ask = footHtml('', true, edited, false, '', true)
+  assert.match(
+    ask,
+    /data-action="agents-off"[^>]*><\/button><\/div><div class="foot-ask" role="alert"><p class="foot-ask-text">You edited the skill in ~\/\.claude\/skills\. Turning it off deletes your changes\.<\/p><div class="foot-ask-actions"><button class="btn ghost" type="button" data-action="agents-off-cancel">Keep it<\/button><button class="btn primary" type="button" data-action="agents-off-confirm">Turn off<\/button><\/div><\/div>$/,
+  )
+  assert.ok(!/foot-ask/.test(footHtml('', true, edited, false, '')))
+  assert.ok(
+    !/foot-ask/.test(footHtml('', true, { on: true, problem: null, asked: true }, false, '', true)),
+  )
   // Until the worker answers there is no agents line.
   assert.equal(footHtml('', true, null, false, ''), '')
 })

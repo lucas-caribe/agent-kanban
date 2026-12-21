@@ -100,6 +100,8 @@ export type State = {
   agents: AgentsState | null
   /** Add or Remove is out. */
   agentsBusy: boolean
+  /** The footer asks before turning off, since a copy was edited. */
+  agentsAsk: boolean
   /** Why the last Add or Remove, or the read of the state, failed. */
   agentsError: string
   /** What Orca says of the sessions on the board's cards now (`kanban.sessions`). */
@@ -208,6 +210,7 @@ export function createStore(
     sent: null,
     agents: null,
     agentsBusy: false,
+    agentsAsk: false,
     agentsError: '',
     live: NO_LIVE,
     resuming: null,
@@ -738,11 +741,17 @@ export function createStore(
       state.agentsError = ''
       emit()
     },
+    /** The footer's question before turning off an edited copy: shown (`ask`) or gone. */
+    askAgentsOff(ask: boolean): void {
+      state.agentsAsk = ask
+      emit()
+    },
     /** Add (`on`) or Remove the skill that tells agents about the boards; one at a time. */
     async setAgents(on: boolean): Promise<void> {
       if (state.agentsBusy) return
       agentsSeq++
       state.agentsBusy = true
+      state.agentsAsk = false
       state.agentsError = ''
       emit()
       try {

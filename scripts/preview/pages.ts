@@ -685,7 +685,7 @@ export function builders(cssUrl: string) {
     focus?: Focus
     live?: LiveSessions
     /** The footer's agents line, when not on and idle: the skill's state, a write running, its error. */
-    foot?: { agents?: AgentsState; busy?: boolean; error?: string }
+    foot?: { agents?: AgentsState; busy?: boolean; error?: string; ask?: boolean }
   }) => {
     const { cards: all = cards, board = true } = load
     const noBoard = all !== null && !board
@@ -761,6 +761,7 @@ export function builders(cssUrl: string) {
         foot.busy ?? false,
         // The Turn on step shows a failed press, so the footer leaves it out.
         noBoard && !(foot.agents ?? agents).on ? '' : (foot.error ?? ''),
+        foot.ask ?? false,
       ),
     )
     if (detail) {
@@ -1574,6 +1575,18 @@ export function renderPages(cssUrl: string): Page[] {
               gap: 'Not written for Codex, Gemini CLI and other agents: something else is at ~/.agents/skills/agent-kanban',
               asked: true,
             },
+          },
+        }),
+      ),
+      page(
+        'sidebar-foot-ask',
+        360,
+        640,
+        'class="foot-ask"',
+        sidebar({
+          foot: {
+            agents: { on: true, problem: null, edited: '~/.claude/skills', asked: true },
+            ask: true,
           },
         }),
       ),

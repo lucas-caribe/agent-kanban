@@ -1179,8 +1179,15 @@ test('agents: the state comes from the worker; Remove and Add go one at a time a
     ['kanban.agents', undefined],
     ['kanban.setAgents', { on: false }],
   ])
+  // The footer's question before turning off an edited copy ends with any press.
+  store.askAgentsOff(true)
+  assert.equal(store.state.agentsAsk, true)
+  store.askAgentsOff(false)
+  assert.equal(store.state.agentsAsk, false)
+  store.askAgentsOff(true)
   fail = true
   await store.setAgents(true)
+  assert.equal(store.state.agentsAsk, false)
   assert.equal(store.state.agentsError, 'EACCES')
   assert.equal(store.state.agentsBusy, false)
   assert.deepEqual(store.state.agents, { on: false, problem: null, asked: true })

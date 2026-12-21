@@ -336,7 +336,8 @@ export default function activate(
   }
   /** Whether agents know about the boards: Agent Kanban's skill is in a folder that can take it (a
    * stored `on` writes it to each on every start). `problem` when no folder can take it; `gap`
-   * names the agents of a folder left out while another takes it. */
+   * names the agents of a folder left out while another takes it; `edited` names the folder of an
+   * edited copy, which the panel asks about before turning off. */
   async function agents(): Promise<AgentsState> {
     await agentsReady
     const choice = await orca.storage.get(AGENTS_KEY)
@@ -344,13 +345,16 @@ export default function activate(
     const all = folders()
     const ok = all.filter((f) => !f.problem)
     const left = all.find((f) => f.problem)
-    const on = ok.some((f) => skillState(f.p.dir).kind === 'ours')
+    const states = ok.map((f) => ({ dir: f.p.dir, now: skillState(f.p.dir) }))
+    const on = states.some((s) => s.now.kind === 'ours')
     if (!ok.length) return { on, problem: left?.problem ?? 'no skills folder', asked }
+    const edited = states.find((s) => s.now.kind === 'ours' && s.now.edited)
     return {
       on,
       problem: null,
       asked,
       ...(left ? { gap: `Not written for ${left.p.who}: ${left.problem}` } : {}),
+      ...(edited ? { edited: shownPath(edited.dir) } : {}),
     }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */

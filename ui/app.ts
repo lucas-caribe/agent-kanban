@@ -1021,22 +1021,30 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         : ''
       // A failed press shows in the Turn on step while that step is there, not twice.
       const error = steps && state.agents && !state.agents.on ? '' : state.agentsError
-      const html = footHtml(updated, listed, state.agents, state.agentsBusy, error)
+      const html = footHtml(updated, listed, state.agents, state.agentsBusy, error, state.agentsAsk)
       const a = document.activeElement
-      const active = a?.closest('.foot-switch')
-        ? 'button'
-        : !a || a === document.body
-          ? 'body'
-          : 'other'
+      const onSwitch = !!a?.closest('.foot-switch')
+      // A press in the question counts as one on the switch, which the answer brings back.
+      const active =
+        onSwitch || a?.closest('.foot-ask')
+          ? 'button'
+          : !a || a === document.body
+            ? 'body'
+            : 'other'
       if (foot.dataset.html !== html) {
         foot.innerHTML = html
         foot.dataset.html = html
       }
-      // A press on the switch repaints it; focus goes to its replacement.
+      // A press on the switch repaints it; focus goes to its replacement, or to Keep it when the
+      // footer asks first.
+      const keepIt = foot.querySelector<HTMLButtonElement>('[data-action="agents-off-cancel"]')
       const btn = foot.querySelector<HTMLButtonElement>('.foot-switch')
-      const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
-      footFocusPending = keep.pending
-      if (keep.focus) btn?.focus({ preventScroll: true })
+      if (keepIt && onSwitch) keepIt.focus({ preventScroll: true })
+      else if (!keepIt) {
+        const keep = footFocus(btn ? active : 'other', footFocusPending, !!btn && !btn.disabled)
+        footFocusPending = keep.pending
+        if (keep.focus) btn?.focus({ preventScroll: true })
+      }
     }
   }
 
@@ -1269,9 +1277,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'dismiss':
         state.error = ''
         return render()
+      // Turning off deletes an edited copy too: the footer asks first.
       case 'agents-off':
+        return state.agents?.edited ? store.askAgentsOff(true) : void store.setAgents(false)
       case 'agents-on':
+      case 'agents-off-confirm':
         return void store.setAgents(t.dataset.action === 'agents-on')
+      case 'agents-off-cancel':
+        return store.askAgentsOff(false)
       case 'agents-later':
         return void store.setAgents(false)
       case 'retry':
