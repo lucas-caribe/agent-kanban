@@ -1464,6 +1464,20 @@ html:has(.surface-sidebar) {
   background: var(--hover);
 }
 
+.link-btn[aria-busy='true'] {
+  position: relative;
+}
+
+.link-btn[aria-busy='true'] .link-label {
+  visibility: hidden;
+}
+
+.link-btn[aria-busy='true'] .spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
 .error {
   display: flex;
   align-items: flex-start;
