@@ -788,8 +788,10 @@ const SKILL_NOTE = 'Send to agent and the kanban CLI still work without it.'
 
 /** The panel's footer, at the bottom of the panel: when the board was updated, only while cards
  * are listed (`listed`), then whether agents know about the boards (Agent Kanban's agent skill),
- * with a switch that adds or removes the skill, in every state, and below it the agents left out of
- * it, if any. Nothing for the agents line until the worker answers. */
+ * with a switch that adds or removes the skill, in every state, and below it each copy agents still
+ * read that the switch cannot reach and the agents left out, if any. With no switch, the first such
+ * copy takes the agents line's place, since agents do know about the boards then. Nothing for the
+ * agents line until the worker answers. */
 export function footHtml(
   updated: string,
   listed: boolean,
@@ -800,9 +802,13 @@ export function footHtml(
   const parts = updated && listed ? [`<div class="foot-time">${esc(updated)}</div>`] : []
   const failed =
     error && !setupShown(agents) ? `<p class="foot-error" role="alert">${esc(error)}</p>` : ''
+  const lines = (texts: string[]) => texts.map((t) => `<p class="foot-gap">${esc(t)}</p>`)
+  const gap = agents?.gap ? [agents.gap] : []
   if (agents?.problem) {
+    const [read, ...more] = agents.stranded ?? []
     parts.push(
-      `<div class="foot-agents is-off" title="Agent Kanban writes its skill only in ${SKILLS_DIRS.join(' and ')}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">Agents don't know about your boards: ${esc(agents.problem)}</span></div>`,
+      `<div class="foot-agents is-off" title="Agent Kanban writes its skill only in ${SKILLS_DIRS.join(' and ')}, inside your home folder, and never over something else">${ICON.agent}<span class="foot-agents-text">${read !== undefined ? esc(read) : `Agents don't know about your boards: ${esc(agents.problem)}`}</span></div>`,
+      ...lines([...more, ...gap]),
     )
   } else if (agents) {
     const [text, action, tip] = agents.on
@@ -819,7 +825,7 @@ export function footHtml(
     parts.push(
       `<div class="foot-agents${agents.on ? '' : ' is-off'}">${ICON.agent}<span class="foot-agents-text" id="foot-agents-text" title="${esc(agents.on ? SKILL_TIP : `${SKILL_TIP}\n\n${SKILL_NOTE}`)}">${text}</span><button class="switch foot-switch" type="button" role="switch" aria-checked="${agents.on}" aria-labelledby="foot-agents-text" data-action="${action}" title="${esc(tip)}"${busy ? ' disabled' : ''}></button></div>`,
     )
-    if (agents.gap) parts.push(`<p class="foot-gap">${esc(agents.gap)}</p>`)
+    parts.push(...lines([...(agents.stranded ?? []), ...gap]))
   }
   return parts.join('') + failed
 }

@@ -186,6 +186,17 @@ export function skillState(skills: string): SkillState {
     : { kind: 'ours', ...marker, text }
 }
 
+/** Whether agents that read `skills` find Agent Kanban's skill there, following every link: also a
+ * copy in a folder Agent Kanban does not write. Only reads. */
+export function skillFound(skills: string): boolean {
+  const file = join(skillFolder(skills), 'SKILL.md')
+  try {
+    return statSync(file).isFile() && markerOf(readFileSync(file, 'utf8')) !== null
+  } catch {
+    return false
+  }
+}
+
 /** Whether `p` is `home` or inside it. */
 const within = (p: string, home: string): boolean =>
   p === home || p.startsWith(home.endsWith(sep) ? home : home + sep)

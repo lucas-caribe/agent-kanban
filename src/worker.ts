@@ -46,6 +46,8 @@ import {
   installSkill,
   launcherPath,
   removeSkill,
+  skillFolder,
+  skillFound,
   skillsDirsOf,
   skillsPlace,
   skillState,
@@ -327,18 +329,29 @@ export default function activate(
     if (place === 'no-parent') return 'skip'
     if (place === 'outside-home') return `${shownPath(p.dir)} is outside your home folder`
     if (place === 'not-folder') return `${shownPath(p.dir)} or the folder above it is not a folder`
-    return skillState(p.dir).kind === 'other'
-      ? `something else is at ${shownPath(join(p.dir, 'agent-kanban'))}`
-      : null
+    const now = skillState(p.dir)
+    // Its reason starts with the path, which shows with the home folder as `~`.
+    return now.kind === 'other' ? shownPath(now.why) : null
   }
-  /** The skills folders with what stands in the way in each (null for nothing), leaving out those
-   * whose agent has not made their parent. */
-  function folders(): { p: SkillsDir; problem: string | null }[] {
+  /** A skills folder, with what stands in the way in it (null for nothing) and, when something does
+   * and agents still find Agent Kanban's skill there, the line that says so (`stranded`): Agent
+   * Kanban neither updates nor removes that copy. */
+  type Folder = { p: SkillsDir; problem: string | null; stranded: string | null }
+  /** The skills folders, leaving out those whose agent has not made their parent. */
+  function folders(): Folder[] {
     return (places ?? []).flatMap((p) => {
       const problem = problemAt(p)
-      return problem === 'skip' ? [] : [{ p, problem }]
+      if (problem === 'skip') return []
+      const at = shownPath(skillFolder(p.dir))
+      const stranded =
+        problem && skillFound(p.dir)
+          ? `The skill in ${at} is still read by ${p.who}, but Agent Kanban cannot update or remove it: ${problem}. Delete that folder to remove it.`
+          : null
+      return [{ p, problem, stranded }]
     })
   }
+  const notWritten = (f: { p: SkillsDir; problem: string | null }) =>
+    `Not written for ${f.p.who}: ${f.problem}`
   /** The skills folders the skill can go in. */
   function usable(): SkillsDir[] {
     return folders().flatMap((f) => (f.problem ? [] : [f.p]))
@@ -346,7 +359,9 @@ export default function activate(
   /** Whether agents know about the boards: Agent Kanban's skill is in a folder that can take it (a
    * stored `on` writes it to each on every start). `problem` when no folder can take it; `gap`
    * names the agents of a folder left out while another takes it, or whose last write failed;
-   * `edited` names the folders of edited copies, which the panel asks about before turning off. */
+   * `stranded` names each copy agents still read in a folder Agent Kanban leaves alone, in place of
+   * that folder's `gap`; `edited` names the folders of edited copies, which the panel asks about
+   * before turning off. */
   async function agents(): Promise<AgentsState> {
     await agentsReady
     const choice = await orca.storage.get(AGENTS_KEY)
@@ -355,10 +370,21 @@ export default function activate(
     const ok = all.filter((f) => !f.problem)
     const states = ok.map((f) => ({ dir: f.p.dir, now: skillState(f.p.dir) }))
     const on = states.some((s) => s.now.kind === 'ours')
-    const blocked = all.find((f) => f.problem)
-    if (!ok.length) return { on, problem: blocked?.problem ?? 'no skills folder', asked }
+    const stranded = all.flatMap((f) => (f.stranded ? [f.stranded] : []))
+    const kept = stranded.length ? { stranded } : {}
+    const blocked = all.find((f) => f.problem && !f.stranded)
+    if (!ok.length)
+      return {
+        on,
+        problem: (blocked ?? all[0])?.problem ?? 'no skills folder',
+        asked,
+        // The panel shows a stranded copy in place of the problem, so a folder without one gets its line.
+        ...(blocked && stranded.length ? { gap: notWritten(blocked) } : {}),
+        ...kept,
+      }
     const failed = on ? ok.find((f) => unwritten.has(f.p.dir)) : undefined
-    const left = blocked ?? (failed && { p: failed.p, problem: unwritten.get(failed.p.dir) })
+    const left =
+      blocked ?? (failed && { p: failed.p, problem: unwritten.get(failed.p.dir) ?? null })
     const edited = states.flatMap((s) =>
       s.now.kind === 'ours' && s.now.edited ? [shownPath(s.dir)] : [],
     )
@@ -366,8 +392,9 @@ export default function activate(
       on,
       problem: null,
       asked,
-      ...(left ? { gap: `Not written for ${left.p.who}: ${left.problem}` } : {}),
+      ...(left ? { gap: notWritten(left) } : {}),
       ...(edited.length ? { edited } : {}),
+      ...kept,
     }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */

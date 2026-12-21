@@ -803,6 +803,33 @@ test('the panel footer says whether agents know about the boards, with a switch,
   assert.equal(footHtml('', true, null, false, ''), '')
 })
 
+test('the footer names each copy agents still read that the switch cannot reach, in place of the problem line when there is no switch', () => {
+  const read = ['Read by Claude Code: <a>', 'Read by other agents: <b>']
+  const withSwitch = footHtml(
+    '',
+    true,
+    { on: false, problem: null, gap: 'Not written: <c>', stranded: read, asked: true },
+    false,
+    '',
+  )
+  assert.match(
+    withSwitch,
+    /data-action="agents-on"[^>]*><\/button><\/div><p class="foot-gap">Read by Claude Code: &lt;a&gt;<\/p><p class="foot-gap">Read by other agents: &lt;b&gt;<\/p><p class="foot-gap">Not written: &lt;c&gt;<\/p>$/,
+  )
+  const without = footHtml(
+    '',
+    true,
+    { on: false, problem: '<p>', gap: 'Not written: <c>', stranded: read, asked: true },
+    false,
+    '',
+  )
+  assert.ok(!/<button|know about your boards|&lt;p&gt;/.test(without))
+  assert.match(
+    without,
+    /<span class="foot-agents-text">Read by Claude Code: &lt;a&gt;<\/span><\/div><p class="foot-gap">Read by other agents: &lt;b&gt;<\/p><p class="foot-gap">Not written: &lt;c&gt;<\/p>$/,
+  )
+})
+
 test("the footer's off text says what agents will not do, and its tooltip adds that Send to agent and the CLI still work", () => {
   const off = footHtml('', false, { on: false, problem: null, asked: true }, false, '')
   assert.match(off, />Agents don't know about your boards: they won't add or work cards<\/span>/)
