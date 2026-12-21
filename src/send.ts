@@ -21,11 +21,11 @@ export const oneLine = (s: string): string =>
 export const EXTRA_MAX = 2000
 
 /** `prompt` followed, after a space, by `extra`, the words the person typed in the dialog's "Add to
- * the prompt" field, flattened to one line. A new terminal gets the prompt on the command line that
- * starts the agent, quoted by Orca for the terminal's shell, where a line break is safe; but on
- * Windows' cmd and PowerShell, Orca types a prompt holding a control character in after the agent
- * starts instead, and one line keeps it on the command line there too. The base prompt carries no
- * card text, so `extra` is the only text from the page. Nothing, or text that is empty once
+ * the prompt" field, flattened to one line. Orca hands a new terminal's prompt to the agent on the
+ * command line that starts it, quoted for the terminal's shell, or types it into the agent once it
+ * is up: for some agents (Gemini CLI), and on Windows' cmd and PowerShell for a prompt holding a
+ * control character. Typed in, a line break would submit the prompt early, so one line keeps it whole
+ * for every agent. The base prompt carries no card text, so `extra` is the only text from the page. Nothing, or text that is empty once
  * flattened, leaves `prompt` as it is; a value that is not a string, or a string over `EXTRA_MAX`
  * characters, throws. The text goes as the person typed or pasted it, as it would in the agent's own
  * input, only flattened to one line. */

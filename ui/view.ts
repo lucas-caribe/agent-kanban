@@ -1277,8 +1277,8 @@ export function sentHtml(s: Sent): string {
     const line = (t: string) => `<span class="sent-why">${t}</span>`
     what = st.surface === 'chat' ? `a new ${name} chat` : `a new ${agent} (terminal)`
     if (st.delivery === 'pending') {
-      // The host's terminal launch: the prompt is on the command line that starts the agent, never
-      // confirmed.
+      // The host's terminal launch: Orca hands the agent the prompt, on the command line that starts it
+      // or typed in once it is up, never confirmed.
       verb = 'Started'
       what = `a new ${agent} in a terminal`
       after = line('Orca hands it the prompt as it starts.')
