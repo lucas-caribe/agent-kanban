@@ -521,7 +521,8 @@ kbd {
 }
 
 .icon-btn:hover,
-.icon-btn[aria-pressed='true'] {
+.icon-btn[aria-pressed='true'],
+#display-toggle[aria-expanded='true'] {
   background: var(--hover);
   color: var(--fg);
 }
@@ -4112,8 +4113,8 @@ html.dark .dialog-backdrop {
 .display-dot {
   display: none;
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 2px;
+  right: 2px;
   width: 6px;
   height: 6px;
   border-radius: 999px;

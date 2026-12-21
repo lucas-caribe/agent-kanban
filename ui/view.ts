@@ -126,9 +126,7 @@ export const ICON = {
   ),
   arrowUp: svg('<path d="M8 12.75v-9.5M4.5 6.75 8 3.25l3.5 3.5"/>'),
   arrowDown: svg('<path d="M8 3.25v9.5M4.5 9.25 8 12.75l3.5-3.5"/>'),
-  sliders: svg(
-    '<path d="M2.5 5h5.25M12.25 5h1.25M2.5 11h1.25M8.25 11h5.25"/><circle cx="10" cy="5" r="1.75"/><circle cx="6" cy="11" r="1.75"/>',
-  ),
+  filter: svg('<path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3"/>'),
 }
 
 /** One drawing per status: a dashed ring (pending), a half-filled ring (in progress), a ring with
@@ -864,7 +862,7 @@ export function emptyHtml(tab: Tab | null, query: string, filtered = false): str
     return `<div class="empty">${ICON.search}<p class="empty-title">No cards match “${esc(query.trim())}”</p><button class="link-btn" type="button" data-action="clear-search">Clear search</button></div>`
   }
   if (filtered) {
-    return `<div class="empty">${ICON.sliders}<p class="empty-title">No cards match the filters</p><button class="link-btn" type="button" data-action="clear-filters">Clear filters</button></div>`
+    return `<div class="empty">${ICON.filter}<p class="empty-title">No cards match the filters</p><button class="link-btn" type="button" data-action="clear-filters">Clear filters</button></div>`
   }
   const text: Record<Tab, [string, string]> = {
     active: ['Nothing in flight', 'Cards in progress, in review or blocked show here.'],
