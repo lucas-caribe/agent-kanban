@@ -829,7 +829,7 @@ test(
     for (const words of [
       `${launcher} set <id> <field> <value>`,
       `No board here (the last line below says so), and no board named to you with --board: run ${launcher} init in the root of the repo or workspace`,
-      "Project: a short key of 2 to 4 lower-case letters for the repo, which starts each card's id, like a ticket key (vv-12 for veriview, camp-12 for campaign)",
+      `Project: the key ${launcher} list -a shows the board already uses for the repo, else a new short key that starts each card's id: 2 to 4 lower-case letters, like a ticket key (vv-12 for veriview, camp-12 for campaign), and none the board uses for another repo.`,
       "Title: the work's name in a few words",
       'add refuses titles over 60',
       'Description: what the work is and why',
