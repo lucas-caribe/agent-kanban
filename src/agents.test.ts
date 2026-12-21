@@ -29,6 +29,7 @@ import {
   launcherText,
   SKILL_DESCRIPTION,
   SKILL_VERSION,
+  skillState,
   skillText,
   writeLauncher,
 } from './agents'
@@ -72,7 +73,13 @@ function stubCli(dir: string, name: string = 'kanban'): string {
   return file
 }
 
-type AgentsState = { on: boolean; problem: string | null; gap?: string; asked: boolean }
+type AgentsState = {
+  on: boolean
+  problem: string | null
+  gap?: string
+  edited?: string[]
+  asked: boolean
+}
 /** The agents of each skills folder, as the panel names them when one is left out. */
 const CLAUDE = 'Claude Code'
 const OTHERS = 'Codex, Gemini CLI and other agents'
@@ -257,6 +264,32 @@ test("the worker's own defaults are HOME's ~/.claude/skills and ~/.agents/skills
   await worker.deactivate()
 })
 
+test("a copy saved by an editor that only changed whitespace is not edited, and a start puts back the plugin's text", async () => {
+  const { store, skills, cli } = sandbox('kanban-skill-ws-')
+  const file = join(skills, 'agent-kanban', 'SKILL.md')
+  mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
+  const current = skillText(launcherPath(store))
+  const [body, marker] = [bodyOf(current), current.slice(bodyOf(current).length)]
+  // A Markdown editor's hard breaks (two spaces at line ends), Windows line ends, a blank line
+  // before the marker, and no newline after it.
+  for (const saved of [
+    current.replace(/missing:\n/, 'missing:  \n').replace(/here,\n/, 'here,  \n'),
+    current.replace(/\n/g, '\r\n'),
+    `${body}\n${marker}`,
+    `${body}${marker.trimEnd()}`,
+  ]) {
+    writeFileSync(file, saved)
+    const now = skillState(skills)
+    assert.equal(now.kind === 'ours' && now.edited, false, JSON.stringify(saved))
+    await (await mount(cli, store, skills, chose('on'))).worker.deactivate()
+    assert.equal(readFileSync(file, 'utf8'), current)
+  }
+  // A changed word is an edit.
+  writeFileSync(file, current.replace('follow the guide', 'read the guide'))
+  const now = skillState(skills)
+  assert.equal(now.kind === 'ours' && now.edited, true)
+})
+
 test('an unedited skill is replaced when older or naming another launcher; a newer or edited copy is kept', async () => {
   const { top, store, skills, cli } = sandbox('kanban-skill-v-')
   const file = join(skills, 'agent-kanban', 'SKILL.md')
@@ -287,7 +320,12 @@ test('an unedited skill is replaced when older or naming another launcher; a new
     writeFileSync(file, edited)
     const e = await mount(cli, other, skills, chose('on'))
     assert.equal(readFileSync(file, 'utf8'), edited)
-    assert.deepEqual(e.state, { on: true, problem: null, asked: true })
+    assert.deepEqual(e.state, {
+      on: true,
+      problem: null,
+      edited: ['~/.claude/skills'],
+      asked: true,
+    })
     await e.worker.deactivate()
     assert.equal(installSkill(skills, skillText(launcherPath(other))), 'edited')
   }
@@ -497,7 +535,7 @@ test('with no stored choice a start writes nothing under the skills folder, and 
 })
 
 test('turning on writes the skill and stores the choice, and only then does a start refresh an unedited older copy', async () => {
-  const { store, skills, cli } = sandbox('kanban-skill-on-')
+  const { store, skills, shared, cli } = sandbox('kanban-skill-on-')
   const file = join(skills, 'agent-kanban', 'SKILL.md')
   const a = await mount(cli, store, skills)
   assert.deepEqual(await a.worker.request('kanban.setAgents', { on: true }), {
@@ -516,12 +554,47 @@ test('turning on writes the skill and stores the choice, and only then does a st
   assert.equal(readFileSync(file, 'utf8'), current)
   await b.worker.deactivate()
 
-  // An edited copy is kept even while the choice is on.
+  // An edited copy is kept even while the choice is on, and the panel is told where it is.
   const edited = `${bodyOf(marked(bodyOf(current), SKILL_VERSION - 1))}Mine.\n<!-- agent-kanban-skill ${SKILL_VERSION - 1} ${'0'.repeat(16)} -->\n`
   writeFileSync(file, edited)
   const c = await mount(cli, store, skills, chose('on'))
   assert.equal(readFileSync(file, 'utf8'), edited)
+  assert.deepEqual(c.state.edited, ['~/.claude/skills'])
   await c.worker.deactivate()
+  // With both copies edited, the panel is told of each.
+  const sharedFile = join(shared, 'agent-kanban', 'SKILL.md')
+  writeFileSync(sharedFile, edited)
+  const both = await mount(cli, store, skills, chose('on'))
+  assert.deepEqual(both.state.edited, ['~/.claude/skills', '~/.agents/skills'])
+  await both.worker.deactivate()
+  writeFileSync(sharedFile, current)
+
+  // Turning off checks for an edited copy at the press, even one edited after the panel read the
+  // state: it changes nothing, posts nothing and names the copy, and deletes it only with discard.
+  writeFileSync(file, current)
+  const d = await mount(cli, store, skills, chose('on'))
+  assert.equal(d.state.edited, undefined)
+  writeFileSync(file, edited)
+  assert.deepEqual(await d.worker.request('kanban.setAgents', { on: false }), {
+    on: true,
+    problem: null,
+    edited: ['~/.claude/skills'],
+    asked: true,
+  })
+  assert.equal(readFileSync(file, 'utf8'), edited)
+  assert.equal(d.host.data().storage[main.AGENTS_KEY], 'on')
+  assert.deepEqual(
+    d.worker.posts.filter((p) => p.event === 'kanban.agents.changed'),
+    [],
+  )
+  assert.deepEqual(await d.worker.request('kanban.setAgents', { on: false, discard: true }), {
+    on: false,
+    problem: null,
+    asked: true,
+  })
+  assert.ok(!existsSync(file))
+  assert.equal(d.host.data().storage[main.AGENTS_KEY], 'off')
+  await d.worker.deactivate()
 })
 
 test('every kanban.setAgents answer is also posted as kanban.agents.changed, and a refused one posts nothing', async () => {

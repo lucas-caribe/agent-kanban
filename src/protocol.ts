@@ -217,10 +217,17 @@ export type Started = {
 }
 
 /** Whether agents know about the boards (`kanban.agents`). `problem`: why no skills folder can take
- * the skill. `gap`: while one folder takes it, the agents of a folder left out and why. `asked`: the
- * person's choice (on or off) is stored; false until they answer the panel's setup card or use the
- * footer switch. */
-export type AgentsState = { on: boolean; problem: string | null; gap?: string; asked: boolean }
+ * the skill. `gap`: while one folder takes it, the agents of a folder left out and why. `edited`: the
+ * skills folders of copies the person edited, which turning off deletes too. `asked`: the person's
+ * choice (on or off) is stored; false until they answer the panel's setup card or use the footer
+ * switch. */
+export type AgentsState = {
+  on: boolean
+  problem: string | null
+  gap?: string
+  edited?: string[]
+  asked: boolean
+}
 
 declare module 'orca' {
   interface PluginRequests {
@@ -349,8 +356,9 @@ declare module 'orca' {
     'kanban.agents': { input: undefined; output: AgentsState }
     /** Turn on (`on: true`: write the agent skill to each skills folder that can take it, then keep
      * the choice once one holds it) or off (keep the choice and remove the skill from each); a start
-     * refreshes the skill only while the choice is on. */
-    'kanban.setAgents': { input: { on: boolean }; output: AgentsState }
+     * refreshes the skill only while the choice is on. Turning off while a copy is edited changes
+     * nothing and answers with `edited`, unless `discard` is true. */
+    'kanban.setAgents': { input: { on: boolean; discard?: boolean }; output: AgentsState }
     /** The board file's mtime in ms and which board that is, resolved on each call. */
     'kanban.mtime': {
       input: Bound | undefined

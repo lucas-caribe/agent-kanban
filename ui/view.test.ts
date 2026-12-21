@@ -21,6 +21,7 @@ import {
   esc,
   footFocus,
   footHtml,
+  skillOffDialogHtml,
   setupHtml,
   groupHtml,
   noBoardHtml,
@@ -1290,4 +1291,22 @@ test('a dropped chip hands focus to the chip after it, else Clear, else the sort
   assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'size', ['sort', 'ready']), 'ready')
   assert.equal(focusAfterDrop(['sort', 'size', 'ready'], 'ready', ['sort', 'size']), 'clear')
   assert.equal(focusAfterDrop(['who'], 'who', []), 'toggle')
+})
+
+test('the skill dialog names each edited copy, and its buttons wait while the turn off runs', () => {
+  const d = skillOffDialogHtml(['~/.claude/<skills>'], false)
+  assert.match(d, /<h2 class="dlg-title" id="dialog-title">Turn off the agent skill\?<\/h2>/)
+  assert.match(
+    d,
+    /You edited the skill in <code>~\/\.claude\/&lt;skills&gt;<\/code>\. Turning it off deletes your changes\./,
+  )
+  assert.match(
+    d,
+    /<button class="btn ghost" type="button" data-action="cancel-skill-off">Cancel<\/button><button class="btn primary" type="button" data-action="agents-off-confirm">Turn off<\/button>/,
+  )
+  assert.match(
+    skillOffDialogHtml(['~/.claude/skills', '~/.agents/skills'], false),
+    /You edited the skill in <code>~\/\.claude\/skills<\/code> and <code>~\/\.agents\/skills<\/code>\. Turning it off/,
+  )
+  assert.equal(skillOffDialogHtml(['~/.claude/skills'], true).match(/ disabled>/g)?.length, 2)
 })

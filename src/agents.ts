@@ -103,9 +103,17 @@ export function writeLauncher(store: string, cli: string, defaultStore: boolean)
 export const SKILL_VERSION = 4
 export const SKILL_NAME = 'agent-kanban'
 /** The last line: the version, and a hash of everything above it as the plugin wrote it. */
-const MARKER = /\n<!-- agent-kanban-skill (\d+)(?: ([0-9a-f]{16}))? -->\n?$/
+const MARKER = /\r?\n<!-- agent-kanban-skill (\d+)(?: ([0-9a-f]{16}))? -->\s*$/
+/** The text as an editor's save leaves what it says: line ends as LF, no spaces or tabs at the end
+ * of a line, one newline at the end. The plugin writes it so, and its hash is of this, so a copy
+ * saved with only those changes is not edited. */
+const plain = (body: string): string =>
+  body
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n*$/, '\n')
 const bodyHash = (body: string): string =>
-  createHash('sha256').update(body).digest('hex').slice(0, 16)
+  createHash('sha256').update(plain(body)).digest('hex').slice(0, 16)
 export const SKILL_DESCRIPTION =
   'Tracks work on the user\'s Agent Kanban board, which is their to-do and task list: use it only when the user explicitly asks to track work or to add items to their board, to-do list or task list ("track this", "add these to my to-do list", "make cards for ..."), mentions their board, cards or Agent Kanban, names a card id like web-12, or sends a message that starts with "Board card <id>:".'
 

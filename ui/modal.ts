@@ -30,11 +30,11 @@ export function backdropCloses(onBackdrop: boolean, busy: boolean): boolean {
   return onBackdrop && !busy
 }
 
-export type DialogKind = 'close' | 'send'
+export type DialogKind = 'close' | 'send' | 'skill'
 
 /** What a key does while a dialog is up, with focus on a `button`, the verdict `field` or anything
  * else in it: `tab` stays in the dialog, `cancel` shuts it (Esc), `confirm` is its action (Close card,
- * Send), `hold` does nothing, `pass` leaves the key to the control. The page's own shortcuts wait
+ * Send, Turn off), `hold` does nothing, `pass` leaves the key to the control. The page's own shortcuts wait
  * either way. Ctrl+Enter (Cmd+Enter) confirms from anywhere. In Close card, Enter confirms too,
  * except on a button, which takes it as its own press, and Shift+Enter breaks a line in the verdict.
  * A held key's repeats never confirm: the Enter that opened the dialog from its button would

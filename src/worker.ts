@@ -345,23 +345,29 @@ export default function activate(
   }
   /** Whether agents know about the boards: Agent Kanban's skill is in a folder that can take it (a
    * stored `on` writes it to each on every start). `problem` when no folder can take it; `gap`
-   * names the agents of a folder left out while another takes it, or whose last write failed. */
+   * names the agents of a folder left out while another takes it, or whose last write failed;
+   * `edited` names the folders of edited copies, which the panel asks about before turning off. */
   async function agents(): Promise<AgentsState> {
     await agentsReady
     const choice = await orca.storage.get(AGENTS_KEY)
     const asked = choice === 'on' || choice === 'off' || choice === 'removed'
     const all = folders()
     const ok = all.filter((f) => !f.problem)
-    const on = ok.some((f) => skillState(f.p.dir).kind === 'ours')
+    const states = ok.map((f) => ({ dir: f.p.dir, now: skillState(f.p.dir) }))
+    const on = states.some((s) => s.now.kind === 'ours')
     const blocked = all.find((f) => f.problem)
     if (!ok.length) return { on, problem: blocked?.problem ?? 'no skills folder', asked }
     const failed = on ? ok.find((f) => unwritten.has(f.p.dir)) : undefined
     const left = blocked ?? (failed && { p: failed.p, problem: unwritten.get(failed.p.dir) })
+    const edited = states.flatMap((s) =>
+      s.now.kind === 'ours' && s.now.edited ? [shownPath(s.dir)] : [],
+    )
     return {
       on,
       problem: null,
       asked,
       ...(left ? { gap: `Not written for ${left.p.who}: ${left.problem}` } : {}),
+      ...(edited.length ? { edited } : {}),
     }
   }
   /** Every board this worker has resolved, by file; a write may target only one of these. */
@@ -1346,9 +1352,12 @@ export default function activate(
   // so a write that failed everywhere leaves the person unasked. Turning off stores `off` and deletes
   // only Agent Kanban's skill folder from each folder that can take it (one where something else
   // stands at the path has nothing of ours to delete); a start never writes under the skills folders
-  // after that. Each folder is tried whatever happens in the other, and the first failure is
-  // reported once the panels have the state it left.
-  orca.panels.handle('kanban.setAgents', async ({ on }) => {
+  // after that. An edited copy is deleted only with `discard`: without it, turning off answers the
+  // state as it is, naming the edited copy, so the panel asks first; the check is made here, at the
+  // press, since the file may have changed after the panel last read the state. Each folder is tried
+  // whatever happens in the other, and the first failure is reported once the panels have the state
+  // it left.
+  orca.panels.handle('kanban.setAgents', async ({ on, discard }) => {
     await agentsReady
     if (on !== true && on !== false) throw new Error('on must be true or false')
     let failed: unknown = null
@@ -1358,6 +1367,8 @@ export default function activate(
       failed = installAgents()
       if ((await agents()).on) await orca.storage.set(AGENTS_KEY, 'on')
     } else {
+      const now = await agents()
+      if (now.edited && discard !== true) return now
       await orca.storage.set(AGENTS_KEY, 'off')
       unwritten.clear()
       for (const p of usable())
