@@ -45,6 +45,7 @@ async function shoot(p) {
   })
   try {
     await page.goto(pathToFileURL(resolve(dir, `${p.name}.html`)).href, { waitUntil: 'load' })
+    if (p.hover) await page.hover(p.hover)
     // Fonts loaded, finite animations and transitions finished, looping ones (the skeleton's
     // pulse) 1500ms in so that they sit at the same phase in every run.
     await page.evaluate(async (scroll) => {

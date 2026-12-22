@@ -34,6 +34,7 @@ import {
   type Status,
   type Tab,
   type TallyRow,
+  type TicketChoices,
 } from './model'
 import { markdownCache } from './markdown'
 import { refView, type RefKind, type RefView } from './ref'
@@ -189,6 +190,11 @@ function refHtml(ref: string): string {
     : `<span class="m-item">${refBody(r)}</span>`
 }
 
+/** A card's ref on its line: a click filters the list to it. A span, since a button cannot sit in the
+ * row's own button: the keyboard's way to the filter is the panel's Ticket field. */
+const refFilter = (r: RefView): string =>
+  `<span class="m-item m-ref" data-action="filter-ticket" data-value="${esc(r.label)}" title="${esc(`Filter by ${r.label}`)}">${refBody(r)}</span>`
+
 export function modelTag(model: string | null): string {
   if (!model) return ''
   if (model === 'you') return `<span class="m-you" title="Your own task">${ICON.you}you</span>`
@@ -259,13 +265,15 @@ export function cardSizeFooter(c: Pick<Card, 'size'>, set: (size: CardSize) => v
 }
 
 /** What the sort and filter controls show: the sort and filters in force (see `sortInForce` and
- * `filtersInForce`), whether sizes are on, which brings the Size field and the Size sort, and the
- * models the Who toggles offer (see `whoChoices`). */
+ * `filtersInForce`), whether sizes are on, which brings the Size field and the Size sort, the
+ * models the Who toggles offer (see `whoChoices`), and the tickets the Ticket toggles offer (see
+ * `ticketChoices`), null while several projects are in view. */
 export type DisplayView = {
   sort: Sort
   filters: Filters
   sizes: boolean
   models: readonly string[]
+  tickets: TicketChoices | null
 }
 
 const fieldLabel = (by: SortField): string => SORT_FIELDS.find((f) => f.id === by)?.label ?? 'ID'
@@ -297,17 +305,48 @@ export const displayActive = (d: DisplayView): boolean =>
 
 const pressed = (on: boolean) => ` aria-pressed="${on}"`
 
-/** A toggle of a filter field: `value` is a size or a model, '' for None; `body` is trusted markup. */
+/** A toggle of a filter field: `value` is a size, a model or a ticket, '' for None; `body` is trusted markup. */
 const toggle = (action: string, value: string, on: boolean, body: string, pill = '') =>
   `<button class="dp-tog${pill ? ' dp-pill' : ''}" type="button" data-action="${action}" data-value="${esc(value)}"${pill ? ` data-size="${pill}"` : ''}${pressed(on)}>${body}</button>`
 
-/** A filter field: its name with a Clear link while it has picks, then its toggles, as one group. */
-const field = (key: 'size' | 'who', label: string, picked: boolean, toggles: string) =>
-  `<div class="dp-field" role="group" aria-labelledby="dp-${key}-label"><div class="dp-field-head"><span class="dp-label" id="dp-${key}-label">${label}</span>${picked ? `<button class="link-btn dp-clear" type="button" data-action="clear-${key}" aria-label="Clear ${label}">Clear</button>` : ''}</div><div class="dp-toggles">${toggles}</div></div>`
+/** A filter field: its name with a Clear link while it has picks, then its toggles and a line under
+ * them, if any (`note`), as one group. */
+const field = (
+  key: 'size' | 'who' | 'ticket',
+  label: string,
+  picked: boolean,
+  toggles: string,
+  note = '',
+) =>
+  `<div class="dp-field" role="group" aria-labelledby="dp-${key}-label"><div class="dp-field-head"><span class="dp-label" id="dp-${key}-label">${label}</span>${picked ? `<button class="link-btn dp-clear" type="button" data-action="clear-${key}" aria-label="Clear ${label}">Clear</button>` : ''}</div><div class="dp-toggles">${toggles}</div>${note && `<p class="dp-note">${note}</p>`}</div>`
+
+/** The Ticket field: a toggle per ticket shown, then the one that opens the rest in place. Nothing
+ * without a ticket to offer. */
+function ticketField(t: TicketChoices | null, picked: readonly string[]): string {
+  if (!t?.shown.length) return ''
+  const toggles = t.shown.map((x) =>
+    toggle(
+      'toggle-ticket',
+      x,
+      picked.includes(x),
+      `${ICON.ticket}<span class="m-text" title="${esc(x)}">${esc(x)}</span>`,
+    ),
+  )
+  const more = t.more
+    ? `<button class="link-btn dp-more" type="button" data-action="more-tickets" aria-expanded="${t.open}">${t.open ? 'Show fewer' : `+${t.more} more`}</button>`
+    : ''
+  return field(
+    'ticket',
+    'Ticket',
+    picked.length > 0,
+    toggles.join('') + more,
+    'For any other, click the ticket on a card.',
+  )
+}
 
 /** The sort and filter panel: the sort's field (a segmented control) and its direction, the Size
- * toggles (while sizes are on), the Who toggles and the Ready to start switch, then a line on what is
- * kept and the Reset button. Every control is a button in the Tab order; each row is a group. */
+ * toggles (while sizes are on), the Who toggles, the Ticket toggles (in one project) and the Ready to
+ * start switch, then a line on what is kept and the Reset button. Every control is a button in the Tab order; each row is a group. */
 export function displayPanelHtml(d: DisplayView): string {
   const f = d.filters
   const order = orderText(d.sort)
@@ -343,20 +382,22 @@ export function displayPanelHtml(d: DisplayView): string {
       .join(''),
   )
   const ready = `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done"></button></div>`
-  return `${sort}${sizes}${who}${ready}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
+  return `${sort}${sizes}${who}${ticketField(d.tickets, f.tickets)}${ready}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
 }
 
 /** The chips, in their order: one per choice set. */
-export type ChipKey = 'sort' | 'size' | 'who' | 'ready'
+export type ChipKey = 'sort' | 'size' | 'who' | 'ticket' | 'ready'
 export const chipKeys = (d: DisplayView): ChipKey[] =>
-  (['sort', 'size', 'who', 'ready'] as const).filter((k) =>
+  (['sort', 'size', 'who', 'ticket', 'ready'] as const).filter((k) =>
     k === 'sort'
       ? !isDefaultSort(d.sort)
       : k === 'size'
         ? d.filters.sizes.length > 0
         : k === 'who'
           ? d.filters.who.length > 0
-          : d.filters.ready,
+          : k === 'ticket'
+            ? d.filters.tickets.length > 0
+            : d.filters.ready,
   )
 
 /** Where focus goes once chip `dropped` is gone: the chip after it still shown, else Clear while any
@@ -390,6 +431,7 @@ export function chipsHtml(d: DisplayView): string {
       ),
     size: () => plain('size', `Size ${sizesText(f.sizes)}`),
     who: () => plain('who', `Who ${whoText(f.who)}`),
+    ticket: () => plain('ticket', `Ticket ${f.tickets.join(', ')}`),
     ready: () => plain('ready', 'Ready to start'),
   }
   const chips = chipKeys(d)
@@ -439,9 +481,7 @@ export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): st
   const where = [
     opts.project !== false ? projectTag(c.project) : '',
     opts.phases && c.phase != null ? phaseTag(c.phase, opts.phases) : '',
-    c.ref
-      ? `<span class="m-item m-ref" title="${esc(`Ref ${c.ref}`)}">${refBody(refView(c.ref))}</span>`
-      : '',
+    c.ref ? refFilter(refView(c.ref)) : '',
     c.repo
       ? `<span class="m-item m-repo" title="Repo ${esc(c.repo)}">${ICON.repo}<span class="m-text">${esc(c.repo)}</span></span>`
       : '',
