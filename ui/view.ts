@@ -1356,7 +1356,7 @@ export function findBarHtml(query: string, mod: string): string {
   return `<div class="find-wrap"><div class="search find" role="search">${ICON.search}<input id="find-input" type="text" autocomplete="off" spellcheck="false" placeholder="Find in card" aria-label="Find in card" title="Find in card (${esc(mod)}+F)" value="${esc(query)}" /><span id="find-count" class="find-count" aria-live="polite"></span>${btn('find-prev', 'Previous match', 'Shift+Enter', ICON.chevronUp)}${btn('find-next', 'Next match', 'Enter', ICON.chevron)}${btn('find-close', 'Close find', 'Esc', ICON.close)}</div></div>`
 }
 
-/** A note's images under its text: a thumbnail that opens the image at full size, its place while it
+/** A note's images under its text: a thumbnail that opens the image, its place while it
  * loads, or a line of text for one that cannot be shown. */
 function noteImagesHtml(paths: readonly string[], image: DetailState['image']): string {
   if (!paths.length) return ''
@@ -1366,16 +1366,16 @@ function noteImagesHtml(paths: readonly string[], image: DetailState['image']): 
       return `<p class="note-image-failed">${ICON.warn}<span>This image is missing or cannot be read.</span></p>`
     if (s?.state !== 'ready')
       return '<span class="sk note-image" role="img" aria-label="Loading image"></span>'
-    const label = `Open image${paths.length > 1 ? ` ${i + 1} of ${paths.length}` : ''} at full size`
+    const label = `Open image${paths.length > 1 ? ` ${i + 1} of ${paths.length}` : ''}`
     return `<button class="note-image" type="button" data-action="open-image" data-image="${esc(path)}" aria-haspopup="dialog" aria-label="${label}" title="${label}"><img src="${esc(s.url)}" alt="" /></button>`
   }
   return `<div class="note-images">${paths.map(one).join('')}</div>`
 }
 
-/** An image at full size over the page (ui/app.ts puts it in `#image-view`): it scrolls when it is
- * larger than the window. */
+/** An open image over the page (ui/app.ts puts it in `#image-view`): never wider than the window,
+ * and it scrolls down when it is taller. */
 export function imageViewHtml(id: string, url: string): string {
-  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image at full size"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
+  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {

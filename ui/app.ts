@@ -213,7 +213,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     bound,
   )
   const { state } = store
-  /** The open card's images, and the one open at full size (its path). */
+  /** The open card's images, and the one open over the page (its path). */
   const images = createImages(
     (path, part) => orca.plugin.request('kanban.image', { path, part }),
     () => render(),
@@ -834,7 +834,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** A note's thumbnail in the open card, as a selector. */
   const thumbnail = (path: string) => `[data-image="${CSS.escape(path)}"]`
 
-  /** The image open at full size, over the page; it closes with its card. renderDialog, which runs
+  /** The image open over the page; it closes with its card. renderDialog, which runs
    * after it, keeps what is under it from taking focus or clicks. */
   function renderImage() {
     const layer = $('image-view')

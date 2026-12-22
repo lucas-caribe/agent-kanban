@@ -552,7 +552,7 @@ function withDialog(html: string, inner: string): string {
   return fill(h, 'dialog-box', inner)
 }
 
-/** Opens an image at full size over the page, as ui/app.ts draws it. */
+/** Opens an image over the page, as ui/app.ts draws it. */
 function withImage(html: string, url: string): string {
   let h = html.includes('id="detail-modal"')
     ? swap(html, 'id="detail-modal"', 'id="detail-modal" inert')
@@ -1741,7 +1741,7 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
-    // Images on notes: the thumbnails, and one open at full size (larger than the window, then smaller).
+    // Images on notes: the thumbnails, and one open (wider than the window, taller than it, then smaller than it).
     ...[
       page(
         'note-images',
@@ -1765,6 +1765,16 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(1600, 1000),
+        ),
+      ),
+      page(
+        'note-image-open-tall',
+        360,
+        760,
+        'id="image-scroll"',
+        withImage(
+          sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
+          shot(420, 1600),
         ),
       ),
       ...[

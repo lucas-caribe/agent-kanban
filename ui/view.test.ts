@@ -1366,7 +1366,7 @@ test('a note’s images show under its text: a thumbnail, a loading place or a p
   })
   assert.equal(html.match(/class="note-images"/g)?.length, 1)
   assert.ok(html.includes('data-action="open-image" data-image="f/&quot;a&quot;.png"'))
-  assert.ok(html.includes('aria-label="Open image 1 of 3 at full size"'))
+  assert.ok(html.includes('aria-label="Open image 1 of 3"'))
   assert.equal(html.match(/<img /g)?.length, 1)
   assert.ok(html.includes('<img src="blob:x" alt="" />'))
   assert.ok(html.includes('aria-label="Loading image"'))
@@ -1375,7 +1375,7 @@ test('a note’s images show under its text: a thumbnail, a loading place or a p
   assert.ok(!detailHtml([c], c, detail).includes('<img'))
 })
 
-test('an image at full size has a Close button and a scroller that takes focus', () => {
+test('an open image has a Close button and a scroller that takes focus', () => {
   const html = imageViewHtml('web-<1>', 'blob:"x')
   assert.ok(html.includes('aria-label="Close image"'))
   assert.ok(html.includes('id="image-scroll" tabindex="0"'))

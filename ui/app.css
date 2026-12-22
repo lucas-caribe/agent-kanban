@@ -2727,8 +2727,8 @@ div.send-prompt {
   font-size: 12px;
 }
 
-/* An image at full size, over the whole page: a bar with the card's id and Close, then the image at
-   its own size, centered, or scrolling both ways when it is larger. */
+/* An open image, over the whole page: a bar with the card's id and Close, then the image at its own
+   size, centered, or shrunk to the window's width; a tall one scrolls down. */
 .image-view {
   position: fixed;
   inset: 0;
@@ -2754,14 +2754,23 @@ div.send-prompt {
   min-height: 0;
   /* Room for its focus ring, so the ring never lies on the image. */
   margin: 4px;
-  overflow: auto;
+  /* As wide as the scrollbar's place on the other side, so the image stays centered. */
+  padding-left: var(--scrollbar);
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
 .image-scroll img {
   flex: none;
-  max-width: none;
+  max-width: 100%;
+  height: auto;
   margin: auto;
+}
+
+/* The page under an open image does not scroll, so only the image has a scrollbar. */
+html:has(#image-view:not([hidden])) {
+  overflow: hidden;
 }
 
 .muted-line {

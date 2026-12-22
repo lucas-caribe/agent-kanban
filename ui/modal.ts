@@ -30,7 +30,7 @@ export function backdropCloses(onBackdrop: boolean, busy: boolean): boolean {
   return onBackdrop && !busy
 }
 
-/** What a key does while an image is open at full size: Esc closes it, Tab stays within it, and any
+/** What a key does while an image is open: Esc closes it, Tab stays within it, and any
  * other key is the browser's (the arrows scroll it), never a shortcut of the page under it. */
 export function imageKey(key: string): 'close' | 'tab' | 'pass' {
   return key === 'Escape' ? 'close' : key === 'Tab' ? 'tab' : 'pass'

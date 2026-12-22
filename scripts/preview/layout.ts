@@ -10,10 +10,6 @@ export const SIDEWAYS_SCROLLERS: readonly { selector: string; why: string }[] = 
   { selector: '.board', why: 'the kanban tab’s columns scroll sideways (ui/scrollcue.ts)' },
   { selector: '.tabs', why: 'the project tab strip scrolls sideways, with its scrollbar hidden' },
   { selector: '.md pre', why: 'a code block keeps its lines and scrolls' },
-  {
-    selector: '.image-scroll',
-    why: 'an image at full size scrolls when it is wider than the window',
-  },
   { selector: '.md-table', why: 'a wide table scrolls inside its frame' },
 ]
 
