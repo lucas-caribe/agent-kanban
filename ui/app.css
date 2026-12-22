@@ -4309,12 +4309,8 @@ html.dark .dialog-backdrop {
   display: flex;
 }
 
-.surface-sidebar .head {
-  position: relative;
-}
-
 .surface-tab .display {
-  position: relative;
+  anchor-name: --display;
   flex: none;
 }
 
@@ -4342,13 +4338,20 @@ html.dark .dialog-backdrop {
   display: block;
 }
 
+/* Fixed, so focusing a control in it leaves the page where it is. Its height stops 8px short of the
+   window's bottom edge and the rest scrolls. */
 .display-panel {
-  position: absolute;
-  top: calc(100% + 4px);
+  position: fixed;
   z-index: 30;
   width: 264px;
   max-width: calc(100vw - 24px);
-  padding: 4px;
+  margin: 4px 0 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  /* The reserved gutter is the right inset: content sits 4px from both edges, scrolling or not. */
+  scrollbar-gutter: stable;
+  padding: 4px 0 4px 4px;
   border: 1px solid var(--menu-border);
   border-radius: 8px;
   background: var(--menu);
@@ -4356,12 +4359,30 @@ html.dark .dialog-backdrop {
   animation: menu-in 90ms ease-out;
 }
 
-.surface-sidebar .display-panel {
-  right: 0;
+/* A scrollbar as wide as the app's thumb, so it fits the 4px inset. */
+.display-panel::-webkit-scrollbar {
+  width: 4px;
 }
 
+.display-panel::-webkit-scrollbar-thumb {
+  border: 0;
+}
+
+/* Pinned where the header row puts it at scroll 0: the row ends 40px down the window (the app's 12px
+   padding and the 28px row) and at the app's padding from the right. It stays in the window when the
+   header scrolls away. The cap is the 40px, the 4px above the panel and the 8px below. */
+.surface-sidebar .display-panel {
+  top: 40px;
+  right: 12px;
+  max-height: calc(100vh - 52px);
+}
+
+/* The tab's header wraps and its height varies: the panel goes in the area from the button's bottom
+   to the window's. */
 .surface-tab .display-panel {
-  left: 0;
+  position-anchor: --display;
+  position-area: bottom span-right;
+  max-height: calc(100% - 12px);
 }
 
 .dp-row {
@@ -4535,8 +4556,8 @@ html.dark .dp-pill[aria-pressed='true'] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 4px -4px -4px;
-  padding: 4px 4px 4px 12px;
+  margin: 4px 0 -4px -4px;
+  padding: 4px 0 4px 12px;
   border-top: 1px solid var(--border);
 }
 
