@@ -1793,7 +1793,7 @@ export function renderPages(cssUrl: string): Page[] {
       ),
       page(
         'note-image-open-tall',
-        360,
+        300,
         760,
         'id="image-scroll"',
         withImage(

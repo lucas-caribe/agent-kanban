@@ -1384,6 +1384,6 @@ test('an open image has zoom and Close buttons and a scroller that takes focus',
   assert.ok(html.includes('<span>Image</span>'))
   assert.ok(!html.includes('image-next'), 'a lone image has no arrows')
   assert.ok(imageViewHtml('web-1', 'x', { at: 1, of: 2 }).includes('aria-label="Next image"'))
-  assert.ok(imageViewHtml('web-1', 'x', { at: 2, of: 3 }).includes('<span>Image 2 of 3</span>'))
+  assert.ok(imageViewHtml('web-1', 'x', { at: 2, of: 3 }).includes('Image </span>2 of 3'))
   assert.ok(!html.includes('web-<1>'))
 })

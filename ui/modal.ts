@@ -32,20 +32,21 @@ export function backdropCloses(onBackdrop: boolean, busy: boolean): boolean {
 
 /** What a key does while an image is open: Esc closes it, Tab stays within it, + and - zoom it, 0
  * fits it, and Enter goes to its actual size and back, unless focus is on a button, which takes it as
- * its press. The left and right arrows go to the previous and next image, or scroll a zoomed one. A chord and any other key are the browser's (the arrows scroll it), never a shortcut of
- * the page under it. */
+ * its press. The left and right arrows go to the previous and next image, and with Shift scroll a
+ * zoomed one sideways. A chord and any other key are the browser's (up and down scroll it), never a
+ * shortcut of the page under it. */
 export function imageKey(
   key: string,
-  { chord = false, onButton = false, zoomed = false } = {},
-): 'close' | 'tab' | 'in' | 'out' | 'fit' | 'toggle' | 'prev' | 'next' | 'pass' {
+  { chord = false, onButton = false, shift = false } = {},
+): 'close' | 'tab' | 'in' | 'out' | 'fit' | 'toggle' | 'prev' | 'next' | 'left' | 'right' | 'pass' {
   if (key === 'Escape') return 'close'
   if (key === 'Tab') return 'tab'
   if (chord) return 'pass'
   if (key === '+' || key === '=') return 'in'
   if (key === '-') return 'out'
   if (key === '0') return 'fit'
-  if (key === 'ArrowLeft' && !zoomed) return 'prev'
-  if (key === 'ArrowRight' && !zoomed) return 'next'
+  if (key === 'ArrowLeft') return shift ? 'left' : 'prev'
+  if (key === 'ArrowRight') return shift ? 'right' : 'next'
   return key === 'Enter' && !onButton ? 'toggle' : 'pass'
 }
 

@@ -840,7 +840,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The images of the note that holds this one, itself included. */
   const besideOf = (path: string | null) =>
     state.detail?.notes.find((n) => n.images?.includes(path ?? ''))?.images ?? []
-  /** Shows the previous or next image of the note. Focus stays on the arrow pressed. */
+  /** Shows the previous or next image of the note. Focus stays on the button pressed. */
   function stepTo(way: 'prev' | 'next') {
     if (!viewing) return
     const to = stepImage(
@@ -853,11 +853,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const pressed = (document.activeElement as HTMLElement | null)?.dataset?.action
     viewing = to
     render()
-    const arrow =
+    const button =
       pressed === 'image-prev' || pressed === 'image-next'
         ? document.querySelector<HTMLElement>(`#image-view [data-action="${pressed}"]`)
         : null
-    ;(arrow ?? $('image-scroll'))?.focus({ preventScroll: true })
+    ;(button ?? $('image-scroll'))?.focus({ preventScroll: true })
   }
 
   /** The image open over the page; it closes with its card. renderDialog, which runs
@@ -1645,13 +1645,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       const act = imageKey(e.key, {
         chord: e.ctrlKey || e.metaKey || e.altKey,
         onButton: !!t.closest?.('button'),
-        zoomed: !!layer?.classList.contains('is-zoomed'),
+        shift: e.shiftKey,
       })
       if (act === 'tab' && layer) return trapFocus(e, layer, layer)
       if (act === 'pass') return
       e.preventDefault()
       if (act === 'close') return closeImage()
       if (act === 'prev' || act === 'next') return stepTo(act)
+      if (act === 'left' || act === 'right')
+        return $('image-scroll')?.scrollBy({ left: act === 'left' ? -40 : 40 })
       if (act === 'in') return zoom?.zoomIn()
       if (act === 'out') return zoom?.zoomOut()
       if (act === 'fit') return zoom?.fit()
