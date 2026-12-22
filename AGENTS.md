@@ -97,6 +97,10 @@ secret, made with `claude setup-token`; when the token expires the review fails 
   field is identified by its label, placeholder, icon or button.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
   explain each layout or contrast problem it prints, then delete `.preview/`.
+- When Orca loads the plugin from the live clone (see Loading the plugin in Orca), a finished change goes there before it
+  merges, so the user can test it themselves: check the branch out in the live clone, reload, and tell the user it is
+  live and what to look at. It stays there until they have tested it. The exception is a branch that changes the board
+  format or the store's files.
 - The Claude review on the pull request is the review. Only text typed into a terminal or sent to an agent as a
   prompt, and file deletion, also get a second, independent review before they merge.
 
