@@ -6,6 +6,7 @@ import sys
 from kanban_cli.board import lock_board, open_board, release_board
 from kanban_cli.commands import COMMANDS, Call, cmd_unknown, note_caller, prime, sizes
 from kanban_cli.folders import init, link, unlink, where
+from kanban_cli.images import image_flags
 from kanban_cli.storage import find_file, select_board
 from kanban_cli.texts import usage
 
@@ -67,10 +68,11 @@ def board_call(path, cmd, args, tail):
     as_json = cmd in ("list", "show") and "--json" in args
     if as_json:
         args = [a for a in args if a != "--json"]
-    # Only list and add read flags; every other command takes its words as they are, so a note or
-    # verdict may start with a dash or be exactly --json, -a, -p or -s.
+    # Only list and add read flags, and note its --image; every other command takes its words as they
+    # are, so a note or verdict may start with a dash or be exactly --json, -a, -p or -s.
     o, rest = opts(args) if cmd in ("list", "add") else ({}, args)
-    return Call(path, board, rest + tail, o, as_json)
+    rest, images = image_flags(rest) if cmd == "note" else (rest, [])
+    return Call(path, board, rest + tail, o, as_json, images)
 
 
 def main(argv):

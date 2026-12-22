@@ -51,6 +51,7 @@ import {
   sessionName,
   type SessionRow,
 } from './sessions'
+import type { ImageState } from './images'
 import type { Sending, Sent } from './store'
 import type { MenuGroup, MenuItem } from './menu'
 import type {
@@ -86,6 +87,13 @@ export const ICON = {
   search: svg('<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/>'),
   refresh: svg('<path d="M13 8a5 5 0 1 1-1.47-3.54"/><path d="M13 2.75v3h-3"/>'),
   openTab: svg('<rect x="2.5" y="3" width="11" height="10" rx="1.75"/><path d="M2.5 6h11M6 3v3"/>'),
+  zoomIn: svg(
+    '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M7 5.25v3.5M5.25 7h3.5"/>',
+  ),
+  zoomOut: svg('<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M5.25 7h3.5"/>'),
+  image: svg(
+    '<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="5.75" cy="6.25" r="1"/><path d="m2.75 11.5 3.25-2.75 2 1.5 2.75-2.75 2.75 2.5"/>',
+  ),
   close: svg('<path d="m4.25 4.25 7.5 7.5m0-7.5-7.5 7.5"/>'),
   ticket: svg(
     '<path d="M2.5 5.25V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.75a1.75 1.75 0 0 0 0 3.5v2.75a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8.75a1.75 1.75 0 0 0 0-3.5Z"/><path d="M9.5 3.5v9" stroke-dasharray="1.25 1.25"/>',
@@ -924,6 +932,8 @@ export type DetailState = {
   resuming?: string | null
   /** The agent session id just copied, whose icon shows a tick for a moment. */
   copied?: string | null
+  /** The notes' images by path (ui/images.ts); one it does not hold is still loading. */
+  image?: (path: string) => ImageState | undefined
 }
 
 /** The height a long description folds to, in px (ui/app.css, .d-desc-body.is-folded). */
@@ -1353,6 +1363,43 @@ export function findBarHtml(query: string, mod: string): string {
   return `<div class="find-wrap"><div class="search find" role="search">${ICON.search}<input id="find-input" type="text" autocomplete="off" spellcheck="false" placeholder="Find in card" aria-label="Find in card" title="Find in card (${esc(mod)}+F)" value="${esc(query)}" /><span id="find-count" class="find-count" aria-live="polite"></span>${btn('find-prev', 'Previous match', 'Shift+Enter', ICON.chevronUp)}${btn('find-next', 'Next match', 'Enter', ICON.chevron)}${btn('find-close', 'Close find', 'Esc', ICON.close)}</div></div>`
 }
 
+/** A note's images under its text: a thumbnail that opens the image, its place while it
+ * loads, or a line of text for one that cannot be shown. */
+function noteImagesHtml(paths: readonly string[], image: DetailState['image']): string {
+  if (!paths.length) return ''
+  const one = (path: string, i: number) => {
+    const s = image?.(path)
+    if (s?.state === 'failed')
+      return `<p class="note-image-failed">${ICON.warn}<span>This image is missing or cannot be read.</span></p>`
+    if (s?.state !== 'ready')
+      return '<span class="sk note-image" role="img" aria-label="Loading image"></span>'
+    const label = `Open image${paths.length > 1 ? ` ${i + 1} of ${paths.length}` : ''}`
+    return `<button class="note-image" type="button" data-action="open-image" data-image="${esc(path)}" aria-haspopup="dialog" aria-label="${label}" title="${label}"><img src="${esc(s.url)}" alt="" /></button>`
+  }
+  return `<div class="note-images">${paths.map(one).join('')}</div>`
+}
+
+/** An open image over the page (ui/app.ts puts it in `#image-view`), with the controls ui/zoom.ts
+ * runs. `place` is where it stands among its note's images. */
+export function imageViewHtml(
+  id: string,
+  url: string,
+  place: { at: number; of: number } = { at: 1, of: 1 },
+): string {
+  const name =
+    place.of > 1 ? `<span class="image-word">Image </span>${place.at} of ${place.of}` : 'Image'
+  const btn = (action: string, label: string, key: string, icon: string) =>
+    `<button class="icon-btn" type="button" data-action="${action}" title="${label} (${key})" aria-label="${label}">${icon}</button>`
+  const level =
+    '<button class="image-level" type="button" data-action="zoom-fit" title="Fit to window (0)"></button>'
+  const steps =
+    place.of > 1
+      ? btn('image-prev', 'Previous image', 'Left arrow', ICON.chevronLeft) +
+        btn('image-next', 'Next image', 'Right arrow', ICON.chevronRight)
+      : ''
+  return `<div class="image-bar"><span class="image-title">${ICON.image}<span>${name}</span></span>${steps}<span class="image-gap"></span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
+}
+
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
   // A write disables the other write controls while it runs: the store takes one at a time. A size
   // write takes a moment, so they keep their look then (`.is-sizing` in ui/app.css).
@@ -1419,7 +1466,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     ? `<ol class="timeline">${c.notes
         .map(
           (n, i) =>
-            `<li class="note"><time class="note-at" title="${esc(n.at)}">${esc(friendlyDate(n.at))}</time><div class="note-text md">${md(i, n.text)}</div></li>`,
+            `<li class="note"><time class="note-at" title="${esc(n.at)}">${esc(friendlyDate(n.at))}</time><div class="note-text md">${md(i, n.text)}</div>${noteImagesHtml(n.images ?? [], s.image)}</li>`,
         )
         .reverse()
         .join('')}</ol>`

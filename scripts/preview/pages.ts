@@ -27,6 +27,7 @@ import {
 import type { AgentsState, LiveSessions, Session, SessionLive, Started } from '../../src/protocol'
 import { itemsOf, menuFooterHtml, menuListHtml, menuNoteHtml, startIndex } from '../../ui/menu'
 import * as v from '../../ui/view'
+import type { ImageState } from '../../ui/images'
 
 export type Page = {
   name: string
@@ -223,6 +224,28 @@ const codeCard: Card = {
     },
   ],
 }
+
+/** A drawn screenshot, as wide and high as given. */
+const shot = (w: number, h: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" font-family="sans-serif"><rect width="100%" height="100%" fill="#f4f5f7"/><rect width="100%" height="56" fill="#2d3a5e"/><text x="24" y="36" font-size="20" fill="#fff">Settings</text><rect x="24" y="88" width="320" height="44" rx="6" fill="#fff" stroke="#8a90a0"/><text x="40" y="116" font-size="16" fill="#22242a">Ada Lovelace</text><rect x="24" y="152" width="96" height="40" rx="6" fill="#2e8a55"/><text x="52" y="178" font-size="16" fill="#fff">Save</text></svg>`)}`
+// Notes with images: one alone, then three, of which one still loads and one is missing.
+const imageCard: Card = {
+  ...detailCard,
+  notes: [
+    {
+      at: '2026-12-10 11:18',
+      text: 'The form at three widths.',
+      images: ['a.png', 'loading.png', 'missing.png'],
+    },
+    { at: '2026-12-11 14:05', text: 'The new name shows after a reload.', images: ['b.png'] },
+  ],
+}
+const IMAGE_STATES: Record<string, ImageState> = {
+  'a.png': { state: 'ready', url: shot(420, 300) },
+  'b.png': { state: 'ready', url: shot(1600, 1000) },
+  'missing.png': { state: 'failed' },
+}
+const image = (path: string) => IMAGE_STATES[path]
 
 export const detailBase: v.DetailState = {
   busy: false,
@@ -527,6 +550,28 @@ function withDialog(html: string, inner: string): string {
     ? swap(h, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(h, '<main class="app">', '<main class="app" inert>')
   return fill(h, 'dialog-box', inner)
+}
+
+/** Opens an image over the page, as ui/app.ts and ui/zoom.ts draw it: fitted at `level` percent, or
+ * zoomed to `zoomed`, the image's width in pixels. */
+function withImage(html: string, url: string, level: number, zoomed?: number, of = 3): string {
+  let h = html.includes('id="detail-modal"')
+    ? swap(html, 'id="detail-modal"', 'id="detail-modal" inert')
+    : swap(html, '<main class="app">', '<main class="app" inert>')
+  const layer = /(id="image-view"[^>]*?)\s+hidden\s*>/.exec(h)
+  if (!layer) throw new Error('the page has no hidden #image-view')
+  let inner = swap(
+    v.imageViewHtml('web-4', url, { at: 1, of }),
+    'title="Fit to window (0)">',
+    `title="Fit to window (0)">${level}%`,
+  )
+  let open = layer[1]!
+  if (zoomed) {
+    inner = swap(inner, 'draggable="false"', `draggable="false" style="width:${zoomed}px"`)
+    open = swap(open, 'class="image-view"', 'class="image-view is-zoomed can-drag"')
+  } else inner = swap(inner, 'data-action="zoom-out"', 'data-action="zoom-out" disabled')
+  h = swap(h, layer[0], `${open}>${inner}`)
+  return h
 }
 
 /** The sidebar detail's size menu drawn open on `current`, as ui/menu.ts draws it: the popover at the
@@ -1705,6 +1750,79 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({
           foot: { agents: unasked, error: 'Could not add the skill: EACCES: permission denied' },
         }),
+      ),
+    ].flatMap(themed),
+    // Images on notes: the thumbnails, and one open (larger than the window, zoomed, tall, then small).
+    ...[
+      page(
+        'note-images',
+        360,
+        1200,
+        'data-image="b.png"',
+        sidebar({ detail: d(imageCard, { image }) }),
+      ),
+      page(
+        'note-images-tab',
+        1280,
+        1000,
+        'data-image="b.png"',
+        tab({ open: 'web-4', detail: d(imageCard, { image, surface: 'tab' }) }),
+      ),
+      page(
+        'note-image-open',
+        360,
+        760,
+        'id="image-scroll"',
+        withImage(
+          sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
+          shot(1600, 1000),
+          20,
+        ),
+      ),
+      page(
+        'note-image-zoomed',
+        360,
+        760,
+        'id="image-scroll"',
+        withImage(
+          sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
+          shot(1600, 1000),
+          100,
+          1600,
+        ),
+      ),
+      page(
+        'note-image-open-tall',
+        300,
+        760,
+        'id="image-scroll"',
+        withImage(
+          sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
+          shot(420, 1600),
+          42,
+        ),
+      ),
+      ...[
+        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 71, of: 3 },
+        { name: 'note-image-open-tab-small', url: shot(420, 300), level: 100, of: 1 },
+      ].map(({ name, url, level, of }) =>
+        page(
+          name,
+          1280,
+          800,
+          'id="image-scroll"',
+          withImage(
+            tab({
+              open: 'web-4',
+              detail: d(imageCard, { image, surface: 'tab' }),
+              focus: { id: 'image-scroll' },
+            }),
+            url,
+            level,
+            undefined,
+            of,
+          ),
+        ),
       ),
     ].flatMap(themed),
     // Sidebar detail.

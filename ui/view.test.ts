@@ -24,6 +24,7 @@ import {
   skillOffDialogHtml,
   setupHtml,
   groupHtml,
+  imageViewHtml,
   noBoardHtml,
   noBoardSteps,
   noFollowHtml,
@@ -1345,4 +1346,44 @@ test('the skill dialog names each edited copy, and its buttons wait while the tu
     /You edited the skill in <code>~\/\.claude\/skills<\/code> and <code>~\/\.agents\/skills<\/code>\. Turning it off/,
   )
   assert.equal(skillOffDialogHtml(['~/.claude/skills'], true).match(/ disabled>/g)?.length, 2)
+})
+
+test('a note’s images show under its text: a thumbnail, a loading place or a plain message', () => {
+  const c = card('web-1', 'progress', {
+    notes: [
+      { at: '2026-12-10 11:18', text: 'Plain' },
+      { at: '2026-12-10 11:19', text: 'Shots', images: ['f/"a".png', 'f/b.png', 'f/c.png'] },
+    ],
+  })
+  const html = detailHtml([c], c, {
+    ...detail,
+    image: (p) =>
+      p === 'f/"a".png'
+        ? { state: 'ready', url: 'blob:x' }
+        : p === 'f/c.png'
+          ? { state: 'failed' }
+          : { state: 'loading' },
+  })
+  assert.equal(html.match(/class="note-images"/g)?.length, 1)
+  assert.ok(html.includes('data-action="open-image" data-image="f/&quot;a&quot;.png"'))
+  assert.ok(html.includes('aria-label="Open image 1 of 3"'))
+  assert.equal(html.match(/<img /g)?.length, 1)
+  assert.ok(html.includes('<img src="blob:x" alt="" />'))
+  assert.ok(html.includes('aria-label="Loading image"'))
+  assert.ok(html.includes('This image is missing or cannot be read.'))
+  // Without a loader every image is a loading place, never a broken icon.
+  assert.ok(!detailHtml([c], c, detail).includes('<img'))
+})
+
+test('an open image has zoom and Close buttons and a scroller that takes focus', () => {
+  const html = imageViewHtml('web-<1>', 'blob:"x')
+  assert.ok(html.includes('aria-label="Close image"'))
+  for (const label of ['Zoom in', 'Zoom out']) assert.ok(html.includes(`aria-label="${label}"`))
+  assert.ok(html.includes('id="image-scroll" tabindex="0"'))
+  assert.ok(html.includes('src="blob:&quot;x"'))
+  assert.ok(html.includes('<span>Image</span>'))
+  assert.ok(!html.includes('image-next'), 'a lone image has no arrows')
+  assert.ok(imageViewHtml('web-1', 'x', { at: 1, of: 2 }).includes('aria-label="Next image"'))
+  assert.ok(imageViewHtml('web-1', 'x', { at: 2, of: 3 }).includes('Image </span>2 of 3'))
+  assert.ok(!html.includes('web-<1>'))
 })

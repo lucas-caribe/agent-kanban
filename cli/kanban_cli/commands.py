@@ -22,6 +22,7 @@ from kanban_cli.board import (
     save_combined,
     twice,
 )
+from kanban_cli.images import added_images, drop_unnamed, images_of
 from kanban_cli.model import (
     FIELDS,
     PHASE_STATES,
@@ -61,11 +62,12 @@ from kanban_cli.views import (
 
 class Call:
     """What a command gets: the board file, the board (board.py) and its active file's data, the
-    words after the command, the flags list and add read (o), and whether --json was given."""
+    words after the command, the flags list and add read (o), whether --json was given and the
+    paths of note's --image flags."""
 
-    def __init__(self, path, board, rest, o=None, as_json=False):
+    def __init__(self, path, board, rest, o=None, as_json=False, images=()):
         self.path, self.board, self.data, self.rest = path, board, board.data, rest
-        self.o, self.as_json = o or {}, as_json
+        self.o, self.as_json, self.images = o or {}, as_json, images
 
 
 def sizes(words):
@@ -218,7 +220,8 @@ def add_dated(target, text):
 
 def cmd_note(c):
     target = append_note(c, "note", "")
-    save_board(c.board)
+    with added_images(c.path, target, c.images):
+        save_board(c.board)
     print(f"{target['id']}: noted")
 
 
@@ -329,7 +332,8 @@ def set_plain(target, cid, field_name, value):
 def cmd_delete(c):
     """Removes the card from whichever file holds it. A card that another card names in deps or
     parent, in either file, is refused; a card naming itself does not count. The id goes on the
-    active file's "deleted" list, so no later card is given it. The project's phases stay."""
+    active file's "deleted" list, so no later card is given it. The project's phases stay. The
+    images it names go last, but for those the board still names."""
     if len(c.rest) != 1:
         sys.exit(usage("delete"))
     target = c.board.card(c.rest[0])
@@ -355,6 +359,7 @@ def cmd_delete(c):
         held[:] = [x for x in held if x is not target]
     c.data.setdefault("deleted", []).append(cid)
     save_board(c.board)
+    drop_unnamed(c.path, images_of(target))
     print(f"{cid}: deleted")
 
 

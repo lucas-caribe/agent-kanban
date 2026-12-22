@@ -3,7 +3,8 @@ A personal task board kept in a central store (~/.local/share/agent-kanban, or $
 The store holds registry.json (each registered folder and its board's name), .settings.json (the
 settings every board shares, such as sizes) and, per board, <name>.json with its pending,
 progress, review and blocked cards and <name>.json.archive with its done and archived cards; a
-board may have several registered folders (kanban link). The board is the one named by --board,
+board may have several registered folders (kanban link). The images on notes are in
+files/<board>/<card id>/. The board is the one named by --board,
 else $KANBAN_FILE, else the one registered for the nearest folder at or above the current
 directory. Every edit goes through this command; notes append, never replace.
 
@@ -18,7 +19,11 @@ directory. Every edit goes through this command; notes append, never replace.
                                          (how to write each field: kanban prime cards)
   kanban move <id> <status> [<text>]     pending | progress | review | blocked | archived | done
                                          (a text is appended as a dated note "<status>: <text>", in the same write)
-  kanban note <id> <text>                append a dated note
+  kanban note <id> <text> [--image <path>]...
+                                         append a dated note; each --image (a PNG, JPEG or WebP file
+                                         of up to 10 MB) is copied into the store, so the original can
+                                         go, and show gives the copy's path. A text that has --image as
+                                         a word of its own goes after --
   kanban close <id> [<verdict>]          append the verdict, if any, and move to done
   kanban set <id> <field> <value>        title, description, model, size, ref, repo, deps, check, parent, project, phase
                                          (an empty value clears the field)
@@ -26,7 +31,8 @@ directory. Every edit goes through this command; notes append, never replace.
   kanban sizes [on|off]                  whether sizes are on for every board (off by default); on, prime
                                          cards asks agents to size every card, and list shows the size
                                          (it takes no --board)
-  kanban delete <id>                     remove the card for good; refused while another card names it in deps or parent
+  kanban delete <id>                     remove the card for good, with the images only it names; refused while
+                                         another card names it in deps or parent
   kanban phase <project>                 the project's phases in order, with each one's state
   kanban phase <project> add <name>      append a phase; it takes the next number
   kanban phase <project> rename <p> <name>

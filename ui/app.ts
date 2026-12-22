@@ -56,6 +56,7 @@ import {
   dialogKey,
   dialogReturn,
   DONE_RADIO,
+  imageKey,
   modalKey,
   pagingKey,
   returnTo,
@@ -66,6 +67,8 @@ import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { createHead } from './head'
+import { createImages, imagesOf, stepImage } from './images'
+import { createZoom } from './zoom'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
@@ -88,6 +91,7 @@ import {
   footHtml,
   groupHtml,
   ICON,
+  imageViewHtml,
   noBoardHtml,
   agentsOffered,
   noBoardSteps,
@@ -210,6 +214,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     bound,
   )
   const { state } = store
+  /** The open card's images, and the one open over the page (its path). */
+  const images = createImages(
+    (path, part) => orca.plugin.request('kanban.image', { path, part }),
+    () => render(),
+  )
+  let viewing: string | null = null
+  const imageLayer = $('image-view')
+  const zoom = imageLayer && createZoom(imageLayer)
   /** The note field, to focus once it is enabled again after its write. */
   let wantFocus: string | null = null
   /** A control a dialog step wants focused once it draws (a selector): the dialog's first control,
@@ -714,6 +726,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const view = $('detail-view')
     if (!view) return
     const open = !!state.openId
+    images.show(open ? imagesOf(state.detail) : [])
     const modal = $('detail-modal')
     const opening = open && !!modal?.hidden
     ;(modal ?? view).hidden = !open
@@ -750,9 +763,11 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       !draft && active && view.contains(active)
         ? active.id
           ? `#${CSS.escape(active.id)}`
-          : active.dataset?.action
-            ? `[data-action="${active.dataset.action}"]`
-            : null
+          : active.dataset?.image
+            ? thumbnail(active.dataset.image)
+            : active.dataset?.action
+              ? `[data-action="${active.dataset.action}"]`
+              : null
         : null
     // The body is redrawn with the rest; the same card's scroll position carries over.
     const kept =
@@ -783,6 +798,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
           sessionsOpen: history.open,
           resuming: state.resuming,
           copied,
+          image: images.get,
         })
       : detailSkeletonHtml(state.openId!, surface)
     if (paint(view, html)) {
@@ -818,6 +834,66 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** A send or a close is in flight: its dialog stays up until the result shows. */
   const dialogBusy = () => state.pending === 'close' || !!state.sending?.pending
 
+  /** A note's thumbnail in the open card, as a selector. */
+  const thumbnail = (path: string) => `[data-image="${CSS.escape(path)}"]`
+
+  /** The images of the note that holds this one, itself included. */
+  const besideOf = (path: string | null) =>
+    state.detail?.notes.find((n) => n.images?.includes(path ?? ''))?.images ?? []
+  /** Shows the previous or next image of the note. Focus stays on the button pressed. */
+  function stepTo(way: 'prev' | 'next') {
+    if (!viewing) return
+    const to = stepImage(
+      besideOf(viewing),
+      viewing,
+      way === 'next' ? 1 : -1,
+      (path) => images.get(path)?.state === 'ready',
+    )
+    if (to === viewing) return
+    const pressed = (document.activeElement as HTMLElement | null)?.dataset?.action
+    viewing = to
+    render()
+    const button =
+      pressed === 'image-prev' || pressed === 'image-next'
+        ? document.querySelector<HTMLElement>(`#image-view [data-action="${pressed}"]`)
+        : null
+    ;(button ?? $('image-scroll'))?.focus({ preventScroll: true })
+  }
+
+  /** The image open over the page; it closes with its card. renderDialog, which runs
+   * after it, keeps what is under it from taking focus or clicks. */
+  function renderImage() {
+    const layer = $('image-view')
+    if (!layer) return
+    const image = viewing ? images.get(viewing) : undefined
+    if (image?.state !== 'ready' || !state.detail) viewing = null
+    layer.hidden = !viewing
+    const beside = besideOf(viewing)
+    const drawn = paint(
+      layer,
+      viewing && image?.state === 'ready' && state.detail
+        ? imageViewHtml(state.detail.id, image.url, {
+            at: beside.indexOf(viewing) + 1,
+            of: beside.length,
+          })
+        : '',
+    )
+    if (drawn) zoom?.reset()
+  }
+  function openImage(path: string) {
+    viewing = path
+    render()
+    // The scroller takes focus, so the arrow keys move a large image at once.
+    $('image-scroll')?.focus({ preventScroll: true })
+  }
+  /** Closes the image; focus goes back to its thumbnail. */
+  function closeImage() {
+    const from = viewing
+    viewing = null
+    render()
+    if (from) document.querySelector<HTMLElement>(thumbnail(from))?.focus({ preventScroll: true })
+  }
+
   /** The dialog over the page: centered, on a dimmed backdrop; what is under it takes no focus or
    * clicks. The text and caret of the verdict and of the send dialog's added text, and a focused
    * control, survive a redraw. */
@@ -850,7 +926,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
             : ''
     layer.hidden = !html
     for (const el of document.querySelectorAll(surface === 'tab' ? '#detail-modal' : '.app'))
-      el.toggleAttribute('inert', !!html)
+      el.toggleAttribute('inert', !!html || !!viewing)
     const active = document.activeElement as HTMLTextAreaElement | null
     const typing = active?.id === 'verdict-draft' || active?.id === 'send-extra'
     const sel = typing ? [active.selectionStart, active.selectionEnd] : null
@@ -1008,6 +1084,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (surface === 'sidebar') renderList()
     else renderBoard()
     renderDetail()
+    renderImage()
     renderDialog()
     menus.sync()
     placeFocus()
@@ -1225,8 +1302,22 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // A narrower or wider panel reflows the description: the fold follows its height.
   window.addEventListener('resize', () => {
     if (state.detail) fitDesc()
+    if (viewing) zoom?.resized()
   })
   document.addEventListener('click', (e) => {
+    // Only Esc and the Close button close the open image; a click on it zooms.
+    if (viewing) {
+      const t = e.target as Element
+      const act = t.closest<HTMLElement>('[data-action]')?.dataset.action
+      if (act === 'close-image') closeImage()
+      else if (act === 'image-prev') stepTo('prev')
+      else if (act === 'image-next') stepTo('next')
+      else if (act === 'zoom-in') zoom?.zoomIn()
+      else if (act === 'zoom-out') zoom?.zoomOut()
+      else if (act === 'zoom-fit') zoom?.fit()
+      else if (t.closest('.image-scroll img')) zoom?.click(e)
+      return
+    }
     // A click's target is the nearest common ancestor of its press and release, so it is the
     // backdrop only when both landed there; a keyboard click never targets it. A dialog's backdrop
     // shuts the dialog only, over the card modal too.
@@ -1345,6 +1436,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return void store.resumeSession(t.dataset.resume ?? '')
       case 'copy-session':
         return void copySession(t)
+      case 'open-image':
+        return openImage(t.dataset.image ?? '')
       case 'more-sessions':
         history.open = true
         return render()
@@ -1547,6 +1640,26 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
 
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
+    if (viewing) {
+      const layer = $('image-view')
+      const act = imageKey(e.key, {
+        chord: e.ctrlKey || e.metaKey || e.altKey,
+        onButton: !!t.closest?.('button'),
+        shift: e.shiftKey,
+      })
+      if (act === 'tab' && layer) return trapFocus(e, layer, layer)
+      if (act === 'pass') return
+      e.preventDefault()
+      if (act === 'close') return closeImage()
+      if (act === 'prev' || act === 'next') return stepTo(act)
+      if (act === 'left' || act === 'right')
+        return $('image-scroll')?.scrollBy({ left: act === 'left' ? -40 : 40 })
+      if (act === 'in') return zoom?.zoomIn()
+      if (act === 'out') return zoom?.zoomOut()
+      if (act === 'fit') return zoom?.fit()
+      if (!e.repeat) zoom?.toggle()
+      return
+    }
     const kind = dialogKind()
     if (kind) return dialogKeydown(e, kind)
     if (modalOpen()) {
