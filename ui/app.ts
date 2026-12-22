@@ -68,6 +68,7 @@ import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { createHead } from './head'
 import { createImages, imagesOf } from './images'
+import { resetZoom, syncZoom, toggleZoom } from './zoom'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
@@ -842,12 +843,15 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const image = viewing ? images.get(viewing) : undefined
     if (image?.state !== 'ready' || !state.detail) viewing = null
     layer.hidden = !viewing
-    paint(
+    const drawn = paint(
       layer,
       viewing && image?.state === 'ready' && state.detail
         ? imageViewHtml(state.detail.id, image.url)
         : '',
     )
+    if (!drawn) return
+    resetZoom(layer)
+    layer.querySelector('img')?.addEventListener('load', () => syncZoom(layer))
   }
   function openImage(path: string) {
     viewing = path
@@ -1271,10 +1275,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // A narrower or wider panel reflows the description: the fold follows its height.
   window.addEventListener('resize', () => {
     if (state.detail) fitDesc()
+    if (viewing) syncZoom($('image-view')!)
   })
   document.addEventListener('click', (e) => {
-    // A click anywhere closes the open image: on it, beside it or on its Close button.
-    if (viewing) return closeImage()
+    // A click on the open image or its zoom button zooms it, when it can; any other click closes it.
+    if (viewing) {
+      const on = (e.target as Element).closest('.image-scroll img, [data-action="zoom-image"]')
+      const at = on?.tagName === 'IMG' ? { x: e.clientX, y: e.clientY } : undefined
+      if (on && toggleZoom($('image-view')!, at)) return
+      return closeImage()
+    }
     // A click's target is the nearest common ancestor of its press and release, so it is the
     // backdrop only when both landed there; a keyboard click never targets it. A dialog's backdrop
     // shuts the dialog only, over the card modal too.
@@ -1598,12 +1608,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
     if (viewing) {
-      const act = imageKey(e.key)
+      const act = imageKey(e.key, !!t.closest?.('button'))
       const layer = $('image-view')
       if (act === 'tab' && layer) return trapFocus(e, layer, layer)
-      if (act !== 'close') return
+      if (act === 'pass') return
       e.preventDefault()
-      return closeImage()
+      if (act === 'close') return closeImage()
+      if (!e.repeat && layer) toggleZoom(layer)
+      return
     }
     const kind = dialogKind()
     if (kind) return dialogKeydown(e, kind)

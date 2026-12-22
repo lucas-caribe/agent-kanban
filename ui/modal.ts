@@ -30,10 +30,13 @@ export function backdropCloses(onBackdrop: boolean, busy: boolean): boolean {
   return onBackdrop && !busy
 }
 
-/** What a key does while an image is open: Esc closes it, Tab stays within it, and any
- * other key is the browser's (the arrows scroll it), never a shortcut of the page under it. */
-export function imageKey(key: string): 'close' | 'tab' | 'pass' {
-  return key === 'Escape' ? 'close' : key === 'Tab' ? 'tab' : 'pass'
+/** What a key does while an image is open: Esc closes it, Tab stays within it, Enter
+ * zooms it unless focus is on a button, which takes it as its press, and any other key is the
+ * browser's (the arrows scroll it), never a shortcut of the page under it. */
+export function imageKey(key: string, onButton: boolean): 'close' | 'tab' | 'zoom' | 'pass' {
+  if (key === 'Escape') return 'close'
+  if (key === 'Tab') return 'tab'
+  return key === 'Enter' && !onButton ? 'zoom' : 'pass'
 }
 
 export type DialogKind = 'close' | 'send' | 'skill'

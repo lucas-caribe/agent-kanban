@@ -87,6 +87,10 @@ export const ICON = {
   search: svg('<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/>'),
   refresh: svg('<path d="M13 8a5 5 0 1 1-1.47-3.54"/><path d="M13 2.75v3h-3"/>'),
   openTab: svg('<rect x="2.5" y="3" width="11" height="10" rx="1.75"/><path d="M2.5 6h11M6 3v3"/>'),
+  zoomIn: svg(
+    '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M7 5.25v3.5M5.25 7h3.5"/>',
+  ),
+  zoomOut: svg('<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M5.25 7h3.5"/>'),
   close: svg('<path d="m4.25 4.25 7.5 7.5m0-7.5-7.5 7.5"/>'),
   ticket: svg(
     '<path d="M2.5 5.25V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.75a1.75 1.75 0 0 0 0 3.5v2.75a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8.75a1.75 1.75 0 0 0 0-3.5Z"/><path d="M9.5 3.5v9" stroke-dasharray="1.25 1.25"/>',
@@ -1372,10 +1376,10 @@ function noteImagesHtml(paths: readonly string[], image: DetailState['image']): 
   return `<div class="note-images">${paths.map(one).join('')}</div>`
 }
 
-/** An open image over the page (ui/app.ts puts it in `#image-view`): never wider than the window,
- * and it scrolls down when it is taller. */
+/** An open image over the page (ui/app.ts puts it in `#image-view`): fitted to the
+ * window's width, with a zoom button when that shrinks it (ui/zoom.ts). */
 export function imageViewHtml(id: string, url: string): string {
-  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
+  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn image-zoom" type="button" data-action="zoom-image" title="Zoom to actual size (Enter)" aria-label="Zoom to actual size">${ICON.zoomIn}${ICON.zoomOut}</button><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {

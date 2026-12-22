@@ -552,14 +552,15 @@ function withDialog(html: string, inner: string): string {
   return fill(h, 'dialog-box', inner)
 }
 
-/** Opens an image over the page, as ui/app.ts draws it. */
-function withImage(html: string, url: string): string {
+/** Opens an image over the page, as ui/app.ts draws it; `zoom` holds the classes ui/zoom.ts sets. */
+function withImage(html: string, url: string, zoom = ''): string {
   let h = html.includes('id="detail-modal"')
     ? swap(html, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(html, '<main class="app">', '<main class="app" inert>')
   const layer = /(id="image-view"[^>]*?)\s+hidden\s*>/.exec(h)
   if (!layer) throw new Error('the page has no hidden #image-view')
-  h = swap(h, layer[0], `${layer[1]}>${v.imageViewHtml('web-4', url)}`)
+  const open = swap(layer[1]!, 'class="image-view"', `class="image-view ${zoom}"`)
+  h = swap(h, layer[0], `${open}>${v.imageViewHtml('web-4', url)}`)
   return h
 }
 
@@ -1741,7 +1742,7 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
-    // Images on notes: the thumbnails, and one open (wider than the window, taller than it, then smaller than it).
+    // Images on notes: the thumbnails, and one open (wider than the window, zoomed, taller, then smaller than it).
     ...[
       page(
         'note-images',
@@ -1765,6 +1766,18 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(1600, 1000),
+          'can-zoom',
+        ),
+      ),
+      page(
+        'note-image-zoomed',
+        360,
+        760,
+        'id="image-scroll"',
+        withImage(
+          sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
+          shot(1600, 1000),
+          'can-zoom is-zoomed',
         ),
       ),
       page(
@@ -1775,12 +1788,13 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(420, 1600),
+          'can-zoom',
         ),
       ),
       ...[
-        ['note-image-open-tab', shot(1600, 1000)],
-        ['note-image-open-tab-small', shot(420, 300)],
-      ].map(([name, url]) =>
+        ['note-image-open-tab', shot(1600, 1000), 'can-zoom'],
+        ['note-image-open-tab-small', shot(420, 300), ''],
+      ].map(([name, url, zoom]) =>
         page(
           name,
           1280,
@@ -1793,6 +1807,7 @@ export function renderPages(cssUrl: string): Page[] {
               focus: { id: 'image-scroll' },
             }),
             url,
+            zoom,
           ),
         ),
       ),

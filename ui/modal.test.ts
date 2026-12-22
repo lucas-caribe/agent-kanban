@@ -152,7 +152,9 @@ test('focus goes back to what opened the dialog, or to Done after a close writte
 })
 
 test('an open image takes Esc and Tab, and keeps other keys from the page’s shortcuts', () => {
-  assert.equal(imageKey('Escape'), 'close')
-  assert.equal(imageKey('Tab'), 'tab')
-  for (const key of ['Enter', ' ', '/', 'ArrowDown', 'f']) assert.equal(imageKey(key), 'pass')
+  assert.equal(imageKey('Escape', false), 'close')
+  assert.equal(imageKey('Tab', false), 'tab')
+  assert.equal(imageKey('Enter', false), 'zoom')
+  assert.equal(imageKey('Enter', true), 'pass')
+  for (const key of [' ', '/', 'ArrowDown', 'f']) assert.equal(imageKey(key, false), 'pass')
 })

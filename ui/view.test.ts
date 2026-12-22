@@ -1375,9 +1375,10 @@ test('a note’s images show under its text: a thumbnail, a loading place or a p
   assert.ok(!detailHtml([c], c, detail).includes('<img'))
 })
 
-test('an open image has a Close button and a scroller that takes focus', () => {
+test('an open image has zoom and Close buttons and a scroller that takes focus', () => {
   const html = imageViewHtml('web-<1>', 'blob:"x')
   assert.ok(html.includes('aria-label="Close image"'))
+  assert.ok(html.includes('aria-label="Zoom to actual size"'))
   assert.ok(html.includes('id="image-scroll" tabindex="0"'))
   assert.ok(html.includes('src="blob:&quot;x"'))
   assert.ok(!html.includes('web-<1>'))

@@ -2728,7 +2728,8 @@ div.send-prompt {
 }
 
 /* An open image, over the whole page: a bar with the card's id and Close, then the image at its own
-   size, centered, or shrunk to the window's width; a tall one scrolls down. */
+   size, centered, or shrunk to the window's width; a tall one scrolls down. A shrunk one zooms to
+   its own size, scrolling both ways (ui/zoom.ts). */
 .image-view {
   position: fixed;
   inset: 0;
@@ -2742,10 +2743,20 @@ div.send-prompt {
 .image-bar {
   display: flex;
   flex: none;
+  gap: 4px;
   align-items: center;
-  justify-content: space-between;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
+}
+
+.image-bar .d-id {
+  margin-right: auto;
+}
+
+.image-view:not(.can-zoom) .image-zoom,
+.image-view:not(.is-zoomed) .image-zoom svg:last-child,
+.image-view.is-zoomed .image-zoom svg:first-child {
+  display: none;
 }
 
 .image-scroll {
@@ -2766,6 +2777,19 @@ div.send-prompt {
   max-width: 100%;
   height: auto;
   margin: auto;
+}
+
+.can-zoom .image-scroll img {
+  cursor: zoom-in;
+}
+
+.is-zoomed .image-scroll {
+  overflow: auto;
+}
+
+.is-zoomed .image-scroll img {
+  max-width: none;
+  cursor: zoom-out;
 }
 
 /* The page under an open image does not scroll, so only the image has a scrollbar. */
