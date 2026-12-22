@@ -37,6 +37,7 @@ import {
   toggled,
   whoChoices,
   ticketChoices,
+  ticketScope,
   type Card,
   type CardSize,
   type Filters,
@@ -173,7 +174,9 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     listScroll: 0,
     /** The sort, kept in storage; the filters live only while the page does, like the search. */
     sort: DEFAULT_SORT as Sort,
-    filters: NO_FILTERS as Filters,
+    filters: NO_FILTERS as Omit<Filters, 'tickets'>,
+    /** The tickets picked, by board and project (see ticketScope). */
+    tickets: new Map<string, string[]>(),
     /** The sort and filter panel is open. */
     displayOpen: false,
     /** The panel's Ticket field shows every ticket ("+N more" pressed), until the panel closes. */
@@ -396,7 +399,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The sort and filters in force: while sizes are off, a size sort reads as ID and a size filter
    * is ignored, both kept for when sizes are back. */
   const sortNow = (): Sort => sortInForce(ui.sort, state.sizes)
-  const filtersNow = (): Filters => filtersInForce(ui.filters, state.sizes)
+  const ticketsKey = () => ticketScope(state.board?.file ?? '', projects(), project())
+  const ticketsNow = (): string[] => ui.tickets.get(ticketsKey()) ?? []
+  const filtersNow = (): Filters =>
+    filtersInForce({ ...ui.filters, tickets: ticketsNow() }, state.sizes)
   const display = (): DisplayView => ({
     sort: sortNow(),
     filters: filtersNow(),
@@ -405,23 +411,23 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     tickets:
       projects().length > 1 && !project()
         ? null
-        : ticketChoices(inProject(store.everyCard(), project()), ui.filters.tickets, ui.allTickets),
+        : ticketChoices(inProject(store.everyCard(), project()), ticketsNow(), ui.allTickets),
   })
   function setSort(sort: Sort) {
     ui.sort = sort
     save(SORT_KEY, sortValue(sort))
     render()
   }
-  function setFilters(change: Partial<Filters>) {
+  function setFilters({ tickets, ...change }: Partial<Filters>) {
     ui.filters = { ...ui.filters, ...change }
+    if (tickets) ui.tickets.set(ticketsKey(), tickets)
     render()
   }
   /** Reset and Clear: the sort back to ID and no filters. A size sort hidden while sizes are off
    * stays remembered. */
   function resetDisplay() {
-    ui.filters = NO_FILTERS
+    setFilters(NO_FILTERS)
     if (!isDefaultSort(sortNow())) setSort(DEFAULT_SORT)
-    else render()
   }
   function setDisplayOpen(open: boolean, refocus = false) {
     ui.displayOpen = open
@@ -1486,7 +1492,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       // control.
       case 'toggle-ticket': {
         const ticket = t.dataset.value ?? ''
-        setFilters({ tickets: toggled(ui.filters.tickets, ticket) })
+        setFilters({ tickets: toggled(ticketsNow(), ticket) })
         if (display().tickets?.shown.includes(ticket)) return
         return [
           ...document.querySelectorAll<HTMLElement>(

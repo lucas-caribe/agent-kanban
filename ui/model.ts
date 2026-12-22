@@ -228,6 +228,11 @@ export function whoChoices(cards: readonly Card[], checked: readonly string[] = 
   return names.has('') ? [...named, ''] : named
 }
 
+/** What a ticket pick belongs to: the board and the project in view, `picked` or the board's only one
+ * ('' for several). Another board or project has other tickets, so each keeps its own picks. */
+export const ticketScope = (file: string, projects: readonly string[], picked: string): string =>
+  `${file}#${picked || (projects.length === 1 ? projects[0] : '')}`
+
 /** How many tickets the Ticket filter shows before `+N more`. */
 export const TICKET_LIMIT = 6
 /** The tickets the Ticket filter shows, how many it leaves out while folded, and whether the rest
