@@ -65,9 +65,10 @@ export function createZoom(layer: HTMLElement) {
     const { scroll, img } = find()
     if (!scroll || !img?.naturalWidth) return null
     // The offset size holds the scrollbars, so fitting does not depend on their being there.
+    const edge = 2 * parseFloat(getComputedStyle(scroll).paddingLeft)
     return fitScale(
       { width: img.naturalWidth, height: img.naturalHeight },
-      { width: scroll.offsetWidth, height: scroll.offsetHeight },
+      { width: scroll.offsetWidth - edge, height: scroll.offsetHeight - edge },
     )
   }
 
@@ -89,7 +90,7 @@ export function createZoom(layer: HTMLElement) {
       const b = layer.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)
       if (!b) return
       // A button that turns off would drop the focus it holds.
-      if (!on && document.activeElement === b) scroll.focus({ preventScroll: true })
+      if (!on && b.matches(':focus')) scroll.focus({ preventScroll: true })
       b.disabled = !on
     }
     enable('zoom-out', scale !== null)

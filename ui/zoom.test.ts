@@ -135,3 +135,102 @@ test('a drag cut short by Esc does not carry over to the next image', () => {
     if (next === 'press') assert.equal(s.zooms(), true, 'the press still zooms')
   }
 })
+
+/** A stand-in layer with a 1000 by 500 image in a 440 by 440 scroller padded 20, and its buttons. */
+function viewer() {
+  const classes = new Set<string>()
+  let focus = ''
+  const style = { width: '' }
+  const width = () => (style.width ? parseFloat(style.width) : 400)
+  const button = (name: string) => ({
+    disabled: false,
+    textContent: '',
+    matches: () => focus === name,
+  })
+  const buttons: Record<string, ReturnType<typeof button>> = {
+    'zoom-in': button('zoom-in'),
+    'zoom-out': button('zoom-out'),
+    'zoom-fit': button('zoom-fit'),
+  }
+  const box = (w: number, h: number) => ({ left: 0, top: 0, width: w, height: h })
+  const img = {
+    naturalWidth: 1000,
+    naturalHeight: 500,
+    style,
+    addEventListener() {},
+    getBoundingClientRect: () => box(width(), width() / 2),
+  }
+  const scroll = {
+    offsetWidth: 440,
+    offsetHeight: 440,
+    clientWidth: 440,
+    clientHeight: 440,
+    get scrollWidth() {
+      return Math.max(440, width() + 40)
+    },
+    scrollHeight: 440,
+    scrollBy() {},
+    focus: () => (focus = 'scroll'),
+    getBoundingClientRect: () => box(440, 440),
+  }
+  const layer = {
+    addEventListener() {},
+    querySelector: (s: string) =>
+      s === 'img' ? img : s === '.image-scroll' ? scroll : buttons[/"(.+)"/.exec(s)?.[1] ?? ''],
+    classList: {
+      remove: (...cs: string[]) => cs.forEach((c) => classes.delete(c)),
+      toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)),
+    },
+  }
+  const zoom = createZoom(layer as unknown as HTMLElement)
+  return {
+    zoom,
+    classes,
+    style,
+    buttons,
+    focused: () => focus,
+    focusOn: (name: string) => (focus = name),
+    level: () => buttons['zoom-fit']!.textContent,
+  }
+}
+
+test('zooming in and back out ends fitted, following the window again', (t) => {
+  const g = globalThis as { getComputedStyle?: unknown }
+  const real = g.getComputedStyle
+  g.getComputedStyle = () => ({ paddingLeft: '20px' })
+  t.after(() => (g.getComputedStyle = real))
+  const v = viewer()
+  v.zoom.reset()
+  assert.equal(v.level(), '40%')
+  assert.equal(v.buttons['zoom-out']!.disabled, true)
+  assert.equal(v.buttons['zoom-in']!.disabled, false)
+
+  v.zoom.zoomIn()
+  assert.equal(v.level(), '60%')
+  assert.equal(Math.round(parseFloat(v.style.width)), 600)
+  assert.ok(v.classes.has('is-zoomed') && v.classes.has('can-drag'))
+  assert.equal(v.buttons['zoom-out']!.disabled, false)
+
+  // The button turns off as it fits the image, and hands its focus to the image.
+  v.focusOn('zoom-out')
+  v.zoom.zoomOut()
+  assert.equal(v.level(), '40%')
+  assert.equal(v.style.width, '', 'no fixed width, so it follows the window')
+  assert.ok(!v.classes.has('is-zoomed') && !v.classes.has('can-drag'))
+  assert.equal(v.buttons['zoom-out']!.disabled, true)
+  assert.equal(v.focused(), 'scroll')
+
+  v.zoom.toggle()
+  assert.equal(v.level(), '100%')
+  v.zoom.toggle()
+  assert.equal(v.level(), '40%')
+
+  v.focusOn('zoom-in')
+  for (let i = 0; i < 20; i++) v.zoom.zoomIn()
+  assert.equal(v.level(), '800%')
+  assert.equal(v.buttons['zoom-in']!.disabled, true)
+  assert.equal(v.focused(), 'scroll')
+  v.zoom.fit()
+  assert.equal(v.level(), '40%')
+  assert.equal(v.style.width, '')
+})

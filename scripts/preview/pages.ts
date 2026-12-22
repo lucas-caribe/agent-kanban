@@ -561,9 +561,9 @@ function withImage(html: string, url: string, level: number, zoomed?: number): s
   const layer = /(id="image-view"[^>]*?)\s+hidden\s*>/.exec(h)
   if (!layer) throw new Error('the page has no hidden #image-view')
   let inner = swap(
-    v.imageViewHtml('web-4', url),
-    'aria-label="Fit to window">',
-    `aria-label="Fit to window">${level}%`,
+    v.imageViewHtml('web-4', url, { at: 1, of: 3 }),
+    'title="Fit to window (0)">',
+    `title="Fit to window (0)">${level}%`,
   )
   let open = layer[1]!
   if (zoomed) {
@@ -1776,7 +1776,7 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(1600, 1000),
-          22,
+          20,
         ),
       ),
       page(
@@ -1799,11 +1799,11 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(420, 1600),
-          44,
+          42,
         ),
       ),
       ...[
-        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 74 },
+        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 71 },
         { name: 'note-image-open-tab-small', url: shot(420, 300), level: 100 },
       ].map(({ name, url, level }) =>
         page(

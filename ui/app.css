@@ -2728,14 +2728,15 @@ div.send-prompt {
 }
 
 /* An open image, over the whole page: a bar with the card's id, the zoom and Close, then the image,
-   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). */
+   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). The gray around the
+   image is the viewer's own, so an image of the board never reads as the board. */
 .image-view {
   position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--fg) 16%, var(--bg));
 }
 
 .image-bar {
@@ -2744,11 +2745,25 @@ div.send-prompt {
   gap: 4px;
   align-items: center;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--float-border);
+  background: var(--bg);
+}
+
+.image-title {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .image-bar .d-id {
-  margin-right: auto;
+  min-width: 0;
+  margin: 0 auto 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The zoom level, which fits the image when pressed; as wide as its longest value. */
@@ -2774,6 +2789,7 @@ div.send-prompt {
   min-height: 0;
   /* Room for its focus ring, so the ring never lies on the image. */
   margin: 4px;
+  padding: 16px;
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -2783,6 +2799,8 @@ div.send-prompt {
   max-width: 100%;
   max-height: 100%;
   margin: auto;
+  border-radius: 2px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 35%);
   cursor: zoom-in;
 }
 

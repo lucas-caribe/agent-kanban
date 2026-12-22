@@ -91,6 +91,9 @@ export const ICON = {
     '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M7 5.25v3.5M5.25 7h3.5"/>',
   ),
   zoomOut: svg('<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25M5.25 7h3.5"/>'),
+  image: svg(
+    '<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="5.75" cy="6.25" r="1"/><path d="m2.75 11.5 3.25-2.75 2 1.5 2.75-2.75 2.75 2.5"/>',
+  ),
   close: svg('<path d="m4.25 4.25 7.5 7.5m0-7.5-7.5 7.5"/>'),
   ticket: svg(
     '<path d="M2.5 5.25V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.75a1.75 1.75 0 0 0 0 3.5v2.75a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V8.75a1.75 1.75 0 0 0 0-3.5Z"/><path d="M9.5 3.5v9" stroke-dasharray="1.25 1.25"/>',
@@ -1377,13 +1380,18 @@ function noteImagesHtml(paths: readonly string[], image: DetailState['image']): 
 }
 
 /** An open image over the page (ui/app.ts puts it in `#image-view`), with the controls ui/zoom.ts
- * runs. */
-export function imageViewHtml(id: string, url: string): string {
+ * runs. `place` is where it stands among its note's images. */
+export function imageViewHtml(
+  id: string,
+  url: string,
+  place: { at: number; of: number } = { at: 1, of: 1 },
+): string {
+  const name = place.of > 1 ? `Image ${place.at} of ${place.of}` : 'Image'
   const btn = (action: string, label: string, key: string, icon: string) =>
     `<button class="icon-btn" type="button" data-action="${action}" title="${label} (${key})" aria-label="${label}">${icon}</button>`
   const level =
-    '<button class="image-level" type="button" data-action="zoom-fit" title="Fit to window (0)" aria-label="Fit to window"></button>'
-  return `<div class="image-bar"><span class="d-id">${esc(id)}</span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
+    '<button class="image-level" type="button" data-action="zoom-fit" title="Fit to window (0)"></button>'
+  return `<div class="image-bar"><span class="image-title">${ICON.image}<span>${name}</span></span><span class="d-id">${esc(id)}</span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {

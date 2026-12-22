@@ -845,10 +845,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const image = viewing ? images.get(viewing) : undefined
     if (image?.state !== 'ready' || !state.detail) viewing = null
     layer.hidden = !viewing
+    const beside = state.detail?.notes.find((n) => n.images?.includes(viewing ?? ''))?.images ?? []
     const drawn = paint(
       layer,
       viewing && image?.state === 'ready' && state.detail
-        ? imageViewHtml(state.detail.id, image.url)
+        ? imageViewHtml(state.detail.id, image.url, {
+            at: beside.indexOf(viewing) + 1,
+            of: beside.length,
+          })
         : '',
     )
     if (drawn) zoom?.reset()
