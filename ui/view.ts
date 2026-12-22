@@ -5,6 +5,7 @@
 import {
   BAR_ORDER,
   byId,
+  depsInReview,
   capped,
   DONE_LIMIT,
   friendlyDate,
@@ -381,7 +382,7 @@ export function displayPanelHtml(d: DisplayView): string {
       )
       .join(''),
   )
-  const ready = `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done"></button></div>`
+  const ready = `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done or in review"></button></div>`
   return `${sort}${sizes}${who}${ticketField(d.tickets, f.tickets)}${ready}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
 }
 
@@ -458,6 +459,8 @@ const needsYou = (c: Card, live?: LiveSessions) => liveSession(c, live)?.live?.s
 export function depsChip(all: readonly Card[], c: Card): string {
   const open = unmetDeps(all, c)
   if (!open.length) return ''
+  if (depsInReview(all, c))
+    return `<span class="m-deps" data-review title="In review: ${esc(open.join(', '))}">${ICON.link}deps in review</span>`
   const done = c.deps.length - open.length
   return `<span class="m-deps" title="Waiting on ${esc(open.join(', '))}">${ICON.link}deps ${done}/${c.deps.length}</span>`
 }
@@ -472,10 +475,11 @@ export type MetaOpts = {
 }
 
 /** The two lines under a title, on every card, empty or not, so that a card's height depends only
- * on its title. The first says who works the card and how it stands: the model, a red deps chip
- * while a dependency is not done, and the live state of the session the card is on. The second says
- * what it points at: project, phase, ref and repo, with the size at its right end. Neither line
- * wraps: ui/app.css sets the order in which items give way. */
+ * on its title. The first says who works the card and how it stands: the model, a deps chip while
+ * a dependency is not done (red, or purple when every one left is in review), and the live state
+ * of the session the card is on. The second says what it points at: project, phase, ref and repo,
+ * with the size at its right end. Neither line wraps: ui/app.css sets the order in which items
+ * give way. */
 export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
   const who = [modelTag(c.model), depsChip(all, c), agentChip(liveSession(c, opts.live))]
   const where = [

@@ -516,16 +516,26 @@ test('the filters keep the sizes and models checked, No size and No model includ
     card('web-3', 'pending', { size: 'XL', model: 'opus', deps: ['web-2'] }),
     card('web-4', 'pending', { model: 'main' }),
     card('web-5', 'pending', { size: 'S', deps: ['web-99'] }),
+    card('web-6', 'review', { deps: ['web-1'] }),
+    card('web-7', 'pending', { deps: ['web-1', 'web-6'] }),
+    card('web-8', 'pending', { deps: ['web-6', 'web-2'] }),
   ]
   const keep = (f: Partial<typeof NO_FILTERS>) =>
     ids(filterCards(all, all, { ...NO_FILTERS, ...f }))
   assert.deepEqual(keep({}), ids(all))
   assert.deepEqual(keep({ sizes: ['S'] }), ['web-2', 'web-5'])
-  assert.deepEqual(keep({ sizes: ['XL', ''] }), ['web-1', 'web-3', 'web-4'])
+  assert.deepEqual(keep({ sizes: ['XL', ''] }), [
+    'web-1',
+    'web-3',
+    'web-4',
+    'web-6',
+    'web-7',
+    'web-8',
+  ])
   assert.deepEqual(keep({ who: ['you', 'main'] }), ['web-2', 'web-4'])
-  assert.deepEqual(keep({ who: [''] }), ['web-1', 'web-5'])
-  // Every dependency done; an id the board does not know is not done.
-  assert.deepEqual(keep({ ready: true }), ['web-1', 'web-2', 'web-4'])
+  assert.deepEqual(keep({ who: [''] }), ['web-1', 'web-5', 'web-6', 'web-7', 'web-8'])
+  // Every dependency done or in review; an id the board does not know is neither.
+  assert.deepEqual(keep({ ready: true }), ['web-1', 'web-2', 'web-4', 'web-6', 'web-7'])
   assert.deepEqual(keep({ sizes: ['S'], ready: true }), ['web-2'])
   assert.equal(isFiltering(NO_FILTERS), false)
   assert.equal(isFiltering({ ...NO_FILTERS, ready: true }), true)

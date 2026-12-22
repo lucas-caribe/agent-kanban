@@ -418,7 +418,8 @@ const agentCards: Card[] = [
   }),
 ]
 // The fullest cards, in the all-projects view with sizes on: each line holds all it can, with long
-// refs, repos and ids, and next to them a card with only a size and one with nothing.
+// refs, repos and ids, and next to them a card with only a size and one with nothing. Two show a
+// deps chip: api-128's deps are not on the board (red), web-43's one dep is in review (purple).
 const fullCards: Card[] = [
   card('api-128', 'progress', {
     project: 'api',
@@ -442,7 +443,7 @@ const fullCards: Card[] = [
     title: 'Review the onboarding copy with design',
     ref: REF.ticketUrl,
     model: 'you',
-    deps: ['web-2'],
+    deps: ['api-3'],
     repo: 'camp-worker-app-react',
     size: 'M',
   }),

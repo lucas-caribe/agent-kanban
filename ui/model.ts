@@ -77,6 +77,16 @@ export const byId = (all: readonly Card[], id: string): Card | undefined =>
 export const unmetDeps = (all: readonly Card[], c: Card): string[] =>
   c.unmet ?? c.deps.filter((d) => byId(all, d)?.status !== 'done')
 
+/** Whether a card's dependencies that are not done are all in review, and there is at least one. */
+export function depsInReview(all: readonly Card[], c: Card): boolean {
+  const open = unmetDeps(all, c)
+  return open.length > 0 && open.every((d) => byId(all, d)?.status === 'review')
+}
+
+/** Whether a card can be started: every dependency done or in review. */
+export const depsReady = (all: readonly Card[], c: Card): boolean =>
+  unmetDeps(all, c).length === 0 || depsInReview(all, c)
+
 /** What the board keeps about its archive, without the stamp: the done and archived cards counted by
  * project and phase, and the repos they name (see `ArchiveSummary`). Whatever counts every card (the
  * progress bars, the phase steps, the project menu and follow) takes the active cards and this. */
@@ -148,7 +158,7 @@ export const filtersInForce = (f: Filters, sizes: boolean): Filters =>
 export const isFiltering = (f: Filters): boolean =>
   f.sizes.length > 0 || f.who.length > 0 || f.tickets.length > 0 || f.ready
 
-/** The cards of `list` the filters keep; `all` tells which dependencies are done. */
+/** The cards of `list` the filters keep; `all` tells which dependencies are done or in review. */
 export function filterCards(all: readonly Card[], list: readonly Card[], f: Filters): Card[] {
   if (!isFiltering(f)) return [...list]
   return list.filter(
@@ -156,7 +166,7 @@ export function filterCards(all: readonly Card[], list: readonly Card[], f: Filt
       (!f.sizes.length || f.sizes.includes(c.size && SIZES.includes(c.size) ? c.size : '')) &&
       (!f.who.length || f.who.includes(c.model ?? '')) &&
       (!f.tickets.length || f.tickets.includes(ticketOf(c) ?? '')) &&
-      (!f.ready || unmetDeps(all, c).length === 0),
+      (!f.ready || depsReady(all, c)),
   )
 }
 
