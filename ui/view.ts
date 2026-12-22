@@ -1391,7 +1391,11 @@ export function imageViewHtml(
     `<button class="icon-btn" type="button" data-action="${action}" title="${label} (${key})" aria-label="${label}">${icon}</button>`
   const level =
     '<button class="image-level" type="button" data-action="zoom-fit" title="Fit to window (0)"></button>'
-  return `<div class="image-bar"><span class="image-title">${ICON.image}<span>${name}</span></span><span class="d-id">${esc(id)}</span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
+  const step = (way: 'prev' | 'next', label: string, key: string, icon: string) =>
+    place.of > 1
+      ? `<button class="image-step is-${way}" type="button" data-action="image-${way}" title="${label} (${key})" aria-label="${label}">${icon}</button>`
+      : ''
+  return `<div class="image-bar"><span class="image-title">${ICON.image}<span>${name}</span></span><span class="d-id">${esc(id)}</span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-stage"><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>${step('prev', 'Previous image', 'Left arrow', ICON.chevronLeft)}${step('next', 'Next image', 'Right arrow', ICON.chevronRight)}</div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {

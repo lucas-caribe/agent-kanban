@@ -1,6 +1,6 @@
 // The pages' image loader: parts joined, one read per image, and nothing kept for a closed card.
 import { assert, test } from 'orca/testing'
-import { createImages, imagesOf } from './images'
+import { createImages, imagesOf, stepImage } from './images'
 
 const settle = () => new Promise((r) => setTimeout(r, 0))
 
@@ -89,4 +89,21 @@ test('imagesOf lists the newest note’s images first', () => {
   ]
   assert.deepEqual(imagesOf({ notes }), ['3a', '1a', '1b'])
   assert.deepEqual(imagesOf(null), [])
+})
+
+test('next and previous go around a note’s images, past those that cannot be shown', () => {
+  const all = () => true
+  const paths = ['a', 'b', 'c']
+  assert.equal(stepImage(paths, 'a', 1, all), 'b')
+  assert.equal(stepImage(paths, 'c', 1, all), 'a')
+  assert.equal(stepImage(paths, 'a', -1, all), 'c')
+  const noB = (p: string) => p !== 'b'
+  assert.equal(stepImage(paths, 'a', 1, noB), 'c')
+  assert.equal(stepImage(paths, 'c', -1, noB), 'a')
+  assert.equal(
+    stepImage(paths, 'a', 1, (p) => p === 'a'),
+    'a',
+  )
+  assert.equal(stepImage(['a'], 'a', 1, all), 'a')
+  assert.equal(stepImage([], 'a', 1, all), 'a')
 })

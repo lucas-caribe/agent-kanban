@@ -26,6 +26,23 @@ const PAGE: ImagePage = {
   },
 }
 
+/** The image a step from `from` leads to among a note's images, around the ends and past any that
+ * cannot be shown; `from` itself when there is no other. */
+export function stepImage(
+  paths: readonly string[],
+  from: string,
+  step: 1 | -1,
+  ready: (path: string) => boolean,
+): string {
+  const at = paths.indexOf(from)
+  if (at < 0) return from
+  for (let i = 1; i < paths.length; i++) {
+    const path = paths[(at + step * i + paths.length * i) % paths.length]!
+    if (ready(path)) return path
+  }
+  return from
+}
+
 /** The images of a card's notes, newest note first, as the timeline shows them. */
 export const imagesOf = (card: Pick<Card, 'notes'> | null): string[] =>
   [...(card?.notes ?? [])].reverse().flatMap((n) => n.images ?? [])

@@ -67,7 +67,7 @@ import { createPick, isFollow, type Follow } from './follow'
 import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { createHead } from './head'
-import { createImages, imagesOf } from './images'
+import { createImages, imagesOf, stepImage } from './images'
 import { createZoom } from './zoom'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
@@ -837,6 +837,29 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** A note's thumbnail in the open card, as a selector. */
   const thumbnail = (path: string) => `[data-image="${CSS.escape(path)}"]`
 
+  /** The images of the note that holds this one, itself included. */
+  const besideOf = (path: string | null) =>
+    state.detail?.notes.find((n) => n.images?.includes(path ?? ''))?.images ?? []
+  /** Shows the previous or next image of the note. Focus stays on the arrow pressed. */
+  function stepTo(way: 'prev' | 'next') {
+    if (!viewing) return
+    const to = stepImage(
+      besideOf(viewing),
+      viewing,
+      way === 'next' ? 1 : -1,
+      (path) => images.get(path)?.state === 'ready',
+    )
+    if (to === viewing) return
+    const pressed = (document.activeElement as HTMLElement | null)?.dataset?.action
+    viewing = to
+    render()
+    const arrow =
+      pressed === 'image-prev' || pressed === 'image-next'
+        ? document.querySelector<HTMLElement>(`#image-view [data-action="${pressed}"]`)
+        : null
+    ;(arrow ?? $('image-scroll'))?.focus({ preventScroll: true })
+  }
+
   /** The image open over the page; it closes with its card. renderDialog, which runs
    * after it, keeps what is under it from taking focus or clicks. */
   function renderImage() {
@@ -845,7 +868,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     const image = viewing ? images.get(viewing) : undefined
     if (image?.state !== 'ready' || !state.detail) viewing = null
     layer.hidden = !viewing
-    const beside = state.detail?.notes.find((n) => n.images?.includes(viewing ?? ''))?.images ?? []
+    const beside = besideOf(viewing)
     const drawn = paint(
       layer,
       viewing && image?.state === 'ready' && state.detail
@@ -1287,6 +1310,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       const t = e.target as Element
       const act = t.closest<HTMLElement>('[data-action]')?.dataset.action
       if (act === 'close-image') closeImage()
+      else if (act === 'image-prev') stepTo('prev')
+      else if (act === 'image-next') stepTo('next')
       else if (act === 'zoom-in') zoom?.zoomIn()
       else if (act === 'zoom-out') zoom?.zoomOut()
       else if (act === 'zoom-fit') zoom?.fit()
@@ -1616,12 +1641,17 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
     if (viewing) {
-      const act = imageKey(e.key, e.ctrlKey || e.metaKey || e.altKey, !!t.closest?.('button'))
       const layer = $('image-view')
+      const act = imageKey(e.key, {
+        chord: e.ctrlKey || e.metaKey || e.altKey,
+        onButton: !!t.closest?.('button'),
+        zoomed: !!layer?.classList.contains('is-zoomed'),
+      })
       if (act === 'tab' && layer) return trapFocus(e, layer, layer)
       if (act === 'pass') return
       e.preventDefault()
       if (act === 'close') return closeImage()
+      if (act === 'prev' || act === 'next') return stepTo(act)
       if (act === 'in') return zoom?.zoomIn()
       if (act === 'out') return zoom?.zoomOut()
       if (act === 'fit') return zoom?.fit()

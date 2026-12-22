@@ -554,14 +554,14 @@ function withDialog(html: string, inner: string): string {
 
 /** Opens an image over the page, as ui/app.ts and ui/zoom.ts draw it: fitted at `level` percent, or
  * zoomed to `zoomed`, the image's width in pixels. */
-function withImage(html: string, url: string, level: number, zoomed?: number): string {
+function withImage(html: string, url: string, level: number, zoomed?: number, of = 3): string {
   let h = html.includes('id="detail-modal"')
     ? swap(html, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(html, '<main class="app">', '<main class="app" inert>')
   const layer = /(id="image-view"[^>]*?)\s+hidden\s*>/.exec(h)
   if (!layer) throw new Error('the page has no hidden #image-view')
   let inner = swap(
-    v.imageViewHtml('web-4', url, { at: 1, of: 3 }),
+    v.imageViewHtml('web-4', url, { at: 1, of }),
     'title="Fit to window (0)">',
     `title="Fit to window (0)">${level}%`,
   )
@@ -1803,9 +1803,9 @@ export function renderPages(cssUrl: string): Page[] {
         ),
       ),
       ...[
-        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 71 },
-        { name: 'note-image-open-tab-small', url: shot(420, 300), level: 100 },
-      ].map(({ name, url, level }) =>
+        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 71, of: 3 },
+        { name: 'note-image-open-tab-small', url: shot(420, 300), level: 100, of: 1 },
+      ].map(({ name, url, level, of }) =>
         page(
           name,
           1280,
@@ -1819,6 +1819,8 @@ export function renderPages(cssUrl: string): Page[] {
             }),
             url,
             level,
+            undefined,
+            of,
           ),
         ),
       ),

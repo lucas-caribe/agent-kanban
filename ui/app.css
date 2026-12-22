@@ -2728,15 +2728,15 @@ div.send-prompt {
 }
 
 /* An open image, over the whole page: a bar with the card's id, the zoom and Close, then the image,
-   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). The gray around the
-   image is the viewer's own, so an image of the board never reads as the board. */
+   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). Its
+   border keeps an image of the board from reading as the board. */
 .image-view {
   position: fixed;
   inset: 0;
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--fg) 16%, var(--bg));
+  background: var(--bg);
 }
 
 .image-bar {
@@ -2783,6 +2783,41 @@ div.send-prompt {
   color: var(--fg);
 }
 
+.image-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Previous and next, over the image's edges. */
+.image-step {
+  position: absolute;
+  top: calc(50% - 16px);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--float-border);
+  border-radius: 999px;
+  background: var(--float);
+  box-shadow: var(--float-shadow);
+  color: var(--fg);
+}
+
+.image-step:hover {
+  background: var(--float-hover);
+}
+
+/* Clear of the scrollbar on the right, and as far in on the left. */
+.image-step.is-prev {
+  left: 16px;
+}
+
+.image-step.is-next {
+  right: 16px;
+}
+
 .image-scroll {
   display: flex;
   flex: 1;
@@ -2799,8 +2834,7 @@ div.send-prompt {
   max-width: 100%;
   max-height: 100%;
   margin: auto;
-  border-radius: 2px;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 35%);
+  outline: 1px solid var(--float-border);
   cursor: zoom-in;
 }
 
