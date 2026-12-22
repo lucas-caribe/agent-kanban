@@ -102,6 +102,8 @@ export function attachPan(layer: HTMLElement): (click: MouseEvent) => boolean {
   layer.addEventListener('pointermove', (e) => {
     const { scroll } = parts(layer)
     if (!from || !scroll || e.pointerId !== from.id) return
+    // Esc can close the image in the middle of a drag, whose release then never reaches the layer.
+    if (!(e.buttons & 1)) return end()
     const [dx, dy] = [e.clientX - from.x, e.clientY - from.y]
     if (!dragged && !isDrag(dx, dy)) return
     dragged = true
