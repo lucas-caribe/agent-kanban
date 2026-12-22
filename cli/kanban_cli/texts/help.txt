@@ -31,7 +31,7 @@ directory. Every edit goes through this command; notes append, never replace.
   kanban sizes [on|off]                  whether sizes are on for every board (off by default); on, prime
                                          cards asks agents to size every card, and list shows the size
                                          (it takes no --board)
-  kanban delete <id>                     remove the card for good, with its notes' images; refused while
+  kanban delete <id>                     remove the card for good, with the images only it names; refused while
                                          another card names it in deps or parent
   kanban phase <project>                 the project's phases in order, with each one's state
   kanban phase <project> add <name>      append a phase; it takes the next number

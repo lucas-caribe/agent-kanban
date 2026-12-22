@@ -22,7 +22,7 @@ from kanban_cli.board import (
     save_combined,
     twice,
 )
-from kanban_cli.images import added_images, delete_images
+from kanban_cli.images import added_images, drop_unnamed, images_of
 from kanban_cli.model import (
     FIELDS,
     PHASE_STATES,
@@ -332,8 +332,8 @@ def set_plain(target, cid, field_name, value):
 def cmd_delete(c):
     """Removes the card from whichever file holds it. A card that another card names in deps or
     parent, in either file, is refused; a card naming itself does not count. The id goes on the
-    active file's "deleted" list, so no later card is given it. The project's phases stay. Its
-    images go last, once the board no longer names them."""
+    active file's "deleted" list, so no later card is given it. The project's phases stay. The
+    images it names go last, but for those the board still names."""
     if len(c.rest) != 1:
         sys.exit(usage("delete"))
     target = c.board.card(c.rest[0])
@@ -359,7 +359,7 @@ def cmd_delete(c):
         held[:] = [x for x in held if x is not target]
     c.data.setdefault("deleted", []).append(cid)
     save_board(c.board)
-    delete_images(c.path, cid)
+    drop_unnamed(c.path, images_of(target))
     print(f"{cid}: deleted")
 
 

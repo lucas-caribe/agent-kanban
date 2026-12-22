@@ -5,6 +5,8 @@ the store>}). Notes stay plain strings, so a CLI that does not know images reads
 Every folder on the way is opened without following symlinks, and files are made and removed through
 the open folder, so nothing outside files/ is ever written or deleted."""
 
+import errno
+import json
 import os
 import secrets
 import stat
@@ -12,7 +14,7 @@ import sys
 from contextlib import contextmanager
 
 from kanban_cli.board import archive_path
-from kanban_cli.storage import store, valid_name
+from kanban_cli.storage import load, store, valid_name
 
 FILES = "files"
 MAX_MB = 10
@@ -74,12 +76,12 @@ def read_image(path):
     return data, ext
 
 
-def folder_names(path, cid):
-    """The folder names from the store down to card cid's images on the board at path, or None for a
-    board outside the store or an id that cannot name a folder: neither has images."""
+def board_name(path):
+    """The name of the board at path, or None for a board outside the store: it has no images. The
+    folder is resolved as the system opens it, a symlink before the .. after it."""
     name = os.path.basename(path)[: -len(".json")] if path.endswith(".json") else ""
-    in_store = os.path.realpath(os.path.dirname(os.path.abspath(path))) == os.path.realpath(store())
-    return (FILES, name, cid) if in_store and valid_name(name) and valid_name(cid) else None
+    in_store = os.path.realpath(os.path.dirname(path)) == os.path.realpath(store())
+    return name if in_store and valid_name(name) else None
 
 
 @contextmanager
@@ -105,83 +107,76 @@ def open_folder(names, create=False):
 def added_images(path, target, sources):
     """Copies the images at sources into target's folder and records them on its newest note; the
     caller saves the board inside the block. A refused image stops before anything is written, and
-    when the save fails, the copies the board files do not name are removed."""
+    when the save fails, the copies the board files do not name are removed (one that failed after it
+    wrote the archive has recorded them)."""
     if not sources:
         yield
         return
-    names = folder_names(path, target["id"])
-    if names is None:
+    names = (FILES, board_name(path), target["id"])
+    if not all(map(valid_name, names)):
         sys.exit(
             f"kanban: --image needs a board in the store and a plain card id, not {target['id']} "
             f"in {path}; nothing was changed"
         )
     images = [read_image(p) for p in sources]
-    made = []
+    made = []  # the copies' paths, relative to the store
     try:
         with open_folder(names, create=True) as folder:
             for data, ext in images:
                 name = f"{secrets.token_hex(8)}.{ext}"
                 flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
                 fd = os.open(name, flags, 0o600, dir_fd=folder)
-                made.append(name)
+                made.append("/".join((*names, name)))
                 with os.fdopen(fd, "wb") as f:
                     f.write(data)
         note = len(target["notes"]) - 1
-        target.setdefault("images", []).extend(
-            {"note": note, "path": "/".join((*names, name))} for name in made
-        )
+        target.setdefault("images", []).extend({"note": note, "path": image} for image in made)
         yield
     except BaseException as e:
-        drop_unnamed(path, names, made)
+        drop_unnamed(path, made)
         if isinstance(e, OSError):
             sys.exit(f"kanban: could not save the note with its image ({e})")
         raise
 
 
-def drop_unnamed(path, names, made):
-    """Removes the files in made that neither board file names: a save that failed after it wrote
-    the archive has already recorded them."""
-    if not made:
+def drop_unnamed(path, images):
+    """Deletes the files at images (paths relative to the store) that the board at path no longer
+    names, then their folders once empty. The caller holds the board's lock. The paths may come from
+    a hand-edited board, so only files/<this board>/<folder>/<name> is taken, and a name found
+    anywhere in either board file, in any case, keeps its file. Nothing goes when a board file
+    cannot be read."""
+    board = board_name(path)
+    if not images or board is None:
         return
     try:
-        text = ""
-        for p in (path, archive_path(path)):
-            with open(p, encoding="utf-8") as f:
-                text += f.read()
-        with open_folder(names) as folder:
-            for name in made:
-                if name not in text:
-                    os.unlink(name, dir_fd=folder)
-    except OSError as e:
-        print(f"kanban: a copied image may be left in {store()}/{FILES} ({e})", file=sys.stderr)
-
-
-def delete_images(path, cid):
-    """Removes card cid's own images folder; the caller has saved the board without the card."""
-    names = folder_names(path, cid)
-    if names is None:
+        text = "".join(
+            json.dumps(load(p), ensure_ascii=False) for p in (path, archive_path(path))
+        ).lower()
+    except (OSError, ValueError) as e:
+        print(f"kanban: the images were left in {store()}/{FILES} ({e})", file=sys.stderr)
         return
-    try:
-        with open_folder(names[:-1]) as board:
-            folder = os.open(cid, FOLDER_FLAGS, dir_fd=board)
-            try:
-                for name in os.listdir(folder):
-                    os.unlink(name, dir_fd=folder)
-            finally:
-                os.close(folder)
-            os.rmdir(cid, dir_fd=board)
-    except FileNotFoundError:
-        pass
-    except OSError as e:
-        where = os.path.join(store(), *names)
-        print(f"kanban: the images in {where} were not all removed ({e})", file=sys.stderr)
+    for image in dict.fromkeys(images):
+        parts = image.split("/")
+        if len(parts) != 4 or parts[:2] != [FILES, board] or not all(map(valid_name, parts[2:])):
+            continue
+        if parts[3].lower() in text:
+            continue
+        try:
+            with open_folder(parts[:3]) as folder:
+                os.unlink(parts[3], dir_fd=folder)
+            with open_folder(parts[:2]) as above:
+                os.rmdir(parts[2], dir_fd=above)
+        except OSError as e:
+            if e.errno not in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
+                print(f"kanban: could not remove {store()}/{image} ({e})", file=sys.stderr)
 
 
-def images_of(card, note):
-    """The paths, relative to the store, of the images on the card's note at that place."""
+def images_of(card, note=None):
+    """The paths, relative to the store, of the images on the card's note at that place, or of all
+    the card's images."""
     held = card.get("images")
     return [
         x["path"]
         for x in (held if isinstance(held, list) else [])
-        if isinstance(x, dict) and x.get("note") == note and isinstance(x.get("path"), str)
+        if isinstance(x, dict) and note in (None, x.get("note")) and isinstance(x.get("path"), str)
     ]

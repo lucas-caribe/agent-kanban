@@ -1,5 +1,6 @@
 // The bundled kanban CLI's images on notes: `note --image` copies a file into the store and records
-// it, show names the copy, and delete removes the card's own images folder and nothing else.
+// it, show names the copy, and delete removes the images the
+// card names and nothing else.
 import './testenv'
 import { spawnSync } from 'node:child_process'
 import {
@@ -178,7 +179,7 @@ test('a board outside the store, and an id that is no folder name, take no image
   assert.equal(readdirSync(b.folder).length, 1)
 })
 
-test('archiving keeps the images, delete removes only that card’s', { skip }, () => {
+test('archiving keeps the images, delete removes the ones the card names', { skip }, () => {
   const b = setup()
   b.put('a.png', PNG)
   b.run('add', 'web', 'Two')
@@ -213,25 +214,158 @@ test('delete and note never follow a symlink out of files', { skip }, () => {
     writeFileSync(join(kept, 'keep.png'), PNG)
     mkdirSync(dirname(join(b.store, at)), { recursive: true })
     symlinkSync(outside, join(b.store, at))
+    const data = JSON.parse(readFileSync(b.file, 'utf8'))
+    data.active[0].images = [{ note: 0, path: 'files/b/web-1/keep.png' }]
+    writeFileSync(b.file, JSON.stringify(data))
     const before = b.raw()
     const note = b.run('note', 'web-1', 'Text', '--image', 'a.png')
     assert.match(note.err, /could not save the note/, at)
     assert.equal(b.raw(), before, at)
     const r = b.run('delete', 'web-1')
     assert.equal(r.out, 'web-1: deleted\n', at)
-    assert.match(r.err, /were not all removed/, at)
+    assert.match(r.err, /could not remove/, at)
     assert.deepEqual(readdirSync(kept), ['keep.png'], at)
   }
 })
 
-test('delete removes a symlink inside the folder, not what it names', { skip }, () => {
+/** Runs drop_unnamed alone, on the board at `file` and one recorded path. */
+function drop(b: ReturnType<typeof setup>, file: string, path: string) {
+  const code = `
+import sys
+sys.path.insert(0, ${JSON.stringify(dirname(CLI))})
+from kanban_cli.images import drop_unnamed
+drop_unnamed(sys.argv[1], [sys.argv[2]])
+`
+  const r = b.exec('python3', ['-I', '-c', code, file, path])
+  assert.equal(r.code, 0, r.err)
+  return r
+}
+
+/** Rewrites the board through `kanban edit`, as a person would by hand. */
+function edit(b: ReturnType<typeof setup>, js: string) {
+  const editor = b.put(
+    'editor.cjs',
+    `const fs = require('fs'), f = process.argv[2], d = JSON.parse(fs.readFileSync(f))
+const card = (id) => d.cards.find((c) => c.id === id)
+${js}
+fs.writeFileSync(f, JSON.stringify(d))`,
+  )
+  const r = b.exec(CLI, ['edit'], { EDITOR: `${process.execPath} ${editor}` })
+  assert.equal(r.err, '')
+  assert.equal(r.code, 0)
+}
+
+test('an image another card names now stays: a renamed card, moved notes', { skip }, () => {
+  for (const js of [
+    "card('web-1').id = 'api-1'",
+    "Object.assign(card('web-2'), { notes: card('web-1').notes, images: card('web-1').images })",
+    "Object.assign(card('web-2'), { notes: card('web-1').notes, images: card('web-1').images, status: 'done' })",
+  ]) {
+    const b = setup()
+    b.put('a.png', PNG)
+    b.run('note', 'web-1', 'One', '--image', 'a.png')
+    const [path] = b.show().notes[0].images
+    const renamed = js.includes('api-1')
+    if (!renamed) b.run('add', 'web', 'Two')
+    edit(b, js)
+    if (renamed) {
+      assert.equal(b.run('add', 'web', 'Again').out, 'web-1\n')
+      b.run('note', 'web-1', 'New', '--image', 'a.png')
+    }
+    assert.equal(b.run('delete', 'web-1').code, 0)
+    assert.deepEqual(readdirSync(b.folder), [path.split('/').at(-1)], js)
+    // The last card that names it takes it along, whatever folder it is in.
+    assert.equal(b.run('delete', renamed ? 'api-1' : 'web-2').err, '')
+    assert.equal(existsSync(b.folder), false)
+  }
+})
+
+test('a board outside the store named through a symlink and .. keeps the store', { skip }, () => {
   const b = setup()
-  const image = b.put('a.png', PNG)
+  b.put('a.png', PNG)
   b.run('note', 'web-1', 'One', '--image', 'a.png')
-  symlinkSync(image, join(b.folder, 'link.png'))
-  assert.equal(b.run('delete', 'web-1').err, '')
-  assert.equal(existsSync(b.folder), false)
-  assert.ok(existsSync(image))
+  const outside = join(b.top, 'outside')
+  mkdirSync(join(outside, 'in'), { recursive: true })
+  symlinkSync(join(outside, 'in'), join(b.store, 'link'))
+  writeFileSync(join(outside, 'b.json'), JSON.stringify({ cards: [b.card()] }))
+  // Read once by its plain path, which moves it to two files.
+  assert.equal(b.exec(CLI, ['list'], { KANBAN_FILE: join(outside, 'b.json') }).code, 0)
+  const env = { KANBAN_FILE: `${b.store}/link/../b.json` }
+  assert.match(
+    b.exec(CLI, ['note', 'web-1', 'T', '--image', 'a.png'], env).err,
+    /a board in the store/,
+  )
+  // Some Python versions cannot write a board named this way: whether or not the delete goes
+  // through, and once the outside board no longer names the image, the store keeps it.
+  b.exec(CLI, ['delete', 'web-1'], env)
+  b.exec(CLI, ['delete', 'web-1'], { KANBAN_FILE: join(outside, 'b.json') })
+  assert.equal(drop(b, env.KANBAN_FILE, b.show().notes[0].images[0]).err, '')
+  assert.equal(readdirSync(b.folder).length, 1)
+})
+
+test('deleting one of two cards with the same id keeps the other’s images', { skip }, () => {
+  const b = setup()
+  b.put('a.png', PNG)
+  b.run('note', 'web-1', 'One', '--image', 'a.png')
+  const data = JSON.parse(readFileSync(b.file, 'utf8'))
+  data.active.push({ ...data.active[0], title: 'Twin' })
+  writeFileSync(b.file, JSON.stringify(data))
+  b.run('note', 'web-1', 'Two', '--image', 'a.png')
+  assert.equal(readdirSync(b.folder).length, 2)
+  assert.equal(b.run('delete', 'web-1').code, 0)
+  const [kept] = b.card().images
+  assert.deepEqual(readdirSync(b.folder), [kept.path.split('/').at(-1)])
+})
+
+test('a recorded path deletes nothing outside this board’s own folders', { skip }, () => {
+  const b = setup()
+  const at = (...p: string[]) => {
+    const file = join(b.store, ...p)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, PNG)
+    return file
+  }
+  const kept = [
+    at('files', 'other', 'web-1', 'a.png'),
+    at('loose.png'),
+    at('files', 'b', 'c.png'),
+    at('files', 'b', 'web-1', 'deep', 'd.png'),
+    at('files', 'b', 'web-1', 'unrecorded.png'),
+  ]
+  const gone = at('files', 'b', 'web-7', 'e.png')
+  const paths = [
+    'files/other/web-1/a.png',
+    'files/b/../other/web-1/a.png',
+    'files/b/../../loose.png',
+    'files/../loose.png',
+    'files/b/../c.png',
+    'files/b/./c.png',
+    'files/b//c.png',
+    'files/b/web-1/deep/d.png',
+    'files/b/web-1/..',
+    join(b.store, 'loose.png'),
+    'files/b/web-7/e.png',
+    '',
+    7,
+  ]
+  const data = JSON.parse(readFileSync(b.file, 'utf8'))
+  data.active[0].images = [...paths.map((path) => ({ note: 0, path })), null, 'x']
+  writeFileSync(b.file, JSON.stringify(data))
+  const r = b.run('delete', 'web-1')
+  assert.equal(r.err, '')
+  assert.equal(r.code, 0)
+  for (const f of kept) assert.ok(existsSync(f), f)
+  assert.equal(existsSync(dirname(gone)), false)
+})
+
+test('when the saved board cannot be read back, no image is deleted', { skip }, () => {
+  const b = setup()
+  b.put('a.png', PNG)
+  b.run('note', 'web-1', 'One', '--image', 'a.png')
+  const [path] = b.show().notes[0].images
+  writeFileSync(b.file, '{"active": [')
+  assert.match(drop(b, b.file, path).err, /images were left/)
+  assert.equal(readdirSync(b.folder).length, 1)
 })
 
 test(
