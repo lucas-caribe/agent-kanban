@@ -56,9 +56,11 @@ the text against WCAG AA (4.5:1, or 3:1 for large text): a failing element print
 colours and its font, and text axe cannot measure prints `needs review` with axe's reason. Each review is settled by
 making the text measurable or by listing it with its reason in `CONTRAST_BY_DESIGN` (text checked by hand) or `COVERS`
 (elements that lie over text on purpose, such as the sidebar's sticky header and the open send menu). Icons, status
-marks, switch knobs, the dashed border of a card whose move is being saved, and the focus ring need 3:1 against what
-they sit on (WCAG 1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border` or `ring
-contrast` with its ratio and colours; `MARKS_BY_DESIGN` lists the ones left out. Text field borders are not measured:
+marks, switch knobs, the dashed border of a card whose move is being saved, the ring of a pressed toggle (the sort and
+filter panel's, and a segmented control's picked option), and the focus ring need 3:1 against what they sit on (WCAG
+1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border`, `pressed` or `ring
+contrast` with its ratio and colours, and a picked option with no ring is a `pressed contrast` problem too;
+`MARKS_BY_DESIGN` lists the ones left out. Text field borders are not measured:
 each field is known by its label, placeholder, icon or button, so under WCAG 1.4.11 its border is decoration.
 Placeholders, which axe does not measure, need 3:1 against their field and print `placeholder contrast` when they fall
 short: they are the one text left lighter than 4.5:1, so that they do not read as typed text. Disabled controls are

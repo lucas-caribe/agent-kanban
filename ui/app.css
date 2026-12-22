@@ -2526,11 +2526,18 @@ button.dep:hover {
   color: var(--fg);
 }
 
+/* The picked option: filled, and ringed at 3:1 against the track in both themes. */
 .menu-seg-opt[aria-pressed='true'] {
-  background: var(--bg);
+  background: var(--active);
   color: var(--fg);
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: inset 0 0 0 1px var(--fg-3);
   cursor: default;
+}
+
+.menu-seg-opt[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--fg-3),
+    0 0 0 2px var(--ring);
 }
 
 /* The prompt gives way first when the window is short, and scrolls in its own well. */
@@ -4226,8 +4233,7 @@ html.dark .dialog-backdrop {
   margin-right: 8px;
 }
 
-/* The sort: its field as a segmented control, the pressed one ringed at 3:1 in both themes, and
-   its direction as an arrow button beside it. */
+/* The sort: its field as a segmented control, and its direction as an arrow button beside it. */
 .dp-sort {
   display: flex;
   align-items: center;
@@ -4239,16 +4245,6 @@ html.dark .dialog-backdrop {
 .dp-seg .menu-seg-opt {
   height: 24px;
   font-size: 12px;
-}
-
-.dp-seg .menu-seg-opt[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--fg-3);
-}
-
-.dp-seg .menu-seg-opt[aria-pressed='true']:focus-visible {
-  box-shadow:
-    inset 0 0 0 1px var(--fg-3),
-    0 0 0 2px var(--ring);
 }
 
 .dp-dir {

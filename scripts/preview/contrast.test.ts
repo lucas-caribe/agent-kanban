@@ -122,6 +122,22 @@ test('a saving card’s border is measured against what lies around the card', (
   ])
 })
 
+test('a picked option’s ring is measured against its track, and a missing ring is a problem', () => {
+  const picked = (color: string) =>
+    mark({
+      kind: 'pressed',
+      name: 'button.menu-seg-opt in div.menu-seg',
+      paint: { color, opacity: 1 },
+    })
+  assert.deepEqual(markProblems([picked('rgb(118, 118, 118)')]), [])
+  assert.deepEqual(markProblems([picked('rgb(229, 229, 229)')]), [
+    'button.menu-seg-opt in div.menu-seg: pressed contrast 1.25:1, needs 3:1 (#e5e5e5 on #ffffff)',
+  ])
+  assert.deepEqual(markProblems([picked('')]), [
+    'button.menu-seg-opt in div.menu-seg: pressed contrast, no ring on the picked option',
+  ])
+})
+
 test('a colour that cannot be parsed is reported as unmeasured', () => {
   const ring = mark({
     kind: 'ring',

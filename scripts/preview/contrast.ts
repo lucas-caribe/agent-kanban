@@ -1,6 +1,7 @@
 // The preview's contrast check. Text contrast (WCAG 1.4.3) comes from axe-core's `color-contrast`
 // rule, run in the page by `runAxe`; non-text contrast (WCAG 1.4.11: icons, status marks, switches,
-// a saving card's border, the sort and filter panel's pressed toggles, focus rings) and placeholders, which axe does not check, are measured by
+// a saving card's border, pressed toggles (the sort and filter panel's, and a segmented control's
+// picked option), focus rings) and placeholders, which axe does not check, are measured by
 // `collectMarks`. Both run inside a page and return plain data; `contrastProblems` and
 // `markProblems` turn it into one text line per problem, so the rules are tested on hand-made data
 // (contrast.test.ts).
@@ -221,7 +222,8 @@ export type Mark = {
   kind: 'icon' | 'status' | 'switch' | 'border' | 'pressed' | 'ring' | 'placeholder'
   /** A short selector: the tag, then the id or the classes, and the nearest named ancestor. */
   name: string
-  /** The icon's stroke, the status colour, the knob, the border, the ring, or the placeholder. */
+  /** The icon's stroke, the status colour, the knob, the border, the ring, or the placeholder; its
+   * colour is '' for a segmented control's picked option that has no ring. */
   paint: Paint
   /** The backgrounds under the mark, nearest first, up to the page's. */
   behind: Paint[]
@@ -321,18 +323,20 @@ export function collectMarks({
       behind: behind(el.parentElement),
     })
   }
-  // A pressed toggle of the sort and filter panel, whose ring shows that it is on, against what lies
-  // around it.
-  for (const el of document.querySelectorAll('.display-panel [aria-pressed="true"]')) {
+  // A pressed toggle of the sort and filter panel, or the picked option of a segmented control,
+  // whose ring shows that it is on, against what lies around it. A picked option must have a ring.
+  for (const el of document.querySelectorAll(
+    '.display-panel [aria-pressed="true"], .menu-seg-opt[aria-pressed="true"]',
+  )) {
     if (!shown(el) || exempt(el)) continue
     const inset = /(rgba?\([^)]*\)|color\([^)]*\)) 0px 0px 0px [\d.]+px inset/.exec(
       getComputedStyle(el).boxShadow,
     )
-    if (!inset) continue
+    if (!inset && !el.matches('.menu-seg-opt')) continue
     marks.push({
       kind: 'pressed',
       name: named(el),
-      paint: { color: inset[1], opacity: opacity(el) },
+      paint: { color: inset?.[1] ?? '', opacity: opacity(el) },
       behind: behind(el.parentElement),
     })
   }
@@ -452,6 +456,10 @@ const fmt = (r: number) => `${Math.floor(r * 100) / 100}:1`
 export function markProblems(marks: readonly Mark[]): string[] {
   const out: string[] = []
   for (const m of marks) {
+    if (m.kind === 'pressed' && !m.paint.color) {
+      out.push(`${m.name}: pressed contrast, no ring on the picked option`)
+      continue
+    }
     const bg = flatten(m.behind)
     const paint = withOpacity(m.paint)
     if (!bg || !paint) {
