@@ -228,6 +228,25 @@ export function whoChoices(cards: readonly Card[], checked: readonly string[] = 
   return names.has('') ? [...named, ''] : named
 }
 
+/** The filters set, by board and project (see `filterScope`). */
+export type FilterSets = Record<string, Filters>
+export const isFilterSets = (v: unknown): v is FilterSets =>
+  !!v &&
+  typeof v === 'object' &&
+  Object.values(v).every(
+    (f) =>
+      !!f &&
+      [f.sizes, f.who, f.tickets].every(
+        (l) => Array.isArray(l) && l.every((x) => typeof x === 'string'),
+      ) &&
+      typeof f.ready === 'boolean',
+  )
+
+/** What a set of filters belongs to: the board and the project in view, `picked` or the board's only
+ * one ('' for several). */
+export const filterScope = (file: string, projects: readonly string[], picked: string): string =>
+  `${file}#${picked || (projects.length === 1 ? projects[0] : '')}`
+
 /** How many tickets the Ticket filter shows before `+N more`. */
 export const TICKET_LIMIT = 6
 /** The tickets the Ticket filter shows, how many it leaves out while folded, and whether the rest

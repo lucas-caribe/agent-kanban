@@ -383,7 +383,7 @@ export function displayPanelHtml(d: DisplayView): string {
       .join(''),
   )
   const ready = `<div class="dp-row"><label class="dp-label" for="dp-ready">Ready to start</label><button class="switch" type="button" id="dp-ready" role="switch" aria-checked="${f.ready}" data-action="ready" title="Only cards whose dependencies are all done or in review"></button></div>`
-  return `${sort}${sizes}${who}${ticketField(d.tickets, f.tickets)}${ready}<div class="dp-foot"><span class="dp-note">The sort is kept. Filters clear on reload.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
+  return `${sort}${sizes}${who}${ticketField(d.tickets, f.tickets)}${ready}<div class="dp-foot"><span class="dp-note">Each project keeps its own filters.</span><button class="link-btn" type="button" data-action="reset-display"${displayActive(d) ? '' : ' disabled'}>Reset</button></div>`
 }
 
 /** The chips, in their order: one per choice set. */
