@@ -37,10 +37,12 @@ import {
   toggled,
   whoChoices,
   ticketChoices,
-  ticketScope,
+  filterScope,
+  isFilterSets,
   type Card,
   type CardSize,
   type Filters,
+  type FilterSets,
   type PhaseChoice,
   type PhaseChoices,
   type PhasesInView,
@@ -151,7 +153,10 @@ const NO_PICKS: Record<Exclude<ChipKey, 'sort'>, Partial<Filters>> = {
 /** Storage key of the list's sort, one for both surfaces (see `sortValue`). */
 const SORT_KEY = 'sort'
 const isSortValue = (v: unknown): v is string => parseSort(v) !== null
-const save = (key: string, value: string | boolean | Open | PhaseChoices | Follow | null) => {
+const save = (
+  key: string,
+  value: string | boolean | Open | PhaseChoices | FilterSets | Follow | null,
+) => {
   orca.storage.set(key, value).catch(() => {})
 }
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
@@ -172,11 +177,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     searchOpen: false,
     showAll: new Set<Status>(),
     listScroll: 0,
-    /** The sort, kept in storage; the filters live only while the page does, like the search. */
+    /** The sort, one for every board, and the filters each board and project has (see filterScope),
+     * both kept in storage. */
     sort: DEFAULT_SORT as Sort,
-    filters: NO_FILTERS as Omit<Filters, 'tickets'>,
-    /** The tickets picked, by board and project (see ticketScope). */
-    tickets: new Map<string, string[]>(),
+    filters: {} as FilterSets,
     /** The sort and filter panel is open. */
     displayOpen: false,
     /** The panel's Ticket field shows every ticket ("+N more" pressed), until the panel closes. */
@@ -399,28 +403,31 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   /** The sort and filters in force: while sizes are off, a size sort reads as ID and a size filter
    * is ignored, both kept for when sizes are back. */
   const sortNow = (): Sort => sortInForce(ui.sort, state.sizes)
-  const ticketsKey = () => ticketScope(state.board?.file ?? '', projects(), project())
-  const ticketsNow = (): string[] => ui.tickets.get(ticketsKey()) ?? []
-  const filtersNow = (): Filters =>
-    filtersInForce({ ...ui.filters, tickets: ticketsNow() }, state.sizes)
+  const filterKey = () => filterScope(state.board?.file ?? '', projects(), project())
+  const filtersSet = (): Filters => ui.filters[filterKey()] ?? NO_FILTERS
+  const filtersNow = (): Filters => filtersInForce(filtersSet(), state.sizes)
   const display = (): DisplayView => ({
     sort: sortNow(),
     filters: filtersNow(),
     sizes: state.sizes,
-    models: whoChoices(store.everyCard(), ui.filters.who),
+    models: whoChoices(store.everyCard(), filtersSet().who),
     tickets:
       projects().length > 1 && !project()
         ? null
-        : ticketChoices(inProject(store.everyCard(), project()), ticketsNow(), ui.allTickets),
+        : ticketChoices(
+            inProject(store.everyCard(), project()),
+            filtersSet().tickets,
+            ui.allTickets,
+          ),
   })
   function setSort(sort: Sort) {
     ui.sort = sort
     save(SORT_KEY, sortValue(sort))
     render()
   }
-  function setFilters({ tickets, ...change }: Partial<Filters>) {
-    ui.filters = { ...ui.filters, ...change }
-    if (tickets) ui.tickets.set(ticketsKey(), tickets)
+  function setFilters(change: Partial<Filters>) {
+    ui.filters = { ...ui.filters, [filterKey()]: { ...filtersSet(), ...change } }
+    save('filters', ui.filters)
     render()
   }
   /** Reset and Clear: the sort back to ID and no filters. A size sort hidden while sizes are off
@@ -1474,7 +1481,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'display-toggle':
         return setDisplayOpen(!ui.displayOpen)
       case 'ready':
-        return setFilters({ ready: !ui.filters.ready })
+        return setFilters({ ready: !filtersSet().ready })
       case 'open-display':
         return setDisplayOpen(true)
       // A field already in force stays as it is; another starts in its natural order.
@@ -1485,14 +1492,14 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'sort-flip':
         return setSort(flipSort(sortNow()))
       case 'toggle-size':
-        return setFilters({ sizes: toggled(ui.filters.sizes, t.dataset.value as CardSize | '') })
+        return setFilters({ sizes: toggled(filtersSet().sizes, t.dataset.value as CardSize | '') })
       case 'toggle-who':
-        return setFilters({ who: toggled(ui.filters.who, t.dataset.value ?? '') })
+        return setFilters({ who: toggled(filtersSet().who, t.dataset.value ?? '') })
       // A ticket shown only for being picked goes once it is not: focus moves to the field's last
       // control.
       case 'toggle-ticket': {
         const ticket = t.dataset.value ?? ''
-        setFilters({ tickets: toggled(ticketsNow(), ticket) })
+        setFilters({ tickets: toggled(filtersSet().tickets, ticket) })
         if (display().tickets?.shown.includes(ticket)) return
         return [
           ...document.querySelectorAll<HTMLElement>(
@@ -1977,6 +1984,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // The person's choices, kept for the next time the page opens.
   pick = createPick(surface, await stored<Follow | undefined>(FOLLOW_KEY, isFollow, undefined))
   ui.phases = await stored('phases', isPhaseChoices, {})
+  ui.filters = await stored('filters', isFilterSets, {})
   ui.archived = await stored('showArchived', isBool, false)
   ui.tab = await stored(`${surface}.tab`, isTab, 'active')
   ui.sort = parseSort(await stored(SORT_KEY, isSortValue, '')) ?? DEFAULT_SORT
@@ -1987,6 +1995,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     orca.storage.onDidChange(async ({ key }) => {
       if (key === FOLLOW_KEY) pick.replace(await stored(FOLLOW_KEY, isFollow, pick.value))
       else if (key === 'phases') ui.phases = await stored('phases', isPhaseChoices, {})
+      else if (key === 'filters') ui.filters = await stored('filters', isFilterSets, {})
       else if (key === SORT_KEY)
         ui.sort = parseSort(await stored(SORT_KEY, isSortValue, '')) ?? DEFAULT_SORT
       else if (key === folds.key) await folds.load()

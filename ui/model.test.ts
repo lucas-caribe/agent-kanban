@@ -17,7 +17,8 @@ import {
   sortFieldsFor,
   toggled,
   ticketChoices,
-  ticketScope,
+  filterScope,
+  isFilterSets,
   whoChoices,
   boardColumns,
   defaultPhase,
@@ -587,13 +588,21 @@ test('Ticket offers the open cards, most cards first, six and any picked one unt
   assert.deepEqual(ticketChoices([on('AA-1', 'done')]), { shown: [], more: 0, open: false })
 })
 
-test('ticket picks belong to one board and one project of it', () => {
-  const web = ticketScope('/a', ['api', 'web'], 'web')
-  assert.notEqual(web, ticketScope('/b', ['api', 'web'], 'web'))
-  assert.notEqual(web, ticketScope('/a', ['api', 'web'], 'api'))
-  assert.notEqual(web, ticketScope('/a', ['api', 'web'], ''))
+test('a set of filters belongs to one board and one project of it', () => {
+  const web = filterScope('/a', ['api', 'web'], 'web')
+  assert.notEqual(web, filterScope('/b', ['api', 'web'], 'web'))
+  assert.notEqual(web, filterScope('/a', ['api', 'web'], 'api'))
+  assert.notEqual(web, filterScope('/a', ['api', 'web'], ''))
   // A board's only project is in view whether or not it is picked.
-  assert.equal(ticketScope('/a', ['web'], ''), ticketScope('/a', ['web'], 'web'))
+  assert.equal(filterScope('/a', ['web'], ''), filterScope('/a', ['web'], 'web'))
+})
+
+test('stored filters are read back only in their own shape', () => {
+  assert.equal(isFilterSets({}), true)
+  assert.equal(isFilterSets({ '/a#web': { ...NO_FILTERS, tickets: ['ACME-1'] } }), true)
+  for (const bad of [null, 'x', { a: null }, { a: { sizes: [], who: [] } }])
+    assert.equal(isFilterSets(bad), false, JSON.stringify(bad))
+  assert.equal(isFilterSets({ a: { ...NO_FILTERS, who: [1] } }), false)
 })
 
 test('Who offers you, then main, then the rest alphabetically, then No model when a card has none', () => {
