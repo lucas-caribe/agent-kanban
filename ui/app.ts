@@ -68,7 +68,7 @@ import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { createHead } from './head'
 import { createImages, imagesOf } from './images'
-import { resetZoom, syncZoom, toggleZoom } from './zoom'
+import { attachPan, resetZoom, syncZoom, toggleZoom } from './zoom'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
@@ -1277,7 +1277,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     if (state.detail) fitDesc()
     if (viewing) syncZoom($('image-view')!)
   })
+  const imageLayer = $('image-view')
+  const endsDrag = imageLayer ? attachPan(imageLayer) : () => false
   document.addEventListener('click', (e) => {
+    if (viewing && endsDrag(e)) return
     // A click on the open image or its zoom button zooms it, when it can; any other click closes it.
     if (viewing) {
       const on = (e.target as Element).closest('.image-scroll img, [data-action="zoom-image"]')

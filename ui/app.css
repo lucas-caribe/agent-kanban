@@ -2789,7 +2789,11 @@ div.send-prompt {
 
 .is-zoomed .image-scroll img {
   max-width: none;
-  cursor: zoom-out;
+  cursor: grab;
+}
+
+.image-view.is-dragging .image-scroll img {
+  cursor: grabbing;
 }
 
 /* The page under an open image does not scroll, so only the image has a scrollbar. */

@@ -1379,7 +1379,7 @@ function noteImagesHtml(paths: readonly string[], image: DetailState['image']): 
 /** An open image over the page (ui/app.ts puts it in `#image-view`): fitted to the
  * window's width, with a zoom button when that shrinks it (ui/zoom.ts). */
 export function imageViewHtml(id: string, url: string): string {
-  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn image-zoom" type="button" data-action="zoom-image" title="Zoom to actual size (Enter)" aria-label="Zoom to actual size">${ICON.zoomIn}${ICON.zoomOut}</button><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
+  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn image-zoom" type="button" data-action="zoom-image" title="Zoom to actual size (Enter)" aria-label="Zoom to actual size">${ICON.zoomIn}${ICON.zoomOut}</button><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {

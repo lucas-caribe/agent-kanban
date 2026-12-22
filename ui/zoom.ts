@@ -1,5 +1,6 @@
 // The open image's zoom: an image wider than the page opens fitted to its width, and a click on it,
-// Enter or the bar's button switches it to its actual size and back. The state is two classes on
+// Enter or the bar's button switches it to its actual size and back. A zoomed image is dragged around
+// with the mouse, or scrolled. The state is two classes on
 // `#image-view`: `can-zoom` (the fitted image is smaller than its actual size) and `is-zoomed`.
 
 /** Whether fitting to `room` shrinks an image `natural` wide. */
@@ -66,4 +67,49 @@ export function toggleZoom(layer: HTMLElement, at?: { x: number; y: number }): b
     behavior: 'instant',
   })
   return true
+}
+
+/** How far the pointer moves before a press on the image is a drag and not a click, in pixels. */
+const SLACK = 4
+
+/** Whether a press moved `dx`, `dy` is a drag. */
+export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) >= SLACK
+
+/** Lets the mouse drag a zoomed image around; touch scrolls it natively. Answers whether a click is
+ * the end of a drag, which must not zoom or close. */
+export function attachPan(layer: HTMLElement): (click: MouseEvent) => boolean {
+  let from: { id: number; x: number; y: number; left: number; top: number } | null = null
+  let dragged = false
+  const end = () => {
+    from = null
+    layer.classList.remove('is-dragging')
+  }
+  layer.addEventListener('pointerdown', (e) => {
+    dragged = false
+    const { scroll, img } = parts(layer)
+    if (!scroll || e.target !== img || e.button !== 0 || e.pointerType === 'touch') return
+    if (!layer.classList.contains('is-zoomed')) return
+    from = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      left: scroll.scrollLeft,
+      top: scroll.scrollTop,
+    }
+    // The drag goes on when the pointer leaves the image or the page.
+    img?.setPointerCapture(e.pointerId)
+  })
+  layer.addEventListener('pointermove', (e) => {
+    const { scroll } = parts(layer)
+    if (!from || !scroll || e.pointerId !== from.id) return
+    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y]
+    if (!dragged && !isDrag(dx, dy)) return
+    dragged = true
+    layer.classList.add('is-dragging')
+    scroll.scrollTo({ left: from.left - dx, top: from.top - dy, behavior: 'instant' })
+  })
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    layer.addEventListener(type, end)
+  // A press on a button from the keyboard is a click with no detail, and never ends a drag.
+  return (click) => dragged && click.detail > 0
 }
