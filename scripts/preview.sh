@@ -2,8 +2,9 @@
 # Renders every page state with the real markup and stylesheet, shoots each one with a single Chromium
 # driven by Playwright core, and checks its layout (scripts/preview/layout.ts) and its contrast
 # (scripts/preview/contrast.ts): text with axe-core, and icons, status marks, switches, a saving
-# card's border, focus rings and placeholders by measure (not text field borders: each field is known
-# by its label, placeholder, icon or button, so its border is decoration under WCAG 1.4.11).
+# card's border, pressed toggles, focus rings and placeholders by measure (not text field borders:
+# each field is known by its label, placeholder, icon or button, so its border is decoration under
+# WCAG 1.4.11).
 # Usage: scripts/preview.sh [name-filter]   (npm run preview [name-filter])
 # The PNGs go to .preview/ at the repo root. Each path is printed with the layout and contrast
 # problems found in that page below it, then a summary line. Exit status 1 when any page has a
