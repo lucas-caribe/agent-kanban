@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.14.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.13.0...v0.14.0) (2026-12-22)
+
+
+### Features
+
+* Attach images to card notes ([#126](https://github.com/lucas-caribe/agent-kanban/issues/126)) ([8588a7f](https://github.com/lucas-caribe/agent-kanban/commit/8588a7f19c070c5cf90566e89da865c807da342b))
+* Filter the list by ticket ([#129](https://github.com/lucas-caribe/agent-kanban/issues/129)) ([23603ef](https://github.com/lucas-caribe/agent-kanban/commit/23603ef8a114a039e7eae555ac95953b93755f49))
+* Keep the open card's head at the top of the sidebar ([#120](https://github.com/lucas-caribe/agent-kanban/issues/120)) ([1154c82](https://github.com/lucas-caribe/agent-kanban/commit/1154c821d5e935d501ee40a0481582dc6c0be1b1))
+* Show deps in review on the deps chip ([#128](https://github.com/lucas-caribe/agent-kanban/issues/128)) ([123f2f0](https://github.com/lucas-caribe/agent-kanban/commit/123f2f0d9adcfc5b3747c8785de54095356c7145))
+
+
+### Bug Fixes
+
+* Hand every card that names a model to that model ([#123](https://github.com/lucas-caribe/agent-kanban/issues/123)) ([c853cbb](https://github.com/lucas-caribe/agent-kanban/commit/c853cbbbe899752740a80487d9f5e55ea4a0a71f))
+* Keep each project's filters ([#130](https://github.com/lucas-caribe/agent-kanban/issues/130)) ([58769e2](https://github.com/lucas-caribe/agent-kanban/commit/58769e2aa6be78ef4fdd79bf386fc52979e3a73e))
+* Scroll the sort and filter panel in a short window ([#127](https://github.com/lucas-caribe/agent-kanban/issues/127)) ([3afe75e](https://github.com/lucas-caribe/agent-kanban/commit/3afe75e82d0426777fe1d3e67b7418864ed5348f))
+* Show the picked option of a toggle clearly ([#124](https://github.com/lucas-caribe/agent-kanban/issues/124)) ([6cba2cf](https://github.com/lucas-caribe/agent-kanban/commit/6cba2cfe6087801b7c57792da3bf819741da40b3))
+
 ## [0.13.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.12.0...v0.13.0) (2026-12-21)
 
 
