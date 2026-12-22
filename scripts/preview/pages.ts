@@ -552,15 +552,25 @@ function withDialog(html: string, inner: string): string {
   return fill(h, 'dialog-box', inner)
 }
 
-/** Opens an image over the page, as ui/app.ts draws it; `zoom` holds the classes ui/zoom.ts sets. */
-function withImage(html: string, url: string, zoom = ''): string {
+/** Opens an image over the page, as ui/app.ts and ui/zoom.ts draw it: fitted at `level` percent, or
+ * zoomed to `zoomed`, the image's width in pixels. */
+function withImage(html: string, url: string, level: number, zoomed?: number): string {
   let h = html.includes('id="detail-modal"')
     ? swap(html, 'id="detail-modal"', 'id="detail-modal" inert')
     : swap(html, '<main class="app">', '<main class="app" inert>')
   const layer = /(id="image-view"[^>]*?)\s+hidden\s*>/.exec(h)
   if (!layer) throw new Error('the page has no hidden #image-view')
-  const open = swap(layer[1]!, 'class="image-view"', `class="image-view ${zoom}"`)
-  h = swap(h, layer[0], `${open}>${v.imageViewHtml('web-4', url)}`)
+  let inner = swap(
+    v.imageViewHtml('web-4', url),
+    'aria-label="Fit to window">',
+    `aria-label="Fit to window">${level}%`,
+  )
+  let open = layer[1]!
+  if (zoomed) {
+    inner = swap(inner, 'draggable="false"', `draggable="false" style="width:${zoomed}px"`)
+    open = swap(open, 'class="image-view"', 'class="image-view is-zoomed can-drag"')
+  } else inner = swap(inner, 'data-action="zoom-out"', 'data-action="zoom-out" disabled')
+  h = swap(h, layer[0], `${open}>${inner}`)
   return h
 }
 
@@ -1742,7 +1752,7 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
-    // Images on notes: the thumbnails, and one open (wider than the window, zoomed, taller, then smaller than it).
+    // Images on notes: the thumbnails, and one open (larger than the window, zoomed, tall, then small).
     ...[
       page(
         'note-images',
@@ -1766,7 +1776,7 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(1600, 1000),
-          'can-zoom',
+          22,
         ),
       ),
       page(
@@ -1777,7 +1787,8 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(1600, 1000),
-          'can-zoom is-zoomed',
+          100,
+          1600,
         ),
       ),
       page(
@@ -1788,13 +1799,13 @@ export function renderPages(cssUrl: string): Page[] {
         withImage(
           sidebar({ detail: d(imageCard, { image }), focus: { id: 'image-scroll' } }),
           shot(420, 1600),
-          'can-zoom',
+          44,
         ),
       ),
       ...[
-        ['note-image-open-tab', shot(1600, 1000), 'can-zoom'],
-        ['note-image-open-tab-small', shot(420, 300), ''],
-      ].map(([name, url, zoom]) =>
+        { name: 'note-image-open-tab', url: shot(1600, 1000), level: 74 },
+        { name: 'note-image-open-tab-small', url: shot(420, 300), level: 100 },
+      ].map(({ name, url, level }) =>
         page(
           name,
           1280,
@@ -1807,7 +1818,7 @@ export function renderPages(cssUrl: string): Page[] {
               focus: { id: 'image-scroll' },
             }),
             url,
-            zoom,
+            level,
           ),
         ),
       ),

@@ -68,7 +68,7 @@ import { attachHScroll, attachVScroll } from './scrollcue'
 import { externalUrl } from './markdown'
 import { createHead } from './head'
 import { createImages, imagesOf } from './images'
-import { attachPan, resetZoom, syncZoom, toggleZoom } from './zoom'
+import { createZoom } from './zoom'
 import { clearFind, findLabel, findRanges, findStep, paintFind, scrollToRange } from './find'
 import { createStore, type Api, type Sent } from './store'
 import {
@@ -220,6 +220,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     () => render(),
   )
   let viewing: string | null = null
+  const imageLayer = $('image-view')
+  const zoom = imageLayer && createZoom(imageLayer)
   /** The note field, to focus once it is enabled again after its write. */
   let wantFocus: string | null = null
   /** A control a dialog step wants focused once it draws (a selector): the dialog's first control,
@@ -849,9 +851,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         ? imageViewHtml(state.detail.id, image.url)
         : '',
     )
-    if (!drawn) return
-    resetZoom(layer)
-    layer.querySelector('img')?.addEventListener('load', () => syncZoom(layer))
+    if (drawn) zoom?.reset()
   }
   function openImage(path: string) {
     viewing = path
@@ -1275,18 +1275,19 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   // A narrower or wider panel reflows the description: the fold follows its height.
   window.addEventListener('resize', () => {
     if (state.detail) fitDesc()
-    if (viewing) syncZoom($('image-view')!)
+    if (viewing) zoom?.resized()
   })
-  const imageLayer = $('image-view')
-  const endsDrag = imageLayer ? attachPan(imageLayer) : () => false
   document.addEventListener('click', (e) => {
-    if (viewing && endsDrag(e)) return
-    // A click on the open image or its zoom button zooms it, when it can; any other click closes it.
+    // Only Esc and the Close button close the open image; a click on it zooms.
     if (viewing) {
-      const on = (e.target as Element).closest('.image-scroll img, [data-action="zoom-image"]')
-      const at = on?.tagName === 'IMG' ? { x: e.clientX, y: e.clientY } : undefined
-      if (on && toggleZoom($('image-view')!, at)) return
-      return closeImage()
+      const t = e.target as Element
+      const act = t.closest<HTMLElement>('[data-action]')?.dataset.action
+      if (act === 'close-image') closeImage()
+      else if (act === 'zoom-in') zoom?.zoomIn()
+      else if (act === 'zoom-out') zoom?.zoomOut()
+      else if (act === 'zoom-fit') zoom?.fit()
+      else if (t.closest('.image-scroll img')) zoom?.click(e)
+      return
     }
     // A click's target is the nearest common ancestor of its press and release, so it is the
     // backdrop only when both landed there; a keyboard click never targets it. A dialog's backdrop
@@ -1611,13 +1612,16 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   document.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement
     if (viewing) {
-      const act = imageKey(e.key, !!t.closest?.('button'))
+      const act = imageKey(e.key, e.ctrlKey || e.metaKey || e.altKey, !!t.closest?.('button'))
       const layer = $('image-view')
       if (act === 'tab' && layer) return trapFocus(e, layer, layer)
       if (act === 'pass') return
       e.preventDefault()
       if (act === 'close') return closeImage()
-      if (!e.repeat && layer) toggleZoom(layer)
+      if (act === 'in') return zoom?.zoomIn()
+      if (act === 'out') return zoom?.zoomOut()
+      if (act === 'fit') return zoom?.fit()
+      if (!e.repeat) zoom?.toggle()
       return
     }
     const kind = dialogKind()

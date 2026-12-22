@@ -2727,9 +2727,8 @@ div.send-prompt {
   font-size: 12px;
 }
 
-/* An open image, over the whole page: a bar with the card's id and Close, then the image at its own
-   size, centered, or shrunk to the window's width; a tall one scrolls down. A shrunk one zooms to
-   its own size, scrolling both ways (ui/zoom.ts). */
+/* An open image, over the whole page: a bar with the card's id, the zoom and Close, then the image,
+   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). */
 .image-view {
   position: fixed;
   inset: 0;
@@ -2737,7 +2736,6 @@ div.send-prompt {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  cursor: zoom-out;
 }
 
 .image-bar {
@@ -2753,10 +2751,21 @@ div.send-prompt {
   margin-right: auto;
 }
 
-.image-view:not(.can-zoom) .image-zoom,
-.image-view:not(.is-zoomed) .image-zoom svg:last-child,
-.image-view.is-zoomed .image-zoom svg:first-child {
-  display: none;
+/* The zoom level, which fits the image when pressed; as wide as its longest value. */
+.image-level {
+  min-width: 48px;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.image-level:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
 
 .image-scroll {
@@ -2765,21 +2774,15 @@ div.send-prompt {
   min-height: 0;
   /* Room for its focus ring, so the ring never lies on the image. */
   margin: 4px;
-  /* As wide as the scrollbar's place on the other side, so the image stays centered. */
-  padding-left: var(--scrollbar);
-  overflow: hidden auto;
-  scrollbar-gutter: stable;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
 .image-scroll img {
   flex: none;
   max-width: 100%;
-  height: auto;
+  max-height: 100%;
   margin: auto;
-}
-
-.can-zoom .image-scroll img {
   cursor: zoom-in;
 }
 
@@ -2789,6 +2792,11 @@ div.send-prompt {
 
 .is-zoomed .image-scroll img {
   max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.image-view.can-drag .image-scroll img {
   cursor: grab;
 }
 

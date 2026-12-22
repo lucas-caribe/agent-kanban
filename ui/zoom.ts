@@ -1,10 +1,33 @@
-// The open image's zoom: an image wider than the page opens fitted to its width, and a click on it,
-// Enter or the bar's button switches it to its actual size and back. A zoomed image is dragged around
-// with the mouse, or scrolled. The state is two classes on
-// `#image-view`: `can-zoom` (the fitted image is smaller than its actual size) and `is-zoomed`.
+// The open image's controls, those of an image viewer. It opens fitted to the window; the wheel, the
+// bar's buttons and the + and - keys zoom it, a click or Enter goes to its actual size and back, and
+// the mouse drags it around when it is larger than the window. `#image-view` carries the state for the
+// styles: `is-zoomed` (larger than fitted), `can-drag` and `is-dragging`.
 
-/** Whether fitting to `room` shrinks an image `natural` wide. */
-export const shrinks = (natural: number, room: number): boolean => natural > room
+/** The most an image is enlarged, over its own size. */
+export const MAX_SCALE = 8
+/** One press of a zoom button or key. */
+export const STEP = 1.5
+/** How far the pointer moves before a press on the image is a drag and not a click, in pixels. */
+const SLACK = 4
+
+type Size = { width: number; height: number }
+
+/** The scale that shows the whole image in `room`, never enlarged. */
+export const fitScale = (image: Size, room: Size): number =>
+  Math.min(1, room.width / image.width, room.height / image.height)
+
+/** `scale` within what is allowed: from fitted to MAX_SCALE. */
+export const clampScale = (scale: number, fit: number): number =>
+  Math.min(MAX_SCALE, Math.max(fit, scale))
+
+/** Where a click goes from fitted: the actual size, or twice it when that is hardly larger. */
+export const closeUp = (fit: number): number => (fit * STEP <= 1 ? 1 : 2)
+
+/** How much a turn of the wheel zooms: about a fifth per notch, less for a trackpad's small steps. */
+export function wheelFactor(deltaY: number, deltaMode: number): number {
+  const px = deltaMode === 0 ? deltaY : deltaY * 40
+  return Math.exp(-Math.max(-120, Math.min(120, px)) / 600)
+}
 
 /** How far to scroll so the part of the image that was at `at` is there again after the image went
  * from `before` to `after` (its start and size along one axis, in the window). */
@@ -17,81 +40,107 @@ export function drift(
   return after.start + share * after.size - at
 }
 
-const parts = (layer: HTMLElement) => ({
-  scroll: layer.querySelector<HTMLElement>('.image-scroll'),
-  img: layer.querySelector('img'),
-  button: layer.querySelector<HTMLElement>('[data-action="zoom-image"]'),
-})
-
-function setZoomed(layer: HTMLElement, on: boolean) {
-  layer.classList.toggle('is-zoomed', on)
-  const { button } = parts(layer)
-  const label = on ? 'Fit to width' : 'Zoom to actual size'
-  button?.setAttribute('aria-label', label)
-  button?.setAttribute('title', `${label} (Enter)`)
-}
-
-/** Works out whether the image can zoom, once it has loaded and when the window changes size; one
- * that now fits at its actual size goes back to fitted. */
-export function syncZoom(layer: HTMLElement): void {
-  const { scroll, img } = parts(layer)
-  if (!scroll || !img) return
-  const room = scroll.clientWidth - parseFloat(getComputedStyle(scroll).paddingLeft)
-  const can = shrinks(img.naturalWidth, room)
-  layer.classList.toggle('can-zoom', can)
-  if (!can) setZoomed(layer, false)
-}
-
-/** Back to fitted, for the next image. */
-export function resetZoom(layer: HTMLElement): void {
-  layer.classList.remove('can-zoom')
-  setZoomed(layer, false)
-}
-
-/** Switches between fitted and actual size, keeping the part of the image at `at` in place (the top
- * left of what shows, when the switch came from the keyboard). False when the image cannot zoom. */
-export function toggleZoom(layer: HTMLElement, at?: { x: number; y: number }): boolean {
-  const { scroll, img } = parts(layer)
-  if (!scroll || !img || !layer.classList.contains('can-zoom')) return false
-  const view = scroll.getBoundingClientRect()
-  const before = img.getBoundingClientRect()
-  const x = at?.x ?? Math.max(before.left, view.left)
-  const y = at?.y ?? Math.max(before.top, view.top)
-  setZoomed(layer, !layer.classList.contains('is-zoomed'))
-  const after = img.getBoundingClientRect()
-  const along = (r: DOMRect, axis: 'x' | 'y') =>
-    axis === 'x' ? { start: r.left, size: r.width } : { start: r.top, size: r.height }
-  scroll.scrollBy({
-    left: drift(x, along(before, 'x'), along(after, 'x')),
-    top: drift(y, along(before, 'y'), along(after, 'y')),
-    behavior: 'instant',
-  })
-  return true
-}
-
-/** How far the pointer moves before a press on the image is a drag and not a click, in pixels. */
-const SLACK = 4
-
 /** Whether a press moved `dx`, `dy` is a drag. */
 export const isDrag = (dx: number, dy: number): boolean => Math.hypot(dx, dy) >= SLACK
 
-/** Lets the mouse drag a zoomed image around; touch scrolls it natively. Answers whether a click is
- * the end of a drag, which must not zoom or close. */
-export function attachPan(layer: HTMLElement): (click: MouseEvent) => boolean {
+type Point = { x: number; y: number }
+
+export function createZoom(layer: HTMLElement) {
+  const find = () => ({
+    scroll: layer.querySelector<HTMLElement>('.image-scroll'),
+    img: layer.querySelector('img'),
+  })
+  /** The current scale; null while fitted, so the image follows the window's size. */
+  let scale: number | null = null
   let from: { id: number; x: number; y: number; left: number; top: number } | null = null
   let dragged = false
-  const end = () => {
+
+  const endDrag = () => {
     from = null
     layer.classList.remove('is-dragging')
   }
+
+  /** The fitted scale, or null before the image has loaded. */
+  function fitted(): number | null {
+    const { scroll, img } = find()
+    if (!scroll || !img?.naturalWidth) return null
+    // The offset size holds the scrollbars, so fitting does not depend on their being there.
+    return fitScale(
+      { width: img.naturalWidth, height: img.naturalHeight },
+      { width: scroll.offsetWidth, height: scroll.offsetHeight },
+    )
+  }
+
+  /** Draws the scale, and the buttons for it. */
+  function draw() {
+    const { scroll, img } = find()
+    const fit = fitted()
+    if (!scroll || !img || fit === null) return
+    if (scale !== null && scale <= fit * 1.001) scale = null
+    layer.classList.toggle('is-zoomed', scale !== null)
+    img.style.width = scale === null ? '' : `${img.naturalWidth * scale}px`
+    layer.classList.toggle(
+      'can-drag',
+      scroll.scrollWidth > scroll.clientWidth || scroll.scrollHeight > scroll.clientHeight,
+    )
+    const level = layer.querySelector('[data-action="zoom-fit"]')
+    if (level) level.textContent = `${Math.round((scale ?? fit) * 100)}%`
+    const enable = (action: string, on: boolean) => {
+      const b = layer.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)
+      if (!b) return
+      // A button that turns off would drop the focus it holds.
+      if (!on && document.activeElement === b) scroll.focus({ preventScroll: true })
+      b.disabled = !on
+    }
+    enable('zoom-out', scale !== null)
+    enable('zoom-in', (scale ?? fit) < MAX_SCALE)
+  }
+
+  /** Goes to a scale, keeping the part of the image at `at` in place (by default the middle). */
+  function to(next: number, at?: Point) {
+    const { scroll, img } = find()
+    const fit = fitted()
+    if (!scroll || !img || fit === null) return
+    const view = scroll.getBoundingClientRect()
+    const before = img.getBoundingClientRect()
+    const x = at?.x ?? view.left + view.width / 2
+    const y = at?.y ?? view.top + view.height / 2
+    scale = clampScale(next, fit)
+    draw()
+    const after = img.getBoundingClientRect()
+    scroll.scrollBy({
+      left: drift(
+        x,
+        { start: before.left, size: before.width },
+        { start: after.left, size: after.width },
+      ),
+      top: drift(
+        y,
+        { start: before.top, size: before.height },
+        { start: after.top, size: after.height },
+      ),
+      behavior: 'instant',
+    })
+  }
+  const by = (factor: number, at?: Point) => to((scale ?? fitted() ?? 1) * factor, at)
+
+  layer.addEventListener(
+    'wheel',
+    (e) => {
+      // Over the bar too: the page under the image never scrolls, and Ctrl never zooms Orca.
+      e.preventDefault()
+      if (!from) by(wheelFactor(e.deltaY, e.deltaMode), { x: e.clientX, y: e.clientY })
+    },
+    { passive: false },
+  )
   layer.addEventListener('pointerdown', (e) => {
     // Esc can close the image in the middle of a drag, whose release then never reaches the layer:
     // a new press, or a move with no button held, ends that drag.
-    end()
+    endDrag()
     dragged = false
-    const { scroll, img } = parts(layer)
+    const { scroll, img } = find()
     if (!scroll || e.target !== img || e.button !== 0 || e.pointerType === 'touch') return
-    if (!layer.classList.contains('is-zoomed')) return
+    if (!layer.classList.contains('can-drag')) return
     from = {
       id: e.pointerId,
       x: e.clientX,
@@ -103,9 +152,9 @@ export function attachPan(layer: HTMLElement): (click: MouseEvent) => boolean {
     img?.setPointerCapture(e.pointerId)
   })
   layer.addEventListener('pointermove', (e) => {
-    const { scroll } = parts(layer)
+    const { scroll } = find()
     if (!from || !scroll || e.pointerId !== from.id) return
-    if (!(e.buttons & 1)) return end()
+    if (!(e.buttons & 1)) return endDrag()
     const [dx, dy] = [e.clientX - from.x, e.clientY - from.y]
     if (!dragged && !isDrag(dx, dy)) return
     dragged = true
@@ -113,7 +162,27 @@ export function attachPan(layer: HTMLElement): (click: MouseEvent) => boolean {
     scroll.scrollTo({ left: from.left - dx, top: from.top - dy, behavior: 'instant' })
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-    layer.addEventListener(type, end)
-  // A press on a button from the keyboard is a click with no detail, and never ends a drag.
-  return (click) => dragged && click.detail > 0
+    layer.addEventListener(type, endDrag)
+
+  return {
+    /** A new image is in the layer: it starts fitted, once it has loaded. */
+    reset() {
+      scale = null
+      endDrag()
+      layer.classList.remove('is-zoomed', 'can-drag')
+      find().img?.addEventListener('load', draw)
+      draw()
+    },
+    /** The window changed size. */
+    resized: draw,
+    zoomIn: () => by(STEP),
+    zoomOut: () => by(1 / STEP),
+    fit: () => to(0),
+    /** Fitted to close up, or back to fitted. */
+    toggle: (at?: Point) => to(scale === null ? closeUp(fitted() ?? 1) : 0, at),
+    /** A click on the image: it toggles, unless it is the end of a drag. */
+    click(e: Pick<MouseEvent, 'clientX' | 'clientY'>) {
+      if (!dragged) this.toggle({ x: e.clientX, y: e.clientY })
+    },
+  }
 }

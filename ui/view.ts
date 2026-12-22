@@ -1376,10 +1376,14 @@ function noteImagesHtml(paths: readonly string[], image: DetailState['image']): 
   return `<div class="note-images">${paths.map(one).join('')}</div>`
 }
 
-/** An open image over the page (ui/app.ts puts it in `#image-view`): fitted to the
- * window's width, with a zoom button when that shrinks it (ui/zoom.ts). */
+/** An open image over the page (ui/app.ts puts it in `#image-view`), with the controls ui/zoom.ts
+ * runs. */
 export function imageViewHtml(id: string, url: string): string {
-  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn image-zoom" type="button" data-action="zoom-image" title="Zoom to actual size (Enter)" aria-label="Zoom to actual size">${ICON.zoomIn}${ICON.zoomOut}</button><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
+  const btn = (action: string, label: string, key: string, icon: string) =>
+    `<button class="icon-btn" type="button" data-action="${action}" title="${label} (${key})" aria-label="${label}">${icon}</button>`
+  const level =
+    '<button class="image-level" type="button" data-action="zoom-fit" title="Fit to window (0)" aria-label="Fit to window"></button>'
+  return `<div class="image-bar"><span class="d-id">${esc(id)}</span>${btn('zoom-out', 'Zoom out', '-', ICON.zoomOut)}${level}${btn('zoom-in', 'Zoom in', '+', ICON.zoomIn)}${btn('close-image', 'Close image', 'Esc', ICON.close)}</div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" draggable="false" /></div>`
 }
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
