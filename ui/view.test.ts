@@ -218,18 +218,19 @@ test("the detail's ref stays plain text when it names no URL", () => {
   }
 })
 
-test('the meta line shows the short label as plain text, the whole ref in its title', () => {
+test('the meta line shows the short label, which filters the list to it, with no button inside the row', () => {
   const jira = 'https://acme.atlassian.net/browse/CAMP-2313'
   const c = card('web-1', 'pending', { ref: jira })
   for (const html of [rowHtml([c], c), cardHtml([c], c)]) {
     assert.ok(
       html.includes(
-        `<span class="m-item m-ref" title="Ref ${jira}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.25`,
+        `<span class="m-item m-ref" data-action="filter-ticket" data-value="CAMP-2313" title="Filter by CAMP-2313"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.25`,
       ),
       'the ticket icon',
     )
     assert.ok(html.includes('<span class="m-text">CAMP-2313</span>'))
     assert.equal(html.includes('<a'), false)
+    assert.equal(html.match(/<button/g)?.length, 1)
   }
 })
 
@@ -1228,12 +1229,21 @@ test('the card menu footer is the size, one pressed, set from any item', () => {
 
 // Sort and filter.
 type Sort = { by: 'id' | 'size' | 'activity'; desc: boolean }
-type Filters = { sizes: ('' | 'XS' | 'S' | 'M' | 'L' | 'XL')[]; who: string[]; ready: boolean }
-const view = (extra: { sort?: Sort; sizes?: boolean; filters?: Partial<Filters> } = {}) => ({
+type Filters = {
+  sizes: ('' | 'XS' | 'S' | 'M' | 'L' | 'XL')[]
+  who: string[]
+  tickets: string[]
+  ready: boolean
+}
+type Tickets = { shown: string[]; more: number; open: boolean } | null
+const view = (
+  extra: { sort?: Sort; sizes?: boolean; filters?: Partial<Filters>; tickets?: Tickets } = {},
+) => ({
   sort: extra.sort ?? { by: 'id' as const, desc: false },
   sizes: extra.sizes ?? true,
-  filters: { sizes: [], who: [], ready: false, ...extra.filters },
+  filters: { sizes: [], who: [], tickets: [], ready: false, ...extra.filters },
   models: ['you', 'main', 'opus', ''],
+  tickets: extra.tickets ?? null,
 })
 const pressedValues = (h: string, action: string) =>
   [
@@ -1280,6 +1290,28 @@ test('the panel: the sort field and direction, the size and model toggles, the s
   assert.ok(!/data-action="reset-display" disabled/.test(set))
 })
 
+test('the Ticket field: a toggle per ticket shown, one for the rest, and the line on the cards', () => {
+  // None under All projects, or with no ticket to offer.
+  assert.ok(!displayPanelHtml(view()).includes('dp-ticket-label'))
+  const none = displayPanelHtml(view({ tickets: { shown: [], more: 0, open: false } }))
+  assert.ok(!none.includes('dp-ticket-label'))
+  const shown = ['ACME-1', 'docs/<a>.md']
+  const h = displayPanelHtml(
+    view({ filters: { tickets: ['ACME-1'] }, tickets: { shown, more: 3, open: false } }),
+  )
+  assert.deepEqual(pressedValues(h, 'toggle-ticket'), ['ACME-1'])
+  assert.ok(h.includes('data-value="docs/&lt;a&gt;.md" aria-pressed="false"><svg'))
+  assert.ok(h.includes('data-action="more-tickets" aria-expanded="false">+3 more<'))
+  assert.ok(h.includes('data-action="clear-ticket" aria-label="Clear Ticket"'))
+  assert.ok(h.includes('For any other, click the ticket on a card.'))
+  const at = (s: string) => h.indexOf(s)
+  assert.ok(at('dp-who-label') < at('dp-ticket-label') && at('dp-ticket-label') < at('dp-ready'))
+  const open = displayPanelHtml(view({ tickets: { shown, more: 3, open: true } }))
+  assert.ok(open.includes('data-action="more-tickets" aria-expanded="true">Show fewer<'))
+  const all = displayPanelHtml(view({ tickets: { shown, more: 0, open: false } }))
+  assert.ok(!all.includes('more-tickets') && !all.includes('clear-ticket'))
+})
+
 test('the direction says the order in words, its arrow up for ascending', () => {
   const say = (sort: Sort) =>
     /data-action="sort-flip" aria-label="([^"]+)"/.exec(displayPanelHtml(view({ sort })))?.[1]
@@ -1304,13 +1336,14 @@ test('a chip per choice set, each opening the panel and dropped by its x, then C
   const h = chipsHtml(
     view({
       sort: { by: 'size', desc: false },
-      filters: { sizes: ['S', 'XS'], who: [''], ready: true },
+      filters: { sizes: ['S', 'XS'], who: [''], tickets: ['ACME-1', 'ACME-2'], ready: true },
     }),
   )
   assert.ok(/aria-label="Sort: Size, smallest first">Sort: Size<svg/.test(h))
   assert.ok(h.includes('aria-label="Remove Sort: Size, smallest first"'))
   assert.ok(/aria-label="Size XS, S">Size XS, S</.test(h))
   assert.ok(/aria-label="Who No model">Who No model</.test(h))
+  assert.ok(h.includes('aria-label="Ticket ACME-1, ACME-2">Ticket ACME-1, ACME-2<'))
   assert.ok(/aria-label="Ready to start">Ready to start</.test(h))
   // Each chip's button carries its own key, so a repaint keeps focus on that chip.
   assert.deepEqual(
@@ -1323,10 +1356,11 @@ test('a chip per choice set, each opening the panel and dropped by its x, then C
       ['sort', 'sort'],
       ['size', 'size'],
       ['who', 'who'],
+      ['ticket', 'ticket'],
       ['ready', 'ready'],
     ],
   )
-  for (const drop of ['drop-sort', 'drop-size', 'drop-who', 'drop-ready'])
+  for (const drop of ['drop-sort', 'drop-size', 'drop-who', 'drop-ticket', 'drop-ready'])
     assert.ok(h.includes(`data-action="${drop}"`), drop)
   assert.ok(h.includes('aria-label="Remove Size XS, S"'))
   assert.ok(/data-action="reset-display">Clear</.test(h))

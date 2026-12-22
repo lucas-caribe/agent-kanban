@@ -36,6 +36,7 @@ import {
   toggleAllPhases,
   toggled,
   whoChoices,
+  ticketChoices,
   type Card,
   type CardSize,
   type Filters,
@@ -139,6 +140,13 @@ async function stored<T>(key: string, ok: (v: unknown) => v is T, fallback: T): 
     return fallback
   }
 }
+/** What clearing each filter sets. */
+const NO_PICKS: Record<Exclude<ChipKey, 'sort'>, Partial<Filters>> = {
+  size: { sizes: [] },
+  who: { who: [] },
+  ticket: { tickets: [] },
+  ready: { ready: false },
+}
 /** Storage key of the list's sort, one for both surfaces (see `sortValue`). */
 const SORT_KEY = 'sort'
 const isSortValue = (v: unknown): v is string => parseSort(v) !== null
@@ -168,6 +176,8 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     filters: NO_FILTERS as Filters,
     /** The sort and filter panel is open. */
     displayOpen: false,
+    /** The panel's Ticket field shows every ticket ("+N more" pressed), until the panel closes. */
+    allTickets: false,
   }
   // The sidebar's header, or the open card's head, sticks to the top: its height, as --head-h, is the
   // root's scroll padding. The observer follows resizes at the next rendering step; closeCard reads it
@@ -392,6 +402,10 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
     filters: filtersNow(),
     sizes: state.sizes,
     models: whoChoices(store.everyCard(), ui.filters.who),
+    tickets:
+      projects().length > 1 && !project()
+        ? null
+        : ticketChoices(inProject(store.everyCard(), project()), ui.filters.tickets, ui.allTickets),
   })
   function setSort(sort: Sort) {
     ui.sort = sort
@@ -411,6 +425,7 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
   }
   function setDisplayOpen(open: boolean, refocus = false) {
     ui.displayOpen = open
+    ui.allTickets = false
     render()
     if (open) document.querySelector<HTMLElement>('#display-panel button:not(:disabled)')?.focus()
     else if (refocus) $('display-toggle')?.focus()
@@ -1467,11 +1482,35 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
         return setFilters({ sizes: toggled(ui.filters.sizes, t.dataset.value as CardSize | '') })
       case 'toggle-who':
         return setFilters({ who: toggled(ui.filters.who, t.dataset.value ?? '') })
+      // A ticket shown only for being picked goes once it is not: focus moves to the field's last
+      // control.
+      case 'toggle-ticket': {
+        const ticket = t.dataset.value ?? ''
+        setFilters({ tickets: toggled(ui.filters.tickets, ticket) })
+        if (display().tickets?.shown.includes(ticket)) return
+        return [
+          ...document.querySelectorAll<HTMLElement>(
+            '#display-panel :is([data-action="toggle-ticket"], [data-action="more-tickets"])',
+          ),
+        ]
+          .at(-1)
+          ?.focus({ preventScroll: true })
+      }
+      case 'more-tickets':
+        ui.allTickets = !ui.allTickets
+        return render()
+      // The ref on a card: the list keeps that ticket only, and focus stays on the card.
+      case 'filter-ticket':
+        refocus = t.closest<HTMLElement>(CARD_ITEM)?.dataset.open ?? null
+        setFilters({ tickets: [t.dataset.value ?? ''] })
+        refocus = null
+        return
       // A field's Clear goes with its picks: focus moves to the field's first toggle.
       case 'clear-size':
-      case 'clear-who': {
-        const key = t.dataset.action === 'clear-size' ? 'size' : 'who'
-        setFilters(key === 'size' ? { sizes: [] } : { who: [] })
+      case 'clear-who':
+      case 'clear-ticket': {
+        const key = t.dataset.action!.slice(6) as 'size' | 'who' | 'ticket'
+        setFilters(NO_PICKS[key])
         return document
           .querySelector<HTMLElement>(`#display-panel [data-action="toggle-${key}"]`)
           ?.focus({ preventScroll: true })
@@ -1479,11 +1518,12 @@ export async function startApp(surface: Surface, bound: { root?: string } = {}):
       case 'drop-sort':
       case 'drop-size':
       case 'drop-who':
+      case 'drop-ticket':
       case 'drop-ready': {
         const key = t.dataset.action!.slice(5) as ChipKey
         const before = chipKeys(display())
         if (key === 'sort') setSort(DEFAULT_SORT)
-        else setFilters(key === 'ready' ? { ready: false } : { [key]: [] })
+        else setFilters(NO_PICKS[key])
         return focusAfterChip(before, key)
       }
       case 'reset-display':

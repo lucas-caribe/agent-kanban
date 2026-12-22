@@ -16,6 +16,7 @@ import {
   sortInForce,
   sortFieldsFor,
   toggled,
+  ticketChoices,
   whoChoices,
   boardColumns,
   defaultPhase,
@@ -495,8 +496,8 @@ test('with sizes off the Size sort reads as ID ascending and a size filter is ig
   assert.deepEqual(sortInForce(DESC('size'), false), DEFAULT_SORT)
   assert.deepEqual(sortInForce(DESC('size'), true), DESC('size'))
   assert.deepEqual(sortInForce(ASC('activity'), false), ASC('activity'))
-  const f = { sizes: ['XS' as const], who: ['opus'], ready: false }
-  assert.deepEqual(filtersInForce(f, false), { sizes: [], who: ['opus'], ready: false })
+  const f = { ...NO_FILTERS, sizes: ['XS' as const], who: ['opus'] }
+  assert.deepEqual(filtersInForce(f, false), { ...NO_FILTERS, who: ['opus'] })
   assert.equal(filtersInForce(f, true), f)
   assert.deepEqual(
     sortFieldsFor(false).map((s) => s.id),
@@ -538,6 +539,51 @@ test('the filters keep the sizes and models checked, No size and No model includ
   assert.deepEqual(keep({ sizes: ['S'], ready: true }), ['web-2'])
   assert.equal(isFiltering(NO_FILTERS), false)
   assert.equal(isFiltering({ ...NO_FILTERS, ready: true }), true)
+})
+
+test('the ticket filter keeps the cards whose ref shows that label, a URL and a key alike', () => {
+  const all = [
+    card('web-1', 'pending', { ref: 'ACME-1' }),
+    card('web-2', 'done', { ref: 'https://acme.atlassian.net/browse/ACME-1' }),
+    card('web-3', 'pending', { ref: 'ACME-12' }),
+    card('web-4', 'pending'),
+  ]
+  const keep = (tickets: string[]) => ids(filterCards(all, all, { ...NO_FILTERS, tickets }))
+  assert.deepEqual(keep(['ACME-1']), ['web-1', 'web-2'])
+  assert.deepEqual(keep(['ACME-1', 'ACME-12']), ['web-1', 'web-2', 'web-3'])
+  assert.equal(isFiltering({ ...NO_FILTERS, tickets: ['ACME-1'] }), true)
+})
+
+test('Ticket offers the open cards, most cards first, six and any picked one until the rest opens', () => {
+  let n = 0
+  const on = (ref: string | null, status: Card['status'] = 'pending') =>
+    card(`web-${++n}`, status, { ref })
+  const list = [
+    ...['A-10', 'A-2', 'A-3', 'A-4', 'A-5', 'A-6', 'A-7'].map((r) => on(`A${r}`)),
+    on('AA-7', 'blocked'),
+    on('https://acme.atlassian.net/browse/AA-7'),
+    on('AA-3', 'review'),
+    // Done and archived cards count for nothing, and offer no ticket of their own.
+    on('AA-2', 'done'),
+    on('AA-2', 'archived'),
+    on('AA-99', 'done'),
+    on(null),
+  ]
+  const six = ['AA-7', 'AA-3', 'AA-2', 'AA-4', 'AA-5', 'AA-6']
+  assert.deepEqual(ticketChoices(list), { shown: six, more: 1, open: false })
+  assert.deepEqual(ticketChoices(list, [], true), { shown: [...six, 'AA-10'], more: 1, open: true })
+  // A picked ticket past the six shows, on an open card or not.
+  assert.deepEqual(ticketChoices(list, ['AA-10']), {
+    shown: [...six, 'AA-10'],
+    more: 0,
+    open: false,
+  })
+  assert.deepEqual(ticketChoices(list, ['AA-99']), {
+    shown: [...six, 'AA-99'],
+    more: 1,
+    open: false,
+  })
+  assert.deepEqual(ticketChoices([on('AA-1', 'done')]), { shown: [], more: 0, open: false })
 })
 
 test('Who offers you, then main, then the rest alphabetically, then No model when a card has none', () => {

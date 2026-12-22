@@ -14,6 +14,7 @@ import {
   phaseSteps,
   sortCards,
   sortInForce,
+  ticketChoices,
   whoChoices,
   type Card,
   type CardSize,
@@ -38,6 +39,8 @@ export type Page = {
   html: string
   /** Pixels the page is scrolled down when shot (the sidebar's list under its header). */
   scroll?: number
+  /** The element the pointer rests on when shot (a selector). */
+  hover?: string
 }
 
 const ui = (file: string) => readFileSync(new URL(`../../ui/${file}`, import.meta.url), 'utf8')
@@ -120,6 +123,21 @@ const sizedCards = cards.map((c) => ({ ...c, size: SIZE_OF[c.id] ?? null }))
 // The sized board with more models, for the Who filter: you, main, opus, haiku, sonnet and none.
 const MODEL_OF: Record<string, string> = { 'web-3': 'opus', 'web-5': 'haiku' }
 const whoCards = sizedCards.map((c) => (MODEL_OF[c.id] ? { ...c, model: MODEL_OF[c.id] } : c))
+// The sized board with tickets on several cards, for the Ticket filter: CAMP-2313 (as a URL and as a
+// key) on web-4, web-1, web-2 and the done web-8, CAMP-2290 on two cards, and enough others on one card
+// each to fold two of them.
+const TICKET_REFS: Record<string, string> = {
+  'web-1': 'CAMP-2313',
+  'web-2': 'CAMP-2313',
+  'web-8': 'CAMP-2313',
+  'web-5': REF.key,
+}
+const ticketCards = [
+  ...whoCards.map((c) => (TICKET_REFS[c.id] ? { ...c, ref: TICKET_REFS[c.id] } : c)),
+  ...[REF.key, REF.url, 'CAMP-2301', 'CAMP-2304', 'CAMP-2318', 'CAMP-2322'].map((ref, i) =>
+    card(`web-${i + 20}`, 'pending', { title: `Follow-up ${i + 1}`, ref, size: 'S' }),
+  ),
+]
 // The board with an archived card, for the Archived column and the All tab.
 const withArchived = [
   ...cards,
@@ -657,6 +675,10 @@ export function builders(cssUrl: string) {
     sort?: Sort
     filters?: Partial<Filters>
     open?: boolean
+    /** The Ticket field's rest is open in place. */
+    allTickets?: boolean
+    /** Several projects are in view: the panel has no Ticket field. */
+    allProjects?: boolean
   }
   const finished = (s: Status) => s === 'done' || s === 'archived'
   /** The sort and filters in force, as the app reads them with sizes on or off, and the models the
@@ -666,6 +688,7 @@ export function builders(cssUrl: string) {
     filters: filtersInForce({ ...NO_FILTERS, ...d.filters }, sizes),
     sizes,
     models: whoChoices(all, d.filters?.who ?? []),
+    tickets: d.allProjects ? null : ticketChoices(all, d.filters?.tickets, d.allTickets),
   })
   /** `list` as the lists show it: filtered, then in the sort's order. */
   const arranged = (all: Card[], list: Card[], d: v.DisplayView): Card[] =>
@@ -2230,6 +2253,99 @@ export function renderPages(cssUrl: string): Page[] {
           cards: whoCards,
           sizes: true,
           display: { filters: { sizes: ['XL'], who: ['you'] } },
+        }),
+      ),
+      // The Ticket filter: the pointer on a card's ref, the list kept to one ticket, the panel with a
+      // pick, its rest opened, a pick with no open card, and none under All projects.
+      {
+        ...page(
+          'ticket-hover',
+          300,
+          700,
+          'data-action="filter-ticket"',
+          sidebar({ cards: ticketCards, sizes: true, tab: 'all' }),
+        ),
+        hover: '#list [data-open="web-4"] .m-ref',
+      },
+      {
+        ...page(
+          'ticket-tab-hover',
+          1280,
+          800,
+          'data-action="filter-ticket"',
+          tab({ cards: ticketCards, sizes: true }),
+        ),
+        hover: '#board [data-open="web-4"] .m-ref',
+      },
+      page(
+        'ticket-filtered',
+        300,
+        900,
+        'data-action="drop-ticket"',
+        sidebar({
+          cards: ticketCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { tickets: ['CAMP-2313'] } },
+        }),
+      ),
+      page(
+        'ticket-tab-filtered',
+        1280,
+        800,
+        'data-action="drop-ticket"',
+        tab({
+          cards: ticketCards,
+          sizes: true,
+          display: { filters: { tickets: ['CAMP-2313'] } },
+        }),
+      ),
+      page(
+        'ticket-panel',
+        300,
+        700,
+        'data-action="more-tickets"',
+        sidebar({
+          cards: ticketCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { tickets: ['CAMP-2313'] }, open: true },
+        }),
+      ),
+      page(
+        'ticket-panel-more',
+        300,
+        800,
+        'aria-expanded="true">Show fewer',
+        sidebar({
+          cards: ticketCards,
+          sizes: true,
+          tab: 'all',
+          display: { filters: { tickets: ['CAMP-2313'] }, open: true, allTickets: true },
+        }),
+      ),
+      page(
+        'ticket-tab-panel',
+        1280,
+        800,
+        'data-action="more-tickets"',
+        tab({
+          cards: ticketCards,
+          sizes: true,
+          display: { filters: { tickets: ['CAMP-2313', 'CAMP-2322'] }, open: true },
+        }),
+      ),
+      page(
+        'ticket-panel-all-projects',
+        300,
+        700,
+        'class="dp-field"',
+        sidebar({
+          cards: ticketCards,
+          sizes: true,
+          tab: 'all',
+          project: '',
+          display: { open: true, allProjects: true },
         }),
       ),
       // A short window: the panel ends above its bottom edge and scrolls.

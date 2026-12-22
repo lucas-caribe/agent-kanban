@@ -327,6 +327,20 @@ test('the sort and filter states draw the button, panel, chips and counts the ap
     assert.ok(html(name).includes('No cards match the filters'), name)
 })
 
+test('the ticket states draw the filter, its chip and the panel field the app does', () => {
+  for (const p of pages.filter((p) => p.name.startsWith('ticket-') && p.name.includes('hover')))
+    assert.ok(p.hover?.includes('.m-ref') && p.html.includes('title="Filter by CAMP-2313"'), p.name)
+  // web-1, web-2, web-4 and the done web-8.
+  const kept = html('ticket-filtered')
+  assert.equal(count(kept, 'all'), '4')
+  assert.ok(kept.includes('aria-label="Ticket CAMP-2313"'))
+  const panel = html('ticket-panel')
+  assert.equal(panel.match(/data-action="toggle-ticket"/g)?.length, 6)
+  assert.ok(panel.includes('aria-expanded="false">+2 more<'))
+  assert.equal(html('ticket-panel-more').match(/data-action="toggle-ticket"/g)?.length, 8)
+  assert.ok(!html('ticket-panel-all-projects').includes('toggle-ticket'))
+})
+
 test('the short sort and filter states open the panel in a window it cannot fit in', () => {
   for (const name of ['display-short', 'display-tab-short'])
     for (const state of [name, `${name}-light`]) {

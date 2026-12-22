@@ -103,8 +103,7 @@ export const rowsIn = (rows: readonly TallyRow[], project: string): TallyRow[] =
 export function matches(c: Card, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  const refLabel = c.ref ? refView(c.ref).label : null
-  return [c.id, c.title, c.ref, refLabel, c.repo, c.model, c.project].some((v) =>
+  return [c.id, c.title, c.ref, ticketOf(c), c.repo, c.model, c.project].some((v) =>
     v?.toLowerCase().includes(q),
   )
 }
@@ -134,10 +133,19 @@ export function parseSort(v: unknown): Sort | null {
   return m ? { by: m[1] as SortField, desc: m[2] === 'desc' } : null
 }
 
-/** What the list keeps: the sizes checked ('' is No size), the models checked ('' is No model), and
- * only the cards ready to start. An empty list keeps every card. */
-export type Filters = { sizes: (CardSize | '')[]; who: string[]; ready: boolean }
-export const NO_FILTERS: Filters = { sizes: [], who: [], ready: false }
+/** What the list keeps: the sizes checked ('' is No size), the models checked ('' is No model), the
+ * tickets picked (see `ticketOf`), and only the cards ready to start. An empty list keeps every card. */
+export type Filters = {
+  sizes: (CardSize | '')[]
+  who: string[]
+  tickets: string[]
+  ready: boolean
+}
+export const NO_FILTERS: Filters = { sizes: [], who: [], tickets: [], ready: false }
+
+/** A card's ticket: its ref's label as the card shows it, so a URL and a key for one ticket are the
+ * same; null without a ref. */
+export const ticketOf = (c: Card): string | null => (c.ref ? refView(c.ref).label : null)
 
 /** The sort in force: a size sort stays remembered while sizes are off, and the list goes by id. */
 export const sortInForce = (sort: Sort, sizes: boolean): Sort =>
@@ -148,7 +156,7 @@ export const filtersInForce = (f: Filters, sizes: boolean): Filters =>
   sizes ? f : { ...f, sizes: [] }
 
 export const isFiltering = (f: Filters): boolean =>
-  f.sizes.length > 0 || f.who.length > 0 || f.ready
+  f.sizes.length > 0 || f.who.length > 0 || f.tickets.length > 0 || f.ready
 
 /** The cards of `list` the filters keep; `all` tells which dependencies are done or in review. */
 export function filterCards(all: readonly Card[], list: readonly Card[], f: Filters): Card[] {
@@ -157,6 +165,7 @@ export function filterCards(all: readonly Card[], list: readonly Card[], f: Filt
     (c) =>
       (!f.sizes.length || f.sizes.includes(c.size && SIZES.includes(c.size) ? c.size : '')) &&
       (!f.who.length || f.who.includes(c.model ?? '')) &&
+      (!f.tickets.length || f.tickets.includes(ticketOf(c) ?? '')) &&
       (!f.ready || depsReady(all, c)),
   )
 }
@@ -217,6 +226,32 @@ export function whoChoices(cards: readonly Card[], checked: readonly string[] = 
     .filter(Boolean)
     .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
   return names.has('') ? [...named, ''] : named
+}
+
+/** How many tickets the Ticket filter shows before `+N more`. */
+export const TICKET_LIMIT = 6
+/** The tickets the Ticket filter shows, how many it leaves out while folded, and whether the rest
+ * are open in place. */
+export type TicketChoices = { shown: string[]; more: number; open: boolean }
+
+/** The tickets the Ticket filter offers: those on the open cards of `cards` (not done or archived),
+ * the ones on the most cards first, ties by name. It shows the first few and any picked one, which
+ * stays offered without an open card; `open` shows them all. */
+export function ticketChoices(
+  cards: readonly Card[],
+  picked: readonly string[] = [],
+  open = false,
+): TicketChoices {
+  const counts = new Map<string, number>(picked.map((t) => [t, 0]))
+  for (const c of cards) {
+    const t = c.status === 'done' || c.status === 'archived' ? null : ticketOf(c)
+    if (t) counts.set(t, (counts.get(t) ?? 0) + 1)
+  }
+  const all = [...counts]
+    .sort(([a, na], [b, nb]) => nb - na || a.localeCompare(b, 'en', { numeric: true }))
+    .map(([t]) => t)
+  const first = all.filter((t, i) => i < TICKET_LIMIT || picked.includes(t))
+  return { shown: open ? all : first, more: all.length - first.length, open }
 }
 
 /** `values` with `value` added, or taken out when it is there. */
