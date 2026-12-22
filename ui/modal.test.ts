@@ -6,6 +6,7 @@ import {
   dialogKey,
   dialogReturn,
   DONE_RADIO,
+  imageKey,
   modalKey,
   pagingKey,
   returnTo,
@@ -148,4 +149,10 @@ test('focus goes back to what opened the dialog, or to Done after a close writte
   assert.equal(dialogReturn(button, false, true, true), button)
   // Without the card open there is no status row to fall back on.
   assert.equal(dialogReturn(dropped, false, false, false), dropped)
+})
+
+test('an open image takes Esc and Tab, and keeps other keys from the page’s shortcuts', () => {
+  assert.equal(imageKey('Escape'), 'close')
+  assert.equal(imageKey('Tab'), 'tab')
+  for (const key of ['Enter', ' ', '/', 'ArrowDown', 'f']) assert.equal(imageKey(key), 'pass')
 })

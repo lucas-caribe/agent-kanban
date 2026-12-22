@@ -2682,6 +2682,88 @@ div.send-prompt {
   overflow-wrap: anywhere;
 }
 
+/* A note's images, under its text: 120 by 80 thumbnails that show the top of the image. */
+.note-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.note-image {
+  box-sizing: border-box;
+  width: 120px;
+  height: 80px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background-color: var(--well);
+  cursor: zoom-in;
+}
+
+.sk.note-image {
+  cursor: default;
+}
+
+.note-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.note-image:hover img {
+  opacity: 0.85;
+}
+
+.note-image-failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+
+/* An image at full size, over the whole page: a bar with the card's id and Close, then the image at
+   its own size, centered, or scrolling both ways when it is larger. */
+.image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  cursor: zoom-out;
+}
+
+.image-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.image-scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  /* Room for its focus ring, so the ring never lies on the image. */
+  margin: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.image-scroll img {
+  flex: none;
+  max-width: none;
+  margin: auto;
+}
+
 .muted-line {
   margin-top: 12px;
   color: var(--fg-2);

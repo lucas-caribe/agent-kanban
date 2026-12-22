@@ -9,6 +9,9 @@ export type CardSize = 'XS' | 'S' | 'M' | 'L' | 'XL'
 export interface Note {
   at: string
   text: string
+  /** Its images, as paths relative to the store (`files/<board>/<card id>/<name>`), which
+   * `kanban.image` reads; absent when it has none. */
+  images?: string[]
 }
 
 /** An Orca agent session that worked a card, with only the keys that are known. A session sent the
@@ -264,6 +267,14 @@ declare module 'orca' {
     }
     /** One card (`kanban show <id> --json`) of `board`, or of the focused workspace's board. */
     'kanban.show': { input: { id: string; board?: string }; output: { card: Card } }
+    /** One part of a note's image, as base64: `part` counts from 0 up to `parts`. An answer holds at
+     * most 1 MiB, so the page asks for each part and joins them. `path` is one a note's `images`
+     * names; a path that leads outside the store's `files` folder, a file that is not a PNG, JPEG or
+     * WebP image, and one over 10 MB are refused. */
+    'kanban.image': {
+      input: { path: string; part: number }
+      output: { type: string; parts: number; data: string }
+    }
     // The writes name the board they target (a `file` the worker gave); any other path is refused.
     /** `kanban move <id> <status>`; answers the card as it is after the write. */
     'kanban.move': { input: { id: string; status: Status; board: string }; output: WriteResult }

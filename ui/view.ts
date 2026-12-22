@@ -51,6 +51,7 @@ import {
   sessionName,
   type SessionRow,
 } from './sessions'
+import type { ImageState } from './images'
 import type { Sending, Sent } from './store'
 import type { MenuGroup, MenuItem } from './menu'
 import type {
@@ -924,6 +925,8 @@ export type DetailState = {
   resuming?: string | null
   /** The agent session id just copied, whose icon shows a tick for a moment. */
   copied?: string | null
+  /** The notes' images by path (ui/images.ts); one it does not hold is still loading. */
+  image?: (path: string) => ImageState | undefined
 }
 
 /** The height a long description folds to, in px (ui/app.css, .d-desc-body.is-folded). */
@@ -1353,6 +1356,28 @@ export function findBarHtml(query: string, mod: string): string {
   return `<div class="find-wrap"><div class="search find" role="search">${ICON.search}<input id="find-input" type="text" autocomplete="off" spellcheck="false" placeholder="Find in card" aria-label="Find in card" title="Find in card (${esc(mod)}+F)" value="${esc(query)}" /><span id="find-count" class="find-count" aria-live="polite"></span>${btn('find-prev', 'Previous match', 'Shift+Enter', ICON.chevronUp)}${btn('find-next', 'Next match', 'Enter', ICON.chevron)}${btn('find-close', 'Close find', 'Esc', ICON.close)}</div></div>`
 }
 
+/** A note's images under its text: a thumbnail that opens the image at full size, its place while it
+ * loads, or a line of text for one that cannot be shown. */
+function noteImagesHtml(paths: readonly string[], image: DetailState['image']): string {
+  if (!paths.length) return ''
+  const one = (path: string, i: number) => {
+    const s = image?.(path)
+    if (s?.state === 'failed')
+      return `<p class="note-image-failed">${ICON.warn}<span>This image is missing or cannot be read.</span></p>`
+    if (s?.state !== 'ready')
+      return '<span class="sk note-image" role="img" aria-label="Loading image"></span>'
+    const label = `Open image${paths.length > 1 ? ` ${i + 1} of ${paths.length}` : ''} at full size`
+    return `<button class="note-image" type="button" data-action="open-image" data-image="${esc(path)}" aria-haspopup="dialog" aria-label="${label}" title="${label}"><img src="${esc(s.url)}" alt="" /></button>`
+  }
+  return `<div class="note-images">${paths.map(one).join('')}</div>`
+}
+
+/** An image at full size over the page (ui/app.ts puts it in `#image-view`): it scrolls when it is
+ * larger than the window. */
+export function imageViewHtml(id: string, url: string): string {
+  return `<div class="image-bar"><span class="d-id">${esc(id)}</span><button class="icon-btn" type="button" title="Close (Esc)" aria-label="Close image">${ICON.close}</button></div><div class="image-scroll" id="image-scroll" tabindex="0" role="group" aria-label="Image at full size"><img src="${esc(url)}" alt="Image on a note of ${esc(id)}" /></div>`
+}
+
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
   // A write disables the other write controls while it runs: the store takes one at a time. A size
   // write takes a moment, so they keep their look then (`.is-sizing` in ui/app.css).
@@ -1419,7 +1444,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     ? `<ol class="timeline">${c.notes
         .map(
           (n, i) =>
-            `<li class="note"><time class="note-at" title="${esc(n.at)}">${esc(friendlyDate(n.at))}</time><div class="note-text md">${md(i, n.text)}</div></li>`,
+            `<li class="note"><time class="note-at" title="${esc(n.at)}">${esc(friendlyDate(n.at))}</time><div class="note-text md">${md(i, n.text)}</div>${noteImagesHtml(n.images ?? [], s.image)}</li>`,
         )
         .reverse()
         .join('')}</ol>`

@@ -43,7 +43,8 @@ Working a card:
 2. {L} note <id> "<text>" when you have a result (a part of the work done, a cause found); each
    note is dated. Note results, not plans: no note to say you started. The result first, in one
    sentence, then a short list for several points; a few lines, not a report. The panel renders
-   Markdown, and a quoted argument can span lines.
+   Markdown, and a quoted argument can span lines. Attach a screenshot with --image <path> when
+   it shows the result or the user asks for it on the card.
 3. Set the status from the state of the work, not from the end of your turn:
    - progress: you and the user are going back and forth (updates, questions, answers), or you
      wait on CI, a review or a merge. A turn that ends on a question to the user stays here.

@@ -1,15 +1,25 @@
 """How cards are shown: the board summary, list and show, as text and as JSON."""
 
 import json
+import os
 
+from kanban_cli.images import images_of
 from kanban_cli.model import STATUSES, phases_of
+from kanban_cli.storage import store
 from kanban_cli.texts import board_cli
 
 
 def card_json(c, done):
     """A card as list --json and show --json print it; done: the ids of the board's done cards, for
     unmet (the dependencies not done yet)."""
-    notes = [{"at": n[:16], "text": n[16:].lstrip(" ")} for n in c.get("notes", [])]
+    notes = [
+        {
+            "at": n[:16],
+            "text": n[16:].lstrip(" "),
+            **({"images": images} if (images := images_of(c, i)) else {}),
+        }
+        for i, n in enumerate(c.get("notes", []))
+    ]
     closed = [
         n["text"][len("closed: ") :] if n["text"] != "closed" else None
         for n in notes
@@ -164,8 +174,10 @@ def print_card(data, path, c):
             print(phase_line(data, c))
     for s in c.get("sessions") or []:
         print(session_line(s))
-    for n in c.get("notes", []):
+    for i, n in enumerate(c.get("notes", [])):
         print(f"- {indented(n)}")
+        for image in images_of(c, i):
+            print(f"  image: {os.path.join(store(), image)}")
     print(show_footer(path, c["id"]))
 
 

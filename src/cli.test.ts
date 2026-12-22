@@ -302,7 +302,7 @@ test(
       ],
       [
         ['note', 'orca-1', 'text', '--help'],
-        /^ {2}kanban note <id> <text> +append a dated note\n$/,
+        /^ {2}kanban note <id> <text> \[--image <path>\]\.\.\.\n +append a dated note; [^]* goes after --\n$/,
       ],
       [
         ['close', 'orca-1', '-h', 'verdict'],
@@ -789,7 +789,7 @@ test(
       .join('~/.local/share/agent-kanban/bin/kanban')
       .split(root)
       .join('~/Documents/x')
-    assert.ok(real.length < 6000, `${real.length} characters`)
+    assert.ok(real.length < 6150, `${real.length} characters`)
     // --board is not needed and changes nothing; -h prints its usage line.
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime']).code, 0)
     assert.equal(kanban(home, '/', ['--board', 'projects', 'prime', 'cards']).code, 0)

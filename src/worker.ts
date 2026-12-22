@@ -38,6 +38,7 @@ import type {
   Where,
   WriteResult,
 } from './protocol'
+import { readImagePart } from './images'
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
 import { chatListIdOf, fillsOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
@@ -676,6 +677,8 @@ export default function activate(
     if (!board) throw new Error('This workspace has no board')
     return { card: await showOf(board, id) }
   })
+
+  orca.panels.handle('kanban.image', ({ path, part }) => readImagePart(home(), path, part))
 
   // The only writes: move, size, note and close. Each names the board it targets, which must be one
   // this worker resolved; checks the card against what the CLI lists there now, runs the CLI with an
