@@ -4309,12 +4309,13 @@ html.dark .dialog-backdrop {
   display: flex;
 }
 
-.surface-sidebar .head {
-  position: relative;
+/* What the panel hangs from: the sidebar's whole header row, the tab's button. */
+.surface-sidebar .list-head .head,
+.surface-tab .display {
+  anchor-name: --display;
 }
 
 .surface-tab .display {
-  position: relative;
   flex: none;
 }
 
@@ -4342,13 +4343,23 @@ html.dark .dialog-backdrop {
   display: block;
 }
 
+/* Fixed, in the area from its anchor's bottom to the window's: its height stops 8px short of the
+   window's edge and the rest scrolls. Being fixed, focusing a control in it leaves the page where it
+   is. */
 .display-panel {
-  position: absolute;
-  top: calc(100% + 4px);
+  position: fixed;
+  position-anchor: --display;
   z-index: 30;
   width: 264px;
   max-width: calc(100vw - 24px);
-  padding: 4px;
+  max-height: calc(100% - 12px);
+  margin: 4px 0 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  /* The reserved gutter is the right inset: content sits 4px from both edges, scrolling or not. */
+  scrollbar-gutter: stable;
+  padding: 4px 0 4px 4px;
   border: 1px solid var(--menu-border);
   border-radius: 8px;
   background: var(--menu);
@@ -4356,12 +4367,25 @@ html.dark .dialog-backdrop {
   animation: menu-in 90ms ease-out;
 }
 
+/* A scrollbar as wide as the app's thumb, so it fits the 4px inset. */
+.display-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+.display-panel::-webkit-scrollbar-thumb {
+  border: 0;
+}
+
+/* The area is measured when the panel opens, and the page may scroll after. The sidebar's header row
+   ends at most 40px down the window (the app's 12px padding and the 28px row), so its cap comes from
+   the window's height: 40px, the 4px above the panel and the 8px below. */
 .surface-sidebar .display-panel {
-  right: 0;
+  position-area: bottom span-left;
+  max-height: calc(100vh - 52px);
 }
 
 .surface-tab .display-panel {
-  left: 0;
+  position-area: bottom span-right;
 }
 
 .dp-row {
@@ -4535,8 +4559,8 @@ html.dark .dp-pill[aria-pressed='true'] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 4px -4px -4px;
-  padding: 4px 4px 4px 12px;
+  margin: 4px 0 -4px -4px;
+  padding: 4px 0 4px 12px;
   border-top: 1px solid var(--border);
 }
 

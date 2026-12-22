@@ -326,3 +326,12 @@ test('the sort and filter states draw the button, panel, chips and counts the ap
   for (const name of ['display-no-match', 'display-tab-no-match'])
     assert.ok(html(name).includes('No cards match the filters'), name)
 })
+
+test('the short sort and filter states open the panel in a window it cannot fit in', () => {
+  for (const name of ['display-short', 'display-tab-short'])
+    for (const state of [name, `${name}-light`]) {
+      assert.ok(!/id="display-panel"[^>]*\shidden/.test(html(state)), state)
+      // Under a header of 40px or more, the whole panel needs over 300px.
+      assert.ok(pages.find((p) => p.name === state)!.height <= 300, state)
+    }
+})

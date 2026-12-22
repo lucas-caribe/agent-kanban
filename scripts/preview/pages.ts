@@ -2231,6 +2231,21 @@ export function renderPages(cssUrl: string): Page[] {
           display: { filters: { sizes: ['XL'], who: ['you'] } },
         }),
       ),
+      // A short window: the panel ends above its bottom edge and scrolls.
+      page(
+        'display-short',
+        300,
+        280,
+        'class="dp-field"',
+        sidebar({ cards: whoCards, sizes: true, tab: 'all', display: { open: true } }),
+      ),
+      page(
+        'display-tab-short',
+        1280,
+        300,
+        'class="dp-field"',
+        tab({ cards: whoCards, sizes: true, display: { open: true } }),
+      ),
     ].flatMap(themed),
     // A narrower sidebar: the panel inside the window and its toggles and the chips wrapping.
     page(
