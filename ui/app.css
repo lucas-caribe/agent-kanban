@@ -1038,6 +1038,11 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.m-deps[data-review] {
+  background: color-mix(in srgb, var(--st-review) 13%, transparent);
+  color: color-mix(in srgb, var(--st-review) 85%, var(--fg));
+}
+
 .m-deps svg.i {
   stroke-width: 1.7;
 }

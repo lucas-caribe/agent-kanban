@@ -15,6 +15,7 @@ import {
   cardHtml,
   cardMenuGroups,
   cardSizeFooter,
+  depsChip,
   closeDialogHtml,
   columnHtml,
   detailHtml,
@@ -140,6 +141,32 @@ test('a row is one button that opens its card, with a red deps chip while a dep 
   const met = [card('web-1', 'done'), card('web-4', 'pending', { deps: ['web-1'] })]
   assert.equal(rowHtml(met, met[1]).includes('deps'), false)
   assert.equal(rowHtml(met, met[1], { project: false }).includes('m-project'), false)
+})
+
+test('the deps chip is purple when every dep left is in review, red otherwise, absent when all are done', () => {
+  const all = [
+    card('web-1', 'done'),
+    card('web-2', 'review'),
+    card('web-3', 'review'),
+    card('web-4', 'pending'),
+  ]
+  const of = (deps: string[], extra: Partial<Card> = {}) =>
+    depsChip(all, card('web-9', 'pending', { deps, ...extra }))
+  for (const html of [of(['web-1', 'web-2', 'web-3']), of(['web-2'])]) {
+    assert.ok(html.startsWith('<span class="m-deps" data-review'))
+    assert.ok(html.includes('deps in review') && !/deps \d/.test(html))
+  }
+  assert.ok(of(['web-1', 'web-2', 'web-3']).includes('title="In review: web-2, web-3"'))
+  // A mix of review and another status, and an id the board does not know, stay red with a count.
+  const mixed = of(['web-1', 'web-2', 'web-4'])
+  assert.ok(mixed.startsWith('<span class="m-deps" title="Waiting on web-2, web-4"'))
+  assert.ok(mixed.includes('deps 1/3'))
+  const unknown = of(['web-2', 'web-99'])
+  assert.ok(!unknown.includes('data-review') && unknown.includes('deps 0/2'))
+  // The CLI's unmet list names the deps left; their status still comes from the board.
+  assert.ok(of(['web-1', 'web-2'], { unmet: ['web-2'] }).includes('deps in review'))
+  assert.equal(of(['web-1']), '')
+  assert.equal(of([]), '')
 })
 
 test('a card says who does the work, on the row and in the detail', () => {
