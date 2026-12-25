@@ -8,10 +8,12 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | Path | What it holds |
 |---|---|
 | `cli/kanban` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
-| `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, file writes, lock, tab placeholder), `board.py` (a board's active file and archive, the move from one file to two), `model.py` (statuses, cards, phases), `images.py` (the images on notes, kept in the store's `files/<board>/<card id>/`), `views.py` (list and show output), `texts/` (the texts as plain files, `help.txt` for `-h` and the agents' guide in `prime.txt`, `cards.txt`, `phases.txt` and `sizes.txt`, read by `__init__.py`, which also builds the command agents type). |
+| `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, file writes, lock, tab placeholder), `board.py` (a board's active file and archive, the move from one file to two), `model.py` (statuses, cards, phases), `programs.py` (programs on PATH: the editor, and the Python named to agents on Windows), `images.py` (the images on notes, kept in the store's `files/<board>/<card id>/`), `views.py` (list and show output), `texts/` (the texts as plain files, `help.txt` for `-h` and the agents' guide in `prime.txt`, `cards.txt`, `phases.txt` and `sizes.txt`, read by `__init__.py`, which also builds the command agents type). |
 | `cli/tests/test_kanban.py` | The CLI's tests that run on Windows and Linux, on Python's standard library alone: the real CLI in subprocesses with piped output (text, locks, files held open, images, folders replaced by a link). |
 | `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `kanban.changed` after its own writes. It runs in Node with the user's access. |
-| `src/agents.ts`, `src/send.ts` | The launcher and the skill written for agents (`~/.claude/skills`, `~/.agents/skills`); Send to agent. |
+| `src/agents.ts`, `src/send.ts` | The launcher (a shell script, on Windows a Python file) and the skill written for agents (`~/.claude/skills`, `~/.agents/skills`); Send to agent, and the command agents type on Windows. |
+| `src/python.ts` | The Python the CLI runs under on Windows, and the PATH child processes get. |
+| `src/tests/testenv.ts` | The tests' isolated environment, and what differs per system in them: how the CLI starts, stand-in programs, the launcher's command. |
 | `src/images.ts` | Reads a note's image from the store for the pages, in parts under Orca's 1 MiB answer cap. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts`, `images.ts` (loads the open card's images), `zoom.ts` (zooming and dragging the open image) and the fonts. |
@@ -67,7 +69,8 @@ for `cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks 
 
 CI runs `npm run check` and `orca plugin validate .` against Orca's desktop package on pull requests and on
 pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. The same workflow runs
-`cli/tests/test_kanban.py` on Windows, on Python 3.10 and 3.12, where Orca's test runner is not available. CodeQL, release-please
+`cli/tests/test_kanban.py` on Windows, on Python 3.10 and 3.12, and the TypeScript tests there with the test runner of Orca's
+Windows package, which is unpacked and never installed. CodeQL, release-please
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
 The review (`.github/workflows/review.yml`) runs Claude Code's GitHub Action with Opus on each pull request that is not
@@ -79,7 +82,12 @@ secret, made with `claude setup-token`; when the token expires the review fails 
 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
 - Tests never touch `~/.claude/skills`, `~/.agents/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
-  They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
+  They set `HOME` (on Windows also `USERPROFILE`) and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
+- The TypeScript tests run on Linux and Windows. A test starts the CLI with `command()` and writes stand-in programs with
+  `writeProgram()` as node or Python scripts, never sh. Only a test of something POSIX is skipped on Windows, with its
+  reason. Code whose rules differ per system takes the platform or the Python's name as an argument, so both run on both.
+- The command agents type on Windows has one rule in two places: `windowsCommand` in `src/send.ts` and `windows_command`
+  in `cli/kanban_cli/texts/__init__.py`. `src/tests/launcher.test.ts` keeps them equal.
 - The CLI runs on Linux and Windows. What only one of them has (`fcntl`, `dir_fd`, `O_NOFOLLOW`, `msvcrt`) sits behind
   `WINDOWS` in `storage.py`, never behind a `getattr` default that drops a check. Files are opened with
   `encoding="utf-8"` and written as bytes, so they are the same on both.

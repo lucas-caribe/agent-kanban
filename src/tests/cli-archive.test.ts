@@ -2,8 +2,8 @@
 // commands across both, and the move of a one-file board to two files.
 import './testenv'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import {
-  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -18,7 +18,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, rawBoardFile, readBoardFile } from './testenv'
+import {
+  command,
+  exe,
+  isolatedEnv,
+  PYTHON,
+  rawBoardFile,
+  readBoardFile,
+  writeProgram,
+} from './testenv'
 import { findCli } from '../worker'
 
 const CLI = findCli()
@@ -54,7 +62,7 @@ function oneFile(cards: object[], extra: object = {}) {
 }
 
 function runIn(cwd: string, file: string, env: Record<string, string>, args: string[]): Run {
-  const r = spawnSync(CLI, args, {
+  const r = spawnSync(...command(CLI, args), {
     cwd,
     env: isolatedEnv({ KANBAN_FILE: file, ...env }),
     encoding: 'utf8',
@@ -311,12 +319,17 @@ test(
   () => {
     const b = oneFile([card('web-1', 'done'), card('web-2', 'pending')])
     assert.equal(b.run('list').code, 0)
-    const editor = join(b.dir, 'editor.sh')
-    writeFileSync(
+    const editor = join(b.dir, exe('editor'))
+    writeProgram(
       editor,
-      `#!/bin/sh\nfor last; do :; done\ncp "$last" "$(dirname "$0")/seen.json"\nsed -i 's/"done"/"review"/; s/"pending"/"archived"/' "$last"\n`,
+      `#!/usr/bin/env node
+const fs = require('fs')
+const last = process.argv.at(-1)
+const text = fs.readFileSync(last, 'utf8')
+fs.writeFileSync(${JSON.stringify(join(b.dir, 'seen.json'))}, text)
+fs.writeFileSync(last, text.replaceAll('"done"', '"review"').replaceAll('"pending"', '"archived"'))
+`,
     )
-    chmodSync(editor, 0o755)
     const r = runIn(b.dir, b.file, { EDITOR: editor }, ['edit'])
     assert.equal(r.code, 0, r.err)
     const seen = JSON.parse(readFileSync(join(b.dir, 'seen.json'), 'utf8'))
@@ -338,12 +351,11 @@ test(
     assert.equal(b.run('list').code, 0)
     const before = [rawBoardFile(b.file), readFileSync(b.archive, 'utf8')]
     const edit = (script: string) => {
-      const editor = join(b.dir, 'editor.py')
-      writeFileSync(
+      const editor = join(b.dir, exe('editor'))
+      writeProgram(
         editor,
-        `#!/usr/bin/python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\n${script}\njson.dump(d, open(p, "w"))\n`,
+        `#!/usr/bin/env python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\n${script}\njson.dump(d, open(p, "w"))\n`,
       )
-      chmodSync(editor, 0o755)
       const r = runIn(b.dir, b.file, { EDITOR: editor }, ['edit'])
       assert.equal(r.code, 1)
       const kept = /your edit is (\S+)$/m.exec(r.err)![1]
@@ -372,7 +384,7 @@ function inStore() {
   const run = (...args: string[]): Run => {
     try {
       return {
-        out: execFileSync(CLI, args, {
+        out: execFileSync(...command(CLI, args), {
           cwd: root,
           env: isolatedEnv({ KANBAN_HOME: home }),
           encoding: 'utf8',
@@ -472,26 +484,24 @@ test(
 test(
   'a read lets go of the board before it prints: a reader that stalls holds up no write',
   { skip },
-  () => {
+  async () => {
     const long = 'x'.repeat(2000)
     const b = oneFile(
       Array.from({ length: 200 }, (_, i) => card(`web-${i + 1}`, 'done', { description: long })),
     )
     assert.equal(b.run('list').code, 0)
-    // The reader takes one byte, then stops reading: list blocks on a full pipe until it is killed.
-    const marker = join(b.dir, 'reading')
-    const cli = realpathSync(CLI)
-    const reader = spawn(
-      'sh',
-      ['-c', `'${cli}' list -a --json | { head -c 1 > /dev/null; : > '${marker}'; sleep 60; }`],
-      { cwd: b.dir, env: isolatedEnv({ KANBAN_FILE: b.file }), stdio: 'ignore', detached: true },
-    )
+    // The reader waits for the first bytes, then stops reading: list blocks on a full pipe until it
+    // is killed.
+    const reader = spawn(...command(CLI, ['list', '-a', '--json']), {
+      cwd: b.dir,
+      env: isolatedEnv({ KANBAN_FILE: b.file }),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
     try {
-      const until = Date.now() + 20_000
-      while (!existsSync(marker) && Date.now() < until) spawnSync('sleep', ['0.05'])
-      assert.ok(existsSync(marker), 'the reader started')
+      await once(reader.stdout, 'readable')
+      assert.equal(reader.exitCode, null)
       const started = Date.now()
-      const r = spawnSync(CLI, ['add', 'web', 'Meanwhile'], {
+      const r = spawnSync(...command(CLI, ['add', 'web', 'Meanwhile']), {
         cwd: b.dir,
         env: isolatedEnv({ KANBAN_FILE: b.file }),
         encoding: 'utf8',
@@ -500,8 +510,9 @@ test(
       assert.equal(r.status, 0, r.stderr)
       assert.equal(r.stdout, 'web-201\n')
       assert.ok(Date.now() - started < 5000)
+      assert.equal(reader.exitCode, null, 'the reader still held the pipe')
     } finally {
-      process.kill(-reader.pid!, 'SIGKILL')
+      reader.kill('SIGKILL')
     }
   },
 )
@@ -539,7 +550,7 @@ test(
           '',
         ].join('\n'),
       )
-      const r = spawnSync('python3', ['-I', wrapper, dirname(realpathSync(CLI)), ...args], {
+      const r = spawnSync(PYTHON, ['-I', wrapper, dirname(realpathSync(CLI)), ...args], {
         cwd: b.dir,
         env: isolatedEnv({ KANBAN_FILE: b.file, ...env }),
         encoding: 'utf8',
@@ -557,13 +568,12 @@ test(
     stopped(fresh(), ['move', 'web-1', 'review'])
     stopped(fresh(), ['move', 'web-2', 'done'])
     const b = fresh()
-    const editor = join(b.dir, 'editor.py')
-    writeFileSync(
+    const editor = join(b.dir, exe('editor'))
+    writeProgram(
       editor,
-      '#!/usr/bin/python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\nfor c in d["cards"]:\n    c["status"] = {"web-3": "done", "web-4": "pending"}.get(c["id"], c["status"])\njson.dump(d, open(p, "w"))\n',
+      '#!/usr/bin/env python3\nimport json, sys\np = sys.argv[-1]\nd = json.load(open(p))\nfor c in d["cards"]:\n    c["status"] = {"web-3": "done", "web-4": "pending"}.get(c["id"], c["status"])\njson.dump(d, open(p, "w"))\n',
     )
-    chmodSync(editor, 0o755)
     // The edit's copy, left behind by the stop, goes in the board's own temporary folder.
-    stopped(b, ['edit'], { EDITOR: editor, TMPDIR: b.dir })
+    stopped(b, ['edit'], { EDITOR: editor, TMPDIR: b.dir, TEMP: b.dir, TMP: b.dir })
   },
 )

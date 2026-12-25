@@ -6,6 +6,8 @@
 
 Install the plugin and start Orca once: that writes the command. Then put it on your `PATH`.
 
+### Linux and macOS
+
 ```sh
 mkdir -p ~/.local/bin
 ln -s ~/.local/share/agent-kanban/bin/kanban ~/.local/bin/kanban
@@ -17,6 +19,26 @@ If the shell answers `command not found`, add this line to `~/.zshrc` or `~/.bas
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
+
+### Windows
+
+Open your PowerShell profile:
+
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -ItemType File -Force $PROFILE }
+notepad $PROFILE
+```
+
+Add this function, save, and open a new PowerShell window:
+
+```powershell
+function kanban { python -I "$env:USERPROFILE/.local/share/agent-kanban/bin/kanban.py" @args }
+```
+
+- If `python` does not run there, write `py` or `python3` in its place.
+- If PowerShell says that running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+- Quote a bare `--` and any list with commas, or PowerShell changes them: `'--'`, `--deps "app-1,app-2"`.
+- Windows PowerShell 5.1, the version built into Windows, also drops empty values and the double quotes inside a text. Write them as `'""'` and `\"`: `kanban set app-2 ref '""'`, `kanban note app-2 'The \"Save\" button'`.
 
 ## Quick start
 
@@ -143,7 +165,7 @@ The status is not a field: change it with `kanban move`.
 
 `kanban edit` opens every card as one JSON file in your editor. Save and close the file to apply the changes.
 
-It uses `$EDITOR`, else `nano`. An editor with its own window must wait for the file to close:
+It uses `$VISUAL` or `$EDITOR`, else an editor it finds on your `PATH`. An editor with its own window must wait for the file to close:
 
 ```sh
 EDITOR="code -w" kanban edit
@@ -195,6 +217,8 @@ kanban add app --model sonnet -- "--dry-run for the importer"
 kanban note app-2 -- "--board goes first"
 ```
 
+In PowerShell, write it as `'--'`.
+
 ## Keep boards somewhere else
 
 Boards live in `~/.local/share/agent-kanban`. To use another folder, set `KANBAN_HOME` to its full path, for your shell and for Orca, then restart Orca. It writes the command in that folder, so point your link there:
@@ -204,4 +228,4 @@ export KANBAN_HOME="$HOME/boards"
 ln -sf "$KANBAN_HOME/bin/kanban" ~/.local/bin/kanban
 ```
 
-Boards you already have stay in the old folder.
+On Windows, change the path in the PowerShell function. Boards you already have stay in the old folder.

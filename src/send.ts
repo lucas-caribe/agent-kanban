@@ -3,7 +3,7 @@
 // the CLI answered, so the tests drive them directly.
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, posix, win32 } from 'node:path'
 import type { SendTarget, Started, Surface } from './protocol'
 /** An agent Orca can start: its id (what `agent.launch` and `--agent` take) and its name. */
 export type Agent = { id: string; name: string }
@@ -45,8 +45,34 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 /** A path a shell reads as one plain word: no space, quote, `$`, backtick or other metacharacter. */
 const PLAIN_PATH = /^~?[A-Za-z0-9._/+@-]+$/
 
-/** The CLI path as the prompt shows it: the home folder as `~`. */
-export function shownPath(cli: string, home: string = homedir()): string {
+/** An absolute Windows path, with forward slashes, that PowerShell, CMD and Git Bash read as one word:
+ * letters, digits and `._/+@:-` bare, and in double quotes when it also has a space, an apostrophe, a
+ * parenthesis or a comma, as a profile folder may. The rest is refused, quoted or not: `&` and `;` too,
+ * since some agents' launchers are batch files that read an argument again without its quotes, and
+ * curly quotes, which PowerShell takes as quotes. (cli/kanban_cli/texts/__init__.py has the same rule.) */
+const WINDOWS_PATH = /^(?:[A-Za-z]:\/|\/\/)[\p{L}\p{Nd}._/+@:\- '(),]+$/u
+const WINDOWS_QUOTED = /[ '(),]/
+const cannotCarry = (cli: string): Error =>
+  new Error(`The kanban CLI path ${cli} has characters a prompt cannot carry as one word`)
+
+/** The command agents type on Windows: `cli` (the launcher) under the interpreter `python`. */
+export function windowsCommand(python: string, cli: string): string {
+  const path = cli.replace(/\\/g, '/')
+  if (!WINDOWS_PATH.test(path)) throw cannotCarry(cli)
+  return `${python} -I ${WINDOWS_QUOTED.test(path) ? `"${path}"` : path}`
+}
+
+/** A path as the prompt and the panel show it: the home folder as `~`, on Windows with the forward
+ * slashes its shells take after it. */
+export function shownPath(
+  cli: string,
+  home: string = homedir(),
+  platform: string = process.platform,
+): string {
+  if (platform === 'win32') {
+    const h = home.replace(/[\\/]+$/, '')
+    return h && cli.startsWith(`${h}\\`) ? `~${cli.slice(h.length).replace(/\\/g, '/')}` : cli
+  }
   const h = home.replace(/\/+$/, '')
   return h && cli.startsWith(`${h}/`) ? `~${cli.slice(h.length)}` : cli
 }
@@ -56,20 +82,28 @@ export function shownPath(cli: string, home: string = homedir()): string {
  * and only the user's check is left, a note on what it did and how it tested it, then review; the
  * send itself moves the card to progress). Only values the worker resolved go in (the card id it
  * found on the board, the board's registry name, the CLI it runs), never card text: a session that
- * dropped to a shell while Orca still lists it as an agent runs nothing of the card's. */
-export function buildPrompt(id: string, board: string, cli: string, store?: string): string {
+ * dropped to a shell while Orca still lists it as an agent runs nothing of the card's. `python`: the
+ * interpreter's name on Windows, where the launcher carries the store and the command names none. */
+export function buildPrompt(
+  id: string,
+  board: string,
+  cli: string,
+  store?: string,
+  python?: string,
+): string {
   if (!NAME.test(id)) throw new Error(`Invalid card id: ${id}`)
   if (!NAME.test(board)) throw new Error(`Invalid board name: ${board}`)
-  if (!PLAIN_PATH.test(cli))
-    throw new Error(`The kanban CLI path ${cli} has characters a prompt cannot carry as one word`)
+  if (python !== undefined) return promptText(id, board, windowsCommand(python, cli))
+  if (!PLAIN_PATH.test(cli)) throw cannotCarry(cli)
   // A store other than the default (KANBAN_HOME) is named in the command, as an absolute path.
   if (store !== undefined && (!isAbsolute(store) || !PLAIN_PATH.test(store)))
     throw new Error(
       `The board store ${store} must be an absolute path a prompt can carry as one word`,
     )
-  const env = store === undefined ? '' : `KANBAN_HOME=${store} `
-  return `Board card ${id}: first run ${env}${cli} prime and follow it, then ${env}${cli} --board ${board} show ${id} for the details. Keep the card in progress while we go back and forth. When the work is done and only my check is left, note what you did and how you tested it, then move the card to review.`
+  return promptText(id, board, `${store === undefined ? '' : `KANBAN_HOME=${store} `}${cli}`)
 }
+const promptText = (id: string, board: string, cli: string): string =>
+  `Board card ${id}: first run ${cli} prime and follow it, then ${cli} --board ${board} show ${id} for the details. Keep the card in progress while we go back and forth. When the work is done and only my check is left, note what you did and how you tested it, then move the card to review.`
 
 export type Ws = { id: string; name: string; path: string }
 const folderOf = (ws: Ws) => basename(ws.path.replace(/\/+$/, ''))
@@ -170,12 +204,18 @@ export const chatTakes = (a: CliAgent): boolean =>
   (a.hostId === 'local' || a.hostId === null)
 
 /** Whether the CLI's `worktreeId` is workspace `ws` of the host API: the same id (`folder:<uuid>`,
- * `<repo-uuid>::<path>`), or a `<repo-uuid>::<path>` whose path is the workspace's. */
-export function inWorkspace(worktreeId: string | null, ws: Ws): boolean {
+ * `<repo-uuid>::<path>`), or a `<repo-uuid>::<path>` whose path is the workspace's. Windows reads
+ * `\` and `/`, and any letter case, as the same path. */
+export function inWorkspace(
+  worktreeId: string | null,
+  ws: Ws,
+  platform: string = process.platform,
+): boolean {
   if (!worktreeId) return false
   if (worktreeId === ws.id) return true
   const at = worktreeId.indexOf('::')
-  const trim = (p: string) => p.replace(/\/+$/, '') || '/'
+  const trim = (p: string) =>
+    (platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : p).replace(/\/+$/, '') || '/'
   return at > 0 && trim(worktreeId.slice(at + 2)) === trim(ws.path)
 }
 
@@ -196,23 +236,36 @@ export function chatTargetsIn(ws: Ws, chats: readonly CliAgent[]): SendTarget[] 
 }
 
 /** Orca's command-line tool, the only way to prompt a chat (the host API has no call for it). Found
- * where Orca installs it, never on the PATH: on Linux `/usr/bin/orca` is the GNOME screen reader. */
+ * where Orca installs it, never on the PATH: on Linux `/usr/bin/orca` is the GNOME screen reader. On
+ * Windows it is `resources\bin\orca.exe` beside the running Orca.exe (`execPath`), never the orca.cmd
+ * there, which Node does not start without a shell. */
 export function findOrcaCli(
   env: Record<string, string | undefined> = process.env,
   home: string = homedir(),
   platform: string = process.platform,
   usable: (p: string) => boolean = executable,
+  execPath: string = process.execPath,
 ): string | null {
+  const windows = platform === 'win32'
+  const { dirname, isAbsolute, join } = windows ? win32 : posix
   const candidates = [
     env.ORCA_CLI_COMMAND,
-    env.ORCA_CLI_BIN_DIR && join(env.ORCA_CLI_BIN_DIR, 'orca'),
+    env.ORCA_CLI_BIN_DIR && join(env.ORCA_CLI_BIN_DIR, windows ? 'orca.exe' : 'orca'),
+    windows && join(dirname(execPath), 'resources', 'bin', 'orca.exe'),
     platform === 'linux' &&
       env.ORCA_USER_DATA_PATH &&
       join(env.ORCA_USER_DATA_PATH, 'linux-orca-cli-shim', 'orca'),
     platform === 'linux' && join(home, '.config', 'orca', 'linux-orca-cli-shim', 'orca'),
   ]
   for (const c of candidates)
-    if (c && isAbsolute(c) && !SCREEN_READERS.includes(c) && usable(c)) return c
+    if (
+      c &&
+      isAbsolute(c) &&
+      (!windows || /\.exe$/i.test(c)) &&
+      !SCREEN_READERS.includes(c) &&
+      usable(c)
+    )
+      return c
   return null
 }
 const SCREEN_READERS = ['/usr/bin/orca', '/bin/orca']
@@ -257,8 +310,8 @@ export const DEFAULT_SURFACE: Surface = 'chat'
 
 /** The `--worktree` selector that names workspace `id` of the host API exactly (checked against
  * `orca worktree show`): a git worktree's id (`identity:<key>`) and a folder workspace's (`folder:<id>`)
- * are selectors as they are; a `<repo-uuid>::<path>` id goes after `id:`. Any other form is refused:
- * Orca would answer `selector_not_found` or take the wrong workspace. Never `active`, `current` or a
+ * are selectors as they are; a `<repo-uuid>::<path>` id (`/...`, or `C:\...` or `C:/...` on Windows)
+ * goes after `id:`, verbatim. Any other form is refused: Orca would answer `selector_not_found` or take the wrong workspace. Never `active`, `current` or a
  * bare path: focus can move, and a path can match two registrations. */
 export function worktreeSelector(id: string): string {
   const refuse = () =>
@@ -267,7 +320,7 @@ export function worktreeSelector(id: string): string {
     )
   if (!id || /[\p{Cc}]/u.test(id) || id !== id.trim()) throw refuse()
   if (/^(identity|folder):\S+$/.test(id)) return id
-  if (/^[A-Za-z0-9-]+::\/\S.*$/.test(id)) return `id:${id}`
+  if (/^[A-Za-z0-9-]+::(?:[A-Za-z]:[\\/]|\/)\S.*$/.test(id)) return `id:${id}`
   throw refuse()
 }
 

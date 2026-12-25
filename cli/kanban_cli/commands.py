@@ -43,6 +43,7 @@ from kanban_cli.model import (
     phase_states,
     phases_of,
 )
+from kanban_cli.programs import on_path
 from kanban_cli.storage import (
     WINDOWS,
     Refused,
@@ -491,35 +492,43 @@ def cmd_phase(c):
         save_board(c.board)
 
 
+# The editors edit tries when neither VISUAL nor EDITOR names one, on every system.
+EDITORS = ("editor", "nano", "vi", "edit", "notepad")
+
+
 def edit_command():
-    """EDITOR as an argument list, so `code -w` runs `code` with `-w`. On Windows a backslash is part
-    of a path, the default is Notepad, and on_path finds the program."""
-    words = shlex.shlex(os.environ.get("EDITOR") or "", posix=True, punctuation_chars=False)
+    """VISUAL, else EDITOR, as an argument list, so `code -w` runs `code` with `-w`; else the first of
+    EDITORS on PATH. on_path finds a program given by its name alone."""
+    for variable in ("VISUAL", "EDITOR"):
+        words = split_command(variable)
+        if not words:
+            continue
+        if not os.path.dirname(words[0]):
+            found = on_path(words[0])
+            if not found:
+                sys.exit(
+                    f"kanban: cannot run the editor: no {words[0]} on PATH ({variable} names it)"
+                )
+            words[0] = found
+        return words
+    for name in EDITORS:
+        found = on_path(name)
+        if found:
+            return [found]
+    sys.exit("kanban: found no editor on PATH; set EDITOR to the one to use")
+
+
+def split_command(variable):
+    """The words of the command an environment variable holds, none when it is unset or blank. On
+    Windows a backslash is part of a path."""
+    words = shlex.shlex(os.environ.get(variable) or "", posix=True, punctuation_chars=False)
     words.whitespace_split, words.commenters = True, ""
     if WINDOWS:
         words.escape = ""
     try:
-        words = list(words) or ["notepad" if WINDOWS else "nano"]
+        return list(words)
     except ValueError as e:
-        sys.exit(f"kanban: EDITOR cannot be read: {e}")
-    return [on_path(words[0]), *words[1:]] if WINDOWS else words
-
-
-def on_path(program):
-    """Windows only: the file a program's name stands for, by PATHEXT, since `code` there is
-    code.cmd. Windows looks for a bare name in the current folder first, where a repository could
-    have put a program of its own: only the folders on PATH count here."""
-    if os.path.dirname(program):
-        return program
-    known = [e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
-    # A file with no extension, such as the shell script beside code.cmd, is no program here.
-    ends = [""] if os.path.splitext(program)[1].lower() in known else known
-    for folder in filter(os.path.isabs, os.get_exec_path()):
-        for end in ends:
-            path = os.path.join(folder, program + end)
-            if os.path.isfile(path):
-                return path
-    sys.exit(f"kanban: cannot run the editor: no {program} on PATH")
+        sys.exit(f"kanban: {variable} cannot be read: {e}")
 
 
 def wait_for_edit():

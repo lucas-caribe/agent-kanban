@@ -17,10 +17,10 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, rawBoardFile, readBoardFile } from './testenv'
+import { command, isolatedEnv, PYTHON, rawBoardFile, readBoardFile, WINDOWS } from './testenv'
 import { findCli } from '../worker'
 
 const CLI = findCli()
@@ -43,7 +43,8 @@ function setup() {
     const r = spawnSync(cmd, args, { cwd: root, env: { ...env, ...extra }, encoding: 'utf8' })
     return { out: r.stdout, err: r.stderr, code: r.status ?? -1 }
   }
-  const run = (...args: string[]) => exec(CLI, args)
+  const cli = (args: string[], extra = {}) => exec(...command(CLI, args), extra)
+  const run = (...args: string[]) => cli(args)
   assert.equal(run('init').code, 0)
   assert.equal(run('add', 'web', 'One', '--model', 'main').code, 0)
   const file = join(store, 'b.json')
@@ -57,6 +58,7 @@ function setup() {
     root,
     file,
     exec,
+    cli,
     run,
     put,
     folder: join(store, 'files', 'b', 'web-1'),
@@ -96,7 +98,7 @@ test('note --image copies each image into the store, and the originals can go', 
     [PNG, JPEG, WEBP],
   )
   const text = b.run('show', 'web-1').out
-  for (const p of paths) assert.ok(text.includes(`\n  image: ${join(b.store, p)}\n`))
+  for (const p of paths) assert.ok(text.includes(`\n  image: ${b.store}${sep}${p}\n`))
 })
 
 test('notes stay plain strings, so a CLI without images reads the board', { skip }, () => {
@@ -117,14 +119,16 @@ test('a refused image writes nothing', { skip }, () => {
   b.put('empty.png', '')
   truncateSync(b.put('big.png', PNG), 10 * 1024 * 1024 + 1)
   mkdirSync(join(b.root, 'dir.png'))
-  spawnSync('mkfifo', [join(b.root, 'pipe.png')])
+  // Windows has no named pipe that is a file in a folder.
+  if (!WINDOWS) spawnSync('mkfifo', [join(b.root, 'pipe.png')])
   const before = b.raw()
   for (const [path, why] of [
     ['page.png', /is not a PNG, JPEG or WebP image/],
     ['empty.png', /is not a PNG, JPEG or WebP image/],
     ['big.png', /is over 10 MB/],
-    ['dir.png', /is not a file/],
-    ['pipe.png', /is not a file/],
+    // Windows opens no folder as a file.
+    ['dir.png', WINDOWS ? /cannot read --image dir\.png/ : /is not a file/],
+    ...(WINDOWS ? [] : [['pipe.png', /is not a file/] as const]),
     ['gone.png', /cannot read --image gone\.png \(No such file/],
   ] as const) {
     const r = b.run('note', 'web-1', 'Text', '--image', 'ok.png', '--image', path)
@@ -167,14 +171,14 @@ test('a board outside the store, and an id that is no folder name, take no image
   const b = setup()
   b.put('a.png', PNG)
   const outside = b.put('b.json', JSON.stringify({ cards: [{ ...b.card(), notes: [] }] }))
-  const r = b.exec(CLI, ['note', 'web-1', 'Text', '--image', 'a.png'], { KANBAN_FILE: outside })
+  const r = b.cli(['note', 'web-1', 'Text', '--image', 'a.png'], { KANBAN_FILE: outside })
   assert.match(r.err, /--image needs a board in the store/)
   assert.equal(b.run('add', '../x', 'Odd').code, 0)
   assert.match(b.run('note', '../x-1', 'T', '--image', 'a.png').err, /a plain card id/)
   assert.equal(existsSync(join(b.store, 'files')), false)
   // Deleting that outside card leaves the images of the store's card with the same names.
   b.run('note', 'web-1', 'Text', '--image', 'a.png')
-  assert.equal(b.exec(CLI, ['delete', 'web-1'], { KANBAN_FILE: outside }).code, 0)
+  assert.equal(b.cli(['delete', 'web-1'], { KANBAN_FILE: outside }).code, 0)
   assert.equal(b.run('delete', '../x-1').code, 0)
   assert.equal(readdirSync(b.folder).length, 1)
 })
@@ -236,7 +240,7 @@ sys.path.insert(0, ${JSON.stringify(dirname(CLI))})
 from kanban_cli.images import drop_unnamed
 drop_unnamed(sys.argv[1], [sys.argv[2]])
 `
-  const r = b.exec('python3', ['-I', '-c', code, file, path])
+  const r = b.exec(PYTHON, ['-I', '-c', code, file, path])
   assert.equal(r.code, 0, r.err)
   return r
 }
@@ -250,7 +254,7 @@ const card = (id) => d.cards.find((c) => c.id === id)
 ${js}
 fs.writeFileSync(f, JSON.stringify(d))`,
   )
-  const r = b.exec(CLI, ['edit'], { EDITOR: `${process.execPath} ${editor}` })
+  const r = b.cli(['edit'], { EDITOR: `"${process.execPath}" "${editor}"` })
   assert.equal(r.err, '')
   assert.equal(r.code, 0)
 }
@@ -280,28 +284,30 @@ test('an image another card names now stays: a renamed card, moved notes', { ski
   }
 })
 
-test('a board outside the store named through a symlink and .. keeps the store', { skip }, () => {
-  const b = setup()
-  b.put('a.png', PNG)
-  b.run('note', 'web-1', 'One', '--image', 'a.png')
-  const outside = join(b.top, 'outside')
-  mkdirSync(join(outside, 'in'), { recursive: true })
-  symlinkSync(join(outside, 'in'), join(b.store, 'link'))
-  writeFileSync(join(outside, 'b.json'), JSON.stringify({ cards: [b.card()] }))
-  // Read once by its plain path, which moves it to two files.
-  assert.equal(b.exec(CLI, ['list'], { KANBAN_FILE: join(outside, 'b.json') }).code, 0)
-  const env = { KANBAN_FILE: `${b.store}/link/../b.json` }
-  assert.match(
-    b.exec(CLI, ['note', 'web-1', 'T', '--image', 'a.png'], env).err,
-    /a board in the store/,
-  )
-  // Some Python versions cannot write a board named this way: whether or not the delete goes
-  // through, and once the outside board no longer names the image, the store keeps it.
-  b.exec(CLI, ['delete', 'web-1'], env)
-  b.exec(CLI, ['delete', 'web-1'], { KANBAN_FILE: join(outside, 'b.json') })
-  assert.equal(drop(b, env.KANBAN_FILE, b.show().notes[0].images[0]).err, '')
-  assert.equal(readdirSync(b.folder).length, 1)
-})
+const lexical = WINDOWS && 'Windows takes .. out of a path before it follows a link'
+test(
+  'a board outside the store named through a symlink and .. keeps the store',
+  { skip: skip || lexical },
+  () => {
+    const b = setup()
+    b.put('a.png', PNG)
+    b.run('note', 'web-1', 'One', '--image', 'a.png')
+    const outside = join(b.top, 'outside')
+    mkdirSync(join(outside, 'in'), { recursive: true })
+    symlinkSync(join(outside, 'in'), join(b.store, 'link'))
+    writeFileSync(join(outside, 'b.json'), JSON.stringify({ cards: [b.card()] }))
+    // Read once by its plain path, which moves it to two files.
+    assert.equal(b.cli(['list'], { KANBAN_FILE: join(outside, 'b.json') }).code, 0)
+    const env = { KANBAN_FILE: `${b.store}/link/../b.json` }
+    assert.match(b.cli(['note', 'web-1', 'T', '--image', 'a.png'], env).err, /a board in the store/)
+    // Some Python versions cannot write a board named this way: whether or not the delete goes
+    // through, and once the outside board no longer names the image, the store keeps it.
+    b.cli(['delete', 'web-1'], env)
+    b.cli(['delete', 'web-1'], { KANBAN_FILE: join(outside, 'b.json') })
+    assert.equal(drop(b, env.KANBAN_FILE, b.show().notes[0].images[0]).err, '')
+    assert.equal(readdirSync(b.folder).length, 1)
+  },
+)
 
 test('deleting one of two cards with the same id keeps the other’s images', { skip }, () => {
   const b = setup()
@@ -370,7 +376,7 @@ test('when the saved board cannot be read back, no image is deleted', { skip }, 
 
 test(
   'when the board cannot be written, delete keeps the images and note leaves no copy',
-  { skip: skip || process.getuid?.() === 0 },
+  { skip: skip || process.getuid?.() === 0 || (WINDOWS && 'no folder mode refuses a write') },
   () => {
     const b = setup()
     b.put('a.png', PNG)
@@ -405,7 +411,7 @@ def failing(path, data, prefix):
 board.write_json = failing
 cli.main(["note", "web-1", "Late", "--image", "a.png"])
 `
-  const r = b.exec('python3', ['-I', '-c', code])
+  const r = b.exec(PYTHON, ['-I', '-c', code])
   assert.match(r.err, /disk full/)
   const [path] = b.show().notes[1].images
   assert.deepEqual(readFileSync(join(b.store, path)), PNG)

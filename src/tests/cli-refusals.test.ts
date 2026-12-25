@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
+import { command, isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
 import { findCli } from '../worker'
 
 const CLI = findCli()
@@ -30,7 +30,7 @@ function board() {
   writeFileSync(file, JSON.stringify({ updated: null, cards }))
   const run = (...args: string[]): { out: string; err: string; code: number } => {
     try {
-      const out = execFileSync(CLI, args, {
+      const out = execFileSync(...command(CLI, args), {
         cwd: dir,
         env: isolatedEnv({ KANBAN_FILE: file, EDITOR: 'false' }),
         encoding: 'utf8',
@@ -92,7 +92,10 @@ test('a missing word is named, with the usage', { skip }, () => {
 })
 
 test('set without a value never clears the field', { skip }, () => {
-  const clear = '. To clear a field, give an empty value: ""'
+  // On Windows the message also says how PowerShell 5.1 passes an empty value.
+  const windows = ` (Windows PowerShell 5.1 drops it, so write '""' there)`
+  const clear =
+    '. To clear a field, give an empty value: ""' + (process.platform === 'win32' ? windows : '')
   const value = (field: string) => needs(`set needs a value for ${field}`)
   const b = refuses([
     [['set', 'web-1', 'check'], value('check') + clear],

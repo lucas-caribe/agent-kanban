@@ -8,6 +8,7 @@ import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { Card } from '../protocol'
 import { mapKanban } from '../kanban'
+import { command } from './testenv'
 import * as main from '../worker'
 
 const card = (id: string, extra: Partial<Card> = {}): Card => ({
@@ -209,7 +210,7 @@ async function revBoard() {
   const worker = await mountWorker(real, { host: hostAt(dir) })
   const file = ((await worker.request('kanban.list')) as any).board.file as string
   const set = (field: string, value: string) =>
-    execFileSync(main.findCli(), ['set', 'web-1', field, value], {
+    execFileSync(...command(main.findCli(), ['set', 'web-1', field, value]), {
       env: { ...process.env, KANBAN_FILE: file, KANBAN_HOME: STORE },
     })
   const shown = async () => ((await worker.request('kanban.show', { id: 'web-1' })) as any).card

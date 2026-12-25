@@ -6,7 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, REAL_HOME, TEST_HOME, TEST_STORE } from './testenv'
+import { command, isolatedEnv, REAL_HOME, setHome, TEST_HOME, TEST_STORE, WINDOWS } from './testenv'
 import { findCli } from '../worker'
 
 const CLI = findCli()
@@ -27,6 +27,7 @@ function mtimes(dir: string): string[] {
 test('the test process has a temporary HOME, store and XDG folders, and no KANBAN_FILE', () => {
   assert.notEqual(TEST_HOME, REAL_HOME)
   assert.equal(process.env.HOME, TEST_HOME)
+  if (WINDOWS) assert.equal(process.env.USERPROFILE, TEST_HOME)
   assert.equal(homedir(), TEST_HOME)
   assert.equal(process.env.KANBAN_HOME, TEST_STORE)
   assert.ok(TEST_HOME.startsWith(tmpdir()) && TEST_STORE.startsWith(tmpdir()))
@@ -38,11 +39,12 @@ test('the test process has a temporary HOME, store and XDG folders, and no KANBA
 test('isolatedEnv replaces an inherited HOME, KANBAN_HOME and KANBAN_FILE, then applies the extras', () => {
   const saved = { ...process.env }
   try {
-    process.env.HOME = '/real/home'
+    setHome('/real/home')
     process.env.KANBAN_HOME = '/real/store'
     process.env.KANBAN_FILE = '/real/board.json'
     const env = isolatedEnv()
     assert.equal(env.HOME, TEST_HOME)
+    if (WINDOWS) assert.equal(env.USERPROFILE, TEST_HOME)
     assert.equal(env.KANBAN_HOME, TEST_STORE)
     assert.equal(env.KANBAN_FILE, undefined)
     const own = isolatedEnv({ KANBAN_HOME: '/mine', KANBAN_FILE: '/mine/b.json', PATH: undefined })
@@ -51,7 +53,7 @@ test('isolatedEnv replaces an inherited HOME, KANBAN_HOME and KANBAN_FILE, then 
     assert.equal(own.PATH, undefined)
     assert.equal(own.HOME, TEST_HOME)
   } finally {
-    process.env.HOME = saved.HOME
+    setHome(TEST_HOME)
     process.env.KANBAN_HOME = saved.KANBAN_HOME
     delete process.env.KANBAN_FILE
   }
@@ -89,10 +91,10 @@ test(
     const before = [...mtimes(realStore), ...mtimes(realSkills)]
     const env = isolatedEnv()
     const run = (...args: string[]) =>
-      execFileSync(CLI, args, { cwd: TEST_HOME, env, encoding: 'utf8', stdio: 'pipe' })
+      execFileSync(...command(CLI, args), { cwd: TEST_HOME, env, encoding: 'utf8', stdio: 'pipe' })
     const prime = run('prime')
     assert.ok(!prime.includes('.local/share/agent-kanban/bin/kanban'), 'the real launcher is named')
-    assert.ok(prime.includes(`KANBAN_HOME=${TEST_STORE} `), prime)
+    if (!WINDOWS) assert.ok(prime.includes(`KANBAN_HOME=${TEST_STORE} `), prime)
     assert.match(run('init'), /registered/)
     assert.ok(existsSync(join(TEST_STORE, 'registry.json')))
     assert.deepEqual([...mtimes(realStore), ...mtimes(realSkills)], before)

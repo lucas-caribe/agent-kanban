@@ -2,11 +2,11 @@
 // Resume over a mock host, a stand-in kanban CLI and a stand-in Orca CLI. No test lists, focuses or
 // resumes a real session.
 import './testenv'
-import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { writePython } from './testenv'
+import { exe, writeProgram, writePython } from './testenv'
 import * as main from '../worker'
 import {
   fillsOf,
@@ -355,7 +355,7 @@ const FAIL = join(STUBS, 'orca-fail')
 const LISTS = join(STUBS, 'orca-lists')
 const CLI = join(STUBS, 'kanban')
 const PYTHON = writePython(STUBS)
-writeFileSync(
+writeProgram(
   CLI,
   `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -369,9 +369,8 @@ else if (a[0] === 'session') {
 else { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
 )
-chmodSync(CLI, 0o755)
-const ORCA = join(STUBS, 'orca')
-writeFileSync(
+const ORCA = join(STUBS, exe('orca'))
+writeProgram(
   ORCA,
   `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -380,7 +379,6 @@ if (fs.existsSync(${JSON.stringify(FAIL)}) || a[0] !== 'agent' || a[1] !== 'list
 process.stdout.write(JSON.stringify({ ok: true, result: { agents: JSON.parse(fs.readFileSync(${JSON.stringify(CHATS)}, 'utf8')) } }))
 `,
 )
-chmodSync(ORCA, 0o755)
 
 const STORE = mkdtempSync(join(tmpdir(), 'kanban-live-store-'))
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'live-board-')))

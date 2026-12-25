@@ -1,7 +1,6 @@
 // Runs src/worker.ts's activate(orca) over a mock host, with a stub kanban CLI.
 import './testenv'
 import {
-  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -15,12 +14,13 @@ import {
   writeFileSync,
   utimesSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test as nodeTest } from 'node:test'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { writePython } from './testenv'
+import { exe, WINDOWS, writeProgram, writePython } from './testenv'
+import { shownPath } from '../send'
 import * as main from '../worker'
 
 /** The CLI bundled in the plugin folder, which the worker runs. */
@@ -100,11 +100,10 @@ test('lists cards, shows one, refuses a bad id and reads the mtime when the file
   const dir = mkdtempSync(join(tmpdir(), 'board-'))
   const file = register(dir)
   const bin = CLI
-  writeFileSync(
+  writeProgram(
     bin,
-    '#!/bin/sh\nif [ "$1" = list ]; then echo \'{"updated":"u","cards":[{"id":"a-1"}]}\'; else echo \'{"id":"a-1"}\'; fi\n',
+    `#!/usr/bin/env node\nconsole.log(process.argv[2] === 'list' ? '{"updated":"u","cards":[{"id":"a-1"}]}' : '{"id":"a-1"}')\n`,
   )
-  chmodSync(bin, 0o755)
   // Settings no longer pick the board or the CLI: these stored values are ignored.
   const host = mockHost({
     settings: { boardPath: '/bin/false', boardFile: '/elsewhere/board.json' },
@@ -145,36 +144,77 @@ const under = (python: string) => ({
     main.default(orca, CLI, STORE, null, undefined, python),
 })
 
-test('the CLI runs in isolated mode under an interpreter found through PATH', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'board-'))
-  register(dir)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[{"id":"a-1"}]}\'\n')
-  chmodSync(CLI, 0o755)
-  // A name no machine has, so no python3 earlier on the worker's search path can answer for it.
-  const name = `kanban-python-${process.pid}`
-  const bin = mkdtempSync(join(tmpdir(), 'board-python-bin-'))
-  writePython(bin, name)
-  const path = process.env.PATH
-  process.env.PATH = `${bin}:${path ?? ''}`
-  try {
-    const worker = await mountWorker(under(name), { host: hostAt(dir) })
-    const list: any = await worker.request('kanban.list')
-    assert.equal(list.cards[0].id, 'a-1')
-    await worker.deactivate()
-  } finally {
-    process.env.PATH = path
-  }
-})
+const posixTest = (name: string, skipped: string, run: () => Promise<void>) =>
+  nodeTest(name, { skip: WINDOWS && skipped }, run)
+
+posixTest(
+  'the CLI runs in isolated mode under an interpreter found through PATH',
+  'the worker finds a Python itself (src/tests/python.test.ts)',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'board-'))
+    register(dir)
+    writeProgram(
+      CLI,
+      `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[{"id":"a-1"}]}')\n`,
+    )
+    // A name no machine has, so no python3 earlier on the worker's search path can answer for it.
+    const name = `kanban-python-${process.pid}`
+    const bin = mkdtempSync(join(tmpdir(), 'board-python-bin-'))
+    writePython(bin, name)
+    const path = process.env.PATH
+    process.env.PATH = `${bin}${delimiter}${path ?? ''}`
+    try {
+      const worker = await mountWorker(under(name), { host: hostAt(dir) })
+      const list: any = await worker.request('kanban.list')
+      assert.equal(list.cards[0].id, 'a-1')
+      await worker.deactivate()
+    } finally {
+      process.env.PATH = path
+    }
+  },
+)
 
 test('with no interpreter on PATH the panel is told Agent Kanban needs python3 on PATH', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'board-'))
   register(dir)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   const worker = await mountWorker(under(`kanban-no-such-python-${process.pid}`), {
     host: hostAt(dir),
   })
-  await assert.rejects(() => worker.request('kanban.list'), /Agent Kanban needs python3 on PATH/)
+  await assert.rejects(
+    () => worker.request('kanban.list'),
+    /Agent Kanban needs (python3|Python 3\.10 or later) on PATH/,
+  )
+  await worker.deactivate()
+})
+
+test("a start logs once where Orca's command-line tool is, or where Orca runs from without one, and on Windows its Python", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-'))
+  register(dir)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
+  const pythonLines = WINDOWS ? [`Python: python, at ${shownPath(PYTHON)}`] : []
+  const orcaAt = (bin: string | null, log?: (line: string) => void) => ({
+    ...main,
+    default: (orca: Parameters<typeof main.default>[0]) =>
+      main.default(log ? { ...orca, log } : orca, CLI, STORE, bin, undefined, PYTHON),
+  })
+  for (const [bin, line] of [
+    [join(homedir(), 'orca app', 'orca'), "Orca's command-line tool: ~/orca app/orca"],
+    [null, `Orca's command-line tool was not found; Orca runs from ${shownPath(process.execPath)}`],
+  ] as const) {
+    const worker = await mountWorker(orcaAt(bin), { host: hostAt(dir) })
+    await worker.request('kanban.agents')
+    await worker.request('kanban.list')
+    const found = worker.logs.filter((l) => /^(Orca's command-line tool|Python)/.test(l))
+    assert.deepEqual(found.sort(), [line, ...pythonLines])
+    await worker.deactivate()
+  }
+  // A log that fails leaves the worker running.
+  const broken = orcaAt(null, () => {
+    throw new Error('no log')
+  })
+  const worker = await mountWorker(broken, { host: hostAt(dir) })
+  assert.deepEqual(((await worker.request('kanban.list')) as any).cards, [])
   await worker.deactivate()
 })
 
@@ -182,8 +222,7 @@ test('with no interpreter on PATH the panel is told Agent Kanban needs python3 o
 async function pollSetup() {
   const dir = mkdtempSync(join(tmpdir(), 'board-'))
   const file = register(dir)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   const host = hostAt(dir)
   const worker = await mountWorker(stubbed, { host })
   return { dir, file, host, worker }
@@ -207,7 +246,7 @@ test('writes: validates, passes text verbatim as one argument, posts the change'
   const log = join(dir, 'calls.json')
   const bin = CLI
   // A stand-in CLI: records each call's argv, answers list and show.
-  writeFileSync(
+  writeProgram(
     bin,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -219,7 +258,6 @@ else if (a[0] === 'show' && a[1] === card.id) console.log(JSON.stringify(card))
 else if (a[0] === 'show') { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
   )
-  chmodSync(bin, 0o755)
   const worker = await mountWorker(stubbed, { host: hostAt(dir) })
   const calls = () =>
     JSON.parse(readFileSync(log, 'utf8')).filter((a: string[]) => !['list', 'show'].includes(a[0]))
@@ -276,7 +314,7 @@ test("sizes: the list carries the store's switch, which moves the mtime, and kan
   const log = join(dir, 'calls.json')
   const settings = join(STORE, '.settings.json')
   // A stand-in CLI: records each call's argv, answers list (with the store's switch) and show.
-  writeFileSync(
+  writeProgram(
     CLI,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -288,7 +326,6 @@ if (a[0] === 'list') console.log(JSON.stringify({ updated: 'u', ...(on ? { sizes
 else if (a[0] === 'show') console.log(JSON.stringify(card))
 `,
   )
-  chmodSync(CLI, 0o755)
   const worker = await mountWorker(stubbed, { host: hostAt(dir) })
   try {
     const off: any = await worker.request('kanban.list')
@@ -335,7 +372,7 @@ test('the CLI runs without the Orca session variables of the process the worker 
   register(dir)
   const log = join(dir, 'env.json')
   // A stand-in CLI: records the session variables each call received, answers list and show.
-  writeFileSync(
+  writeProgram(
     CLI,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -348,7 +385,6 @@ else if (a[0] === 'show' && a[1] === card.id) console.log(JSON.stringify(card))
 else if (a[0] === 'show') { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
   )
-  chmodSync(CLI, 0o755)
   const given: Record<string, string> = {
     ORCA_TERMINAL_HANDLE: 'term_1',
     ORCA_PANE_KEY: 'tab:leaf',
@@ -383,13 +419,13 @@ test('a write that went through is reported as done even if reading it back fail
   register(dir)
   const bin = CLI
   // list answers; note succeeds; show fails.
-  writeFileSync(
+  writeProgram(
     bin,
-    `#!/bin/sh
-if [ "$1" = list ]; then echo '{"updated":"u","cards":[{"id":"a-1"}]}'; elif [ "$1" = show ]; then echo boom >&2; exit 1; fi
+    `#!/usr/bin/env node
+if (process.argv[2] === 'list') console.log('{"updated":"u","cards":[{"id":"a-1"}]}')
+else if (process.argv[2] === 'show') { console.error('boom'); process.exit(1) }
 `,
   )
-  chmodSync(bin, 0o755)
   const worker = await mountWorker(stubbed, { host: hostAt(dir) })
   const board = ((await worker.request('kanban.where')) as any).board.file
   const out: any = await worker.request('kanban.note', { id: 'a-1', text: 'once', board })
@@ -463,7 +499,7 @@ test('each workspace shows the board of the nearest registered folder at or abov
   const log = join(root, 'calls.json')
   const bin = CLI
   // A stand-in CLI that reads the board KANBAN_FILE names, as the real one does, and records each call.
-  writeFileSync(
+  writeProgram(
     bin,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2); const file = process.env.KANBAN_FILE
@@ -484,7 +520,6 @@ else if (a[0] === 'show') {
 }
 `,
   )
-  chmodSync(bin, 0o755)
   const workspaces: Ws[] = [
     {
       id: 'w-studio',
@@ -577,8 +612,10 @@ test('kanban.openTab in a folder below a registered one writes its own placehold
   mkdirSync(child, { recursive: true })
   register(parent)
   const log = join(parent, 'calls.json')
-  writeFileSync(CLI, `#!/bin/sh\necho "$1" >> ${JSON.stringify(log)}\n`)
-  chmodSync(CLI, 0o755)
+  writeProgram(
+    CLI,
+    `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(log)}, process.argv[2] + '\\n')\n`,
+  )
   // The parent is not an Orca workspace: only the child is.
   const workspaces: Ws[] = [
     {
@@ -609,8 +646,10 @@ test('kanban.openTab in a folder below a registered one writes its own placehold
 test('kanban.openTab in a folder with no board rejects with the no-board message and writes nothing', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'board-open-none-')))
   const log = join(root, '..', `${basename(root)}-calls.json`)
-  writeFileSync(CLI, `#!/bin/sh\necho "$1" >> ${JSON.stringify(log)}\n`)
-  chmodSync(CLI, 0o755)
+  writeProgram(
+    CLI,
+    `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(log)}, process.argv[2] + '\\n')\n`,
+  )
   const workspaces: Ws[] = [
     { id: 'w-bare', kind: 'folder', name: 'bare', path: root, branch: null, hostId: 'local' },
   ]
@@ -641,8 +680,7 @@ function focusMovesDuringOpen() {
   const b = realpathSync(mkdtempSync(join(tmpdir(), 'board-focus-b-')))
   register(a, JSON.stringify({ updated: 'a', cards: [] }), 'a-ws')
   const bBoard = register(b, JSON.stringify({ updated: 'b', cards: [] }), 'b-ws')
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   let opened = false
   const workspaces: Ws[] = [
     { id: 'w-a', kind: 'folder', name: 'a', path: a, branch: null, hostId: 'local' },
@@ -677,8 +715,7 @@ test('a workspace on another host has no board here, and cannot open one', async
   // The remote path also exists on this machine, with a board: it must not be read.
   const dir = mkdtempSync(join(tmpdir(), 'board-remote-'))
   const file = register(dir)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[{"id":"a-1"}]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[{"id":"a-1"}]}')\n`)
   const host = hostOf(
     [
       {
@@ -778,15 +815,16 @@ test('a folder holding roadmap/board.js is a plain folder: no board until regist
     }),
   )
   const bin = mkdtempSync(join(tmpdir(), 'board-plain-bin-'))
-  writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho "npm $*" >> ${JSON.stringify(ran)}\n`)
-  chmodSync(join(bin, 'npm'), 0o755)
-  writeFileSync(
-    CLI,
-    `#!/bin/sh\nif [ "$1" = list ]; then echo '{"updated":"u","cards":[{"id":"p-1","project":"p","title":"P","status":"pending","notes":[]}]}'; else echo '{"id":"p-1","project":"p","title":"P","status":"pending","notes":[]}'; fi\n`,
+  writeProgram(
+    join(bin, exe('npm')),
+    `#!/usr/bin/env node\nrequire('fs').appendFileSync(${JSON.stringify(ran)}, 'npm\\n')\n`,
   )
-  chmodSync(CLI, 0o755)
+  writeProgram(
+    CLI,
+    `#!/usr/bin/env node\nconst card = '{"id":"p-1","project":"p","title":"P","status":"pending","notes":[]}'\nconsole.log(process.argv[2] === 'list' ? '{"updated":"u","cards":[' + card + ']}' : card)\n`,
+  )
   const path = process.env.PATH
-  process.env.PATH = `${bin}:${path ?? ''}`
+  process.env.PATH = `${bin}${delimiter}${path ?? ''}`
   try {
     const worker = await mountWorker(stubbed, { host: hostAt(dir) })
     const none: any = await worker.request('kanban.list')
@@ -829,7 +867,7 @@ test('a tab bound to a root keeps that board when the focus moves; any root not 
   })
   const aBoard = register(a, JSON.stringify({ updated: 'a', cards: [card('a-1')] }), 'bind-a')
   register(b, JSON.stringify({ updated: 'b', cards: [card('b-1')] }), 'bind-b')
-  writeFileSync(
+  writeProgram(
     CLI,
     `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2); const b = JSON.parse(fs.readFileSync(process.env.KANBAN_FILE))
@@ -842,7 +880,6 @@ else if (a[0] === 'show') {
 }
 `,
   )
-  chmodSync(CLI, 0o755)
   const workspaces: Ws[] = [
     { id: 'w-a', kind: 'folder', name: 'a', path: a, branch: null, hostId: 'local' },
     { id: 'w-b', kind: 'folder', name: 'b', path: b, branch: null, hostId: 'local' },
@@ -922,8 +959,7 @@ test("a linked folder shows its board like any registered one, and the answer na
   // `kanban link` from the repo: a second registry entry for the same board.
   const reg = join(STORE, 'registry.json')
   writeFileSync(reg, JSON.stringify({ ...JSON.parse(readFileSync(reg, 'utf8')), [repo]: name }))
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   let focus = 'repo'
   const host = hostOf(
     [
@@ -985,8 +1021,7 @@ test("the repo name falls back to the workspace folder's own name without a usab
   const t = realpathSync(mkdtempSync(join(tmpdir(), 'kanban-repo-name-')))
   const dirs = ['none', 'broken', 'missing', 'bare', 'dot'].map((n) => join(t, `ws-${n}`))
   for (const d of dirs) mkdirSync(d)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   const row = (id: string, path: string, extra: Partial<Ws>): Ws => ({
     id,
     kind: 'worktree',
@@ -1047,8 +1082,7 @@ test("the answer names the focused workspace's first folder below its board's ro
   const ws = join(home, 'pantry', 'pantry-workspace')
   mkdirSync(ws, { recursive: true })
   register(home, '{}', `folder-${basename(home)}`)
-  writeFileSync(CLI, '#!/bin/sh\necho \'{"updated":"u","cards":[]}\'\n')
-  chmodSync(CLI, 0o755)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
   let focus = 'ws'
   const host = hostOf(
     [

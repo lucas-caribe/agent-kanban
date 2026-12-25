@@ -12,7 +12,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -42,7 +41,8 @@ import { readImagePart } from './images'
 import { mapKanban, type KanbanJson } from './kanban'
 import { changedFields, withRev } from './rev'
 import { chatListIdOf, fillsOf, listIdOf, liveOf, resumable, type HostAgent } from './live'
-import { folderBelow, repoNameFromPath } from './repo'
+import { findPython, NO_PYTHON, searchPath, withPath, type Python } from './python'
+import { folderBelow, realFolder, repoNameFromPath } from './repo'
 import {
   installSkill,
   launcherPath,
@@ -74,6 +74,7 @@ import {
   targetsIn,
   withExtra,
   withoutSession,
+  windowsCommand,
   wsLabel,
   type Agent,
   type CliAgent,
@@ -82,8 +83,9 @@ import {
 } from './send'
 
 const run = promisify(execFile)
-// A GUI-launched Orca hands plugins a thin PATH.
-const searchPath = () => `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}`
+const WINDOWS = process.platform === 'win32'
+/** The environment of a child process, with the PATH programs are found on. */
+const childEnv = () => withPath(process.env, searchPath())
 /** What a failed child process or host call carries beyond an Error. */
 type Failure = Error & {
   code?: string
@@ -146,16 +148,6 @@ export const placeholderText = (root: string): string =>
 /** A board the worker resolved: a registered folder's board in the store. */
 export type Resolved = { file: string; root: string; name: string }
 
-const trimSlash = (p: string) => p.replace(/\/+$/, '') || '/'
-/** The path with symlinks resolved, as the CLI registers it; the path itself when it does not exist. */
-const real = (p: string): string => {
-  try {
-    return realpathSync(p)
-  } catch {
-    return trimSlash(p)
-  }
-}
-
 /** The registry (registered folder -> board name), only well-formed entries. */
 export function readRegistry(store: string): Record<string, string> {
   try {
@@ -182,7 +174,7 @@ const kanbanBoard = (store: string, root: string, name: string): Resolved => ({
  * none. */
 export function boardOf(store: string, dir: string): Resolved | null {
   const registry = readRegistry(store)
-  const root = real(dir)
+  const root = realFolder(dir)
   if (registry[root]) return kanbanBoard(store, root, registry[root])
   let d = root
   while (true) {
@@ -256,7 +248,7 @@ const ORCA_ENV_KEPT = 'ORCA_USER_DATA_PATH'
 /** `cli`, `store`, `orcaCli`, `skillsHome` and `python` are for tests only: Orca calls
  * activate(orca), so the bundled CLI, the user's store, Orca's own CLI (found where Orca installs
  * it, `findOrcaCli`), the skills folders of the home folder (`~/.claude/skills`, `~/.agents/skills`)
- * and the `python3` on PATH are what run. A test that names a store and no skills home installs no
+ * and the `python3` on PATH (on Windows the Python `findPython` finds) are what run. A test that names a store and no skills home installs no
  * skill. */
 export default function activate(
   orca: OrcaWorkerApi,
@@ -264,7 +256,7 @@ export default function activate(
   storeDir?: string,
   orcaCli?: string | null,
   skillsHome?: string | null,
-  python: string = 'python3',
+  python?: string,
 ): void {
   /** Read on each use, so a bad KANBAN_HOME fails the request that needs it, with its message. */
   const home = (): string => storeDir ?? defaultStore()
@@ -276,10 +268,31 @@ export default function activate(
   // each skills folder, written and refreshed only while the person's stored choice is `on`. Each
   // folder is handled on its own: one where something stands in the way is left alone, and the
   // other still gets the skill.
-  /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. */
+  /** The interpreter the CLI runs under, looked for on Windows alone and once, as the worker starts;
+   * null when there is none. */
+  const interpreter: Promise<Python | null> =
+    python === undefined && WINDOWS
+      ? findPython()
+      : Promise.resolve({ name: WINDOWS ? 'python' : 'python3', bin: python ?? 'python3' })
+  /** The interpreter's name in the commands agents type, on Windows alone. Set before `launched`
+   * settles, which everything that builds such a command waits for. */
+  let typed: string | undefined
+  /** The CLI as agents call it: the launcher once it is written, else this plugin's own copy. On
+   * Windows only the launcher tells the CLI of a store other than the default. */
   const agentCli = (): string => {
     const launcher = launcherPath(home())
-    return lstatOrNull(launcher)?.isFile() ? launcher : cli
+    if (lstatOrNull(launcher)?.isFile()) return launcher
+    if (WINDOWS && home() !== defaultStore({}))
+      throw new Error(
+        `The kanban launcher ${launcher} could not be written: restart Orca to try again`,
+      )
+    return cli
+  }
+  /** The command the skill names. */
+  const skillCommand = (): string => {
+    if (!WINDOWS) return shownPath(agentCli())
+    if (typed === undefined) throw new Error(NO_PYTHON)
+    return windowsCommand(typed, agentCli())
   }
   /** Why the last write of the skill failed, by skills folder, until a write there succeeds or the
    * skill is turned off. */
@@ -287,7 +300,7 @@ export default function activate(
   /** Writes or refreshes the skill in each folder that can take it. A failure in one leaves the
    * others written; the first is returned. */
   function installAgents(): unknown {
-    const text = skillText(shownPath(agentCli()))
+    const text = skillText(skillCommand())
     let failed: unknown = null
     for (const p of usable())
       try {
@@ -303,14 +316,32 @@ export default function activate(
       }
     return failed
   }
-  async function startAgents(): Promise<void> {
+  /** Logs which program this start found. What goes wrong in that never stops the worker. */
+  function logFound(line: () => string): void {
     try {
+      orca.log(line())
+    } catch {}
+  }
+  async function startLauncher(): Promise<void> {
+    // Only Windows waits here: elsewhere the launcher is there when activate returns.
+    if (WINDOWS) {
+      const found = await interpreter
+      typed = found?.name
+      // A missing Python is logged below, as why there is no launcher.
+      if (found) logFound(() => `Python: ${found.name}, at ${shownPath(found.bin)}`)
+    }
+    try {
+      if (WINDOWS && typed === undefined) throw new Error(NO_PYTHON)
       const store = home()
-      writeLauncher(store, cli, store === defaultStore({}))
+      writeLauncher(store, cli, store === defaultStore({}), typed)
     } catch (raw) {
       const e = raw as Failure
       orca.log(`launcher: ${e.message}`)
     }
+  }
+  const launched = startLauncher()
+  async function startAgents(): Promise<void> {
+    await launched
     if (!places) return
     try {
       if ((await orca.storage.get(AGENTS_KEY)) !== 'on') return
@@ -474,7 +505,7 @@ export default function activate(
   function boundBoard(root: unknown): Resolved {
     if (typeof root !== 'string' || !isAbsolute(root) || root.length > 4096)
       throw new Error('This tab names no folder: open it again with Agent Kanban: Open')
-    const r = real(root)
+    const r = realFolder(root)
     const name = readRegistry(home())[r]
     if (name) return remember(kanbanBoard(home(), r, name))!
     throw new Error(`No board is registered for ${root}: run kanban init there`)
@@ -502,22 +533,26 @@ export default function activate(
   // Always an argument array, never a shell string; the board is named per call. No Orca session
   // variable reaches the CLI, so it never records the worker's own write as a session's.
   async function boardRaw(file: string | null, args: string[]): Promise<string> {
-    const env = withoutSession({ ...process.env, PATH: searchPath() })
+    const found = await interpreter
+    if (!found) throw new Error(NO_PYTHON)
+    const env = withoutSession(childEnv())
     if (file) env.KANBAN_FILE = file
     else delete env.KANBAN_FILE
     env.KANBAN_HOME = home()
     try {
       return (
-        await run(python, ['-I', cli, ...args], {
+        await run(found.bin, ['-I', cli, ...args], {
           env,
           maxBuffer: 64 << 20,
           timeout: CLI_TIMEOUT_MS,
+          windowsHide: true,
         })
       ).stdout
     } catch (raw) {
       const e = raw as Failure
       // A spawn error, not an exit code: the interpreter is not on PATH.
-      if (e.code === 'ENOENT') throw new Error('Agent Kanban needs python3 on PATH', { cause: raw })
+      if (e.code === 'ENOENT')
+        throw new Error(WINDOWS ? NO_PYTHON : 'Agent Kanban needs python3 on PATH', { cause: raw })
       throw new Error((e.stderr || e.message).trim(), { cause: raw })
     }
   }
@@ -771,7 +806,7 @@ export default function activate(
     const b = boardOfWorkspace(focus.workspace).board
     if (!b)
       throw new Error(`${focus.workspace.name} has no board yet: ask an agent to track work there`)
-    writePlaceholder(real(focus.workspace.root), b.root)
+    writePlaceholder(realFolder(focus.workspace.root), b.root)
     await orca.host.call('editor.open', {
       workspaceId: focus.id,
       path: `${PLACEHOLDER_DIR}/${PLACEHOLDER}`,
@@ -808,11 +843,17 @@ export default function activate(
   // working chat's turn). Always an argument array, on this machine's Orca: a paired server named
   // in the environment is left out.
   const orcaBin = (): string | null => (orcaCli === undefined ? findOrcaCli() : orcaCli)
+  logFound(() => {
+    const bin = orcaBin()
+    return bin
+      ? `Orca's command-line tool: ${shownPath(bin)}`
+      : `Orca's command-line tool was not found; Orca runs from ${shownPath(process.execPath)}`
+  })
   async function orcaRun(args: string[], timeout: number): Promise<string> {
     const bin = orcaBin()
     if (!bin)
       throw new Error("Orca's command-line tool was not found, so its chats cannot be reached")
-    const env: Record<string, string | undefined> = { ...process.env, PATH: searchPath() }
+    const env = childEnv()
     // Orca's CLI reads its routing and the calling agent's identity from the environment: another
     // server (ORCA_ENVIRONMENT, ORCA_PAIRING_CODE, ORCA_REMOTE_PAIRING), a calling session or terminal
     // (ORCA_AGENT_SESSION_*, ORCA_TERMINAL_HANDLE), and a shared tool process that trades a token for
@@ -824,7 +865,7 @@ export default function activate(
       if (/^(ORCA_|ANTIGRAVITY_|HERMES_SESSION_)/.test(name) && name !== ORCA_ENV_KEPT)
         delete env[name]
     try {
-      return (await run(bin, args, { env, timeout, maxBuffer: 16 << 20 })).stdout
+      return (await run(bin, args, { env, timeout, maxBuffer: 16 << 20, windowsHide: true })).stdout
     } catch (raw) {
       const e = raw as Failure
       let why: string | null = null
@@ -896,14 +937,17 @@ export default function activate(
     const card = await showOf(board, id)
     if (card.id !== id) throw new Error(`No card ${id}`)
     // A store other than the CLI's default goes into the prompt, so the agent reads the same board.
+    // On Windows the launcher holds that store.
     const store = home()
+    await launched
     return {
       card,
       prompt: buildPrompt(
         id,
         board.name,
-        shownPath(agentCli()),
+        WINDOWS ? agentCli() : shownPath(agentCli()),
         store === defaultStore({}) ? undefined : store,
+        typed,
       ),
     }
   }

@@ -21,6 +21,8 @@ env:
   ORCA_VERSION: 1.4.305
   # SHA-256 of orca-ide_<ORCA_VERSION>_amd64.deb. Update it together with ORCA_VERSION.
   ORCA_DEB_SHA256: ebb3a1dc95db827de66fe40daa2a1edb520032d4f4ad388014a83c225d1ecf95
+  # SHA-256 of that release's orca-windows-setup.exe. Update it together with ORCA_VERSION.
+  ORCA_EXE_SHA256: 6be2a62a758b2b4a7c4f5424d72d348402f8b66640990fced726b75797c718fb
 
 jobs:
   check:
@@ -105,3 +107,56 @@ jobs:
 
       - name: Test the CLI
         run: python -I cli/tests/test_kanban.py -v
+
+  windows-plugin:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Restore Orca
+        id: orca-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/orca
+          key: orca-${{ runner.os }}-${{ env.ORCA_VERSION }}-${{ env.ORCA_EXE_SHA256 }}
+
+      # The installer is unpacked, never run: the app is an archive inside it.
+      - name: Download Orca
+        if: steps.orca-cache.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o orca-setup.exe \
+            "https://github.com/stablyai/orca/releases/download/v${ORCA_VERSION}/orca-windows-setup.exe"
+          echo "${ORCA_EXE_SHA256}  orca-setup.exe" | sha256sum --check
+          7z e orca-setup.exe '$PLUGINSDIR/app-64.7z'
+          7z x app-64.7z "-o$(cygpath -w "$HOME/orca")"
+          rm orca-setup.exe app-64.7z
+
+      - name: Show the Orca version
+        run: '"$HOME/orca/resources/bin/orca.exe" --version'
+
+      - name: Test the plugin
+        run: '"$HOME/orca/resources/bin/orca.exe" plugin test .'

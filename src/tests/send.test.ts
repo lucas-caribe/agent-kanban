@@ -1,19 +1,11 @@
 // Send to agent: the prompt, the targets in the focused workspace, and the worker's checks over a
 // mock host (a card only from a board the worker resolved, a target only from what Orca lists now).
 import './testenv'
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { writePython } from './testenv'
+import { exe, launcherCommand, WINDOWS, writeProgram, writePython } from './testenv'
 import * as main from '../worker'
 import { launcherPath } from '../agents'
 import {
@@ -84,14 +76,46 @@ test('the prompt carries only the card id, the board name and the CLI path, neve
   }
 })
 
+test('on Windows a path shows the home folder as ~ and forward slashes after it', () => {
+  const home = 'C:\\Users\\me'
+  assert.equal(shownPath(`${home}\\.claude\\skills`, home, 'win32'), '~/.claude/skills')
+  assert.equal(shownPath('C:\\Users\\meant\\x', home, 'win32'), 'C:\\Users\\meant\\x')
+  assert.equal(shownPath('D:\\x\\y', `${home}\\`, 'win32'), 'D:\\x\\y')
+})
+
+test("a Windows workspace is the CLI's worktree whichever slashes and letter case name it", () => {
+  const ws = { id: 'w', name: 'app', path: 'C:\\Code\\App\\' }
+  for (const id of ['r::C:\\Code\\App', 'r::c:/code/app', 'w'])
+    assert.equal(inWorkspace(id, ws, 'win32'), true, id)
+  assert.equal(inWorkspace('r::C:\\Code\\App2', ws, 'win32'), false)
+  assert.equal(inWorkspace('r::/W/app', { ...ws, path: '/w/app' }, 'linux'), false)
+})
+
+test("on Windows Orca's CLI is the orca.exe beside the running Orca.exe, or the one Orca names", () => {
+  const all = () => true
+  const app = 'C:\\Users\\me\\AppData\\Local\\Programs\\orca'
+  const find = (env: Record<string, string>, usable: (p: string) => boolean = all) =>
+    findOrcaCli(env, 'C:\\Users\\me', 'win32', usable, `${app}\\Orca.exe`)
+  assert.equal(find({}), `${app}\\resources\\bin\\orca.exe`)
+  assert.equal(find({ ORCA_CLI_COMMAND: 'D:\\o\\orca.exe' }), 'D:\\o\\orca.exe')
+  assert.equal(find({ ORCA_CLI_BIN_DIR: 'D:\\o' }), 'D:\\o\\orca.exe')
+  // Node starts no .cmd without a shell, and a bare name would be looked up.
+  for (const named of ['D:\\o\\orca.cmd', 'orca.exe', 'orca'])
+    assert.equal(find({ ORCA_CLI_COMMAND: named }), `${app}\\resources\\bin\\orca.exe`)
+  assert.equal(
+    find({ PATH: 'D:\\o' }, (p) => p === 'D:\\o\\orca.exe'),
+    null,
+  )
+})
+
 test('the CLI path shows the home folder as ~', () => {
   assert.equal(
-    shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me'),
+    shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me', 'linux'),
     '~/Documents/agent-kanban/cli/kanban',
   )
-  assert.equal(shownPath('/home/meant/cli/kanban', '/home/me'), '/home/meant/cli/kanban')
+  assert.equal(shownPath('/home/meant/cli/kanban', '/home/me', 'linux'), '/home/meant/cli/kanban')
   assert.equal(
-    shownPath('/opt/orca/plugins/kanban/cli/kanban', '/home/me/'),
+    shownPath('/opt/orca/plugins/kanban/cli/kanban', '/home/me/', 'linux'),
     '/opt/orca/plugins/kanban/cli/kanban',
   )
 })
@@ -143,7 +167,7 @@ const CLI = join(STUBS, 'kanban')
 const PYTHON = writePython(STUBS)
 const CLI_LOG = join(STUBS, 'kanban-sessions.json')
 const CLI_FAIL = join(STUBS, 'kanban-fail')
-writeFileSync(
+writeProgram(
   CLI,
   `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -158,7 +182,6 @@ else if (a[0] === 'session') {
 else { console.error('kanban: no card ' + a[1]); process.exit(1) }
 `,
 )
-chmodSync(CLI, 0o755)
 /** The `kanban session` calls since the last cliWorld(), and the session variables each received. */
 const cliSessions = (): { a: string[]; env: Record<string, string> }[] =>
   existsSync(CLI_LOG) ? JSON.parse(readFileSync(CLI_LOG, 'utf8')) : []
@@ -175,13 +198,13 @@ const STORE = mkdtempSync(join(tmpdir(), 'kanban-send-store-'))
 // `chat rename` and `terminal rename` renamed; ORCA_MODE makes them fail, hang or answer otherwise.
 // Every call's argv goes to ORCA_LOG.
 // No test runs the real Orca CLI, so no real session is ever listed or sent to.
-const ORCA = join(STUBS, 'orca')
+const ORCA = join(STUBS, exe('orca'))
 const ORCA_CHATS = join(STUBS, 'orca-chats.json')
 const ORCA_INSTALLED = join(STUBS, 'orca-installed.json')
 const ORCA_LOG = join(STUBS, 'orca-calls.json')
 const ORCA_MODE = join(STUBS, 'orca-mode')
 const ORCA_ENV = join(STUBS, 'orca-env.json')
-writeFileSync(
+writeProgram(
   ORCA,
   `#!/usr/bin/env node
 const fs = require('fs'); const a = process.argv.slice(2)
@@ -230,7 +253,6 @@ if (a[0] === 'agent' && a[1] === 'list') {
 } else fail('unexpected command')
 `,
 )
-chmodSync(ORCA, 0o755)
 // One line per call, appended: calls that run at once never overwrite each other.
 const orcaCalls = (): string[][] =>
   existsSync(ORCA_LOG)
@@ -370,7 +392,13 @@ async function worker(h = host(), plugin = stubbed) {
 }
 // The tests' store is not the default one, so the prompt names it.
 // The prompt names the launcher the worker writes in the store, never the plugin's own CLI path.
-const PROMPT = buildPrompt('web-96', 'send', launcherPath(STORE), STORE)
+const PROMPT = buildPrompt(
+  'web-96',
+  'send',
+  launcherPath(STORE),
+  STORE,
+  WINDOWS ? 'python' : undefined,
+)
 const send = (
   w: Awaited<ReturnType<typeof worker>>,
   target: unknown,
@@ -382,9 +410,10 @@ test('the preview builds the prompt from the card the worker reads, and offers o
   const h = host()
   const w = await worker(h)
   const out: any = await w.request('kanban.sendPreview', { id: 'web-96', board: FILE })
+  const cli = WINDOWS ? launcherCommand(STORE) : `KANBAN_HOME=${STORE} ${STORE}/bin/kanban`
   assert.equal(
     out.prompt,
-    `Board card web-96: first run KANBAN_HOME=${STORE} ${STORE}/bin/kanban prime and follow it, then KANBAN_HOME=${STORE} ${STORE}/bin/kanban --board send show web-96 for the details. Keep the card in progress while we go back and forth. When the work is done and only my check is left, note what you did and how you tested it, then move the card to review.`,
+    `Board card web-96: first run ${cli} prime and follow it, then ${cli} --board send show web-96 for the details. Keep the card in progress while we go back and forth. When the work is done and only my check is left, note what you did and how you tested it, then move the card to review.`,
   )
   assert.equal(out.prompt.includes('touch'), false)
   assert.deepEqual(
@@ -1298,6 +1327,9 @@ test('the launch helpers: selectors, arguments and the answer', () => {
     worktreeSelector('71f265e5-644d-409f-b987-49bd4813c783::/home/me/code/app'),
     'id:71f265e5-644d-409f-b987-49bd4813c783::/home/me/code/app',
   )
+  // A Windows path goes as Orca gives it, with either slash.
+  for (const id of ['71f265e5::C:\\Users\\me\\my app', '71f265e5::d:/code/app'])
+    assert.equal(worktreeSelector(id), `id:${id}`)
   assert.equal(
     worktreeSelector('folder:00000000-0000-4000-8000-000000000000'),
     'folder:00000000-0000-4000-8000-000000000000',

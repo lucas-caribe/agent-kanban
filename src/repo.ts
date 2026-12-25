@@ -1,19 +1,23 @@
 // Folder names for workspaces: the first folder below a board's root, and the name of a repo from
 // the path of its Orca project (the repo's root folder).
 import { realpathSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 /** The first folder of `dir` below `root` (`pantry` for <root>/pantry/pantry-workspace); null at the root or
  * outside it. Both are compared with symlinks resolved. */
 export function folderBelow(root: string, dir: string): string | null {
-  const r = real(root).replace(/\/+$/, '')
-  const d = real(dir)
-  if (!d.startsWith(`${r}/`)) return null
-  return d.slice(r.length + 1).split('/')[0] || null
+  const below = relative(realFolder(root), realFolder(dir))
+  // On Windows a folder on another drive has no relative path.
+  if (!below || isAbsolute(below)) return null
+  const first = below.split(sep)[0]
+  return first === '..' ? null : first
 }
-const real = (p: string): string => {
+/** The path with symlinks resolved, as the CLI registers it: on Windows also in the disk's own letter
+ * case and long names, as Python's realpath gives it. The path as written, without a trailing
+ * separator, when it does not exist. */
+export function realFolder(p: string): string {
   try {
-    return realpathSync(p)
+    return realpathSync.native(p)
   } catch {
     return resolve(p)
   }

@@ -16,6 +16,18 @@ TITLE = "café 日本語 ✓"
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(256)) + b"\r\n\n\r\x1a"
 # Opens a file as any program would and keeps it open until its stdin closes.
 HOLDER = "import sys; f = open(sys.argv[1], 'rb'); print('open', flush=True); sys.stdin.read()"
+# Runs the CLI's entry point with a command that prints, then does what argv[2] says.
+ENTRY = """
+import os, runpy, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import kanban_cli.cli
+def main(argv):
+    print("printed")
+    exec(sys.argv[2])
+kanban_cli.cli.main = main
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
 
 
 def link_folder(link, target):
@@ -54,6 +66,8 @@ class CliTest(unittest.TestCase):
         self.work = self.folder("work")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("ORCA_", "KANBAN_"))}
         self.env.update(HOME=self.tmp, USERPROFILE=self.tmp, KANBAN_HOME=self.store)
+        for name in ("VISUAL", "EDITOR"):
+            self.env.pop(name, None)
         self.board = os.path.join(self.store, "demo.json")
         self.ok("init", "demo")
 
@@ -137,6 +151,42 @@ class CliTest(unittest.TestCase):
         self.assertIn(TITLE, self.ok("list", "-a"))
         # An error goes through stderr, which end() reads as UTF-8 too.
         self.assertIn(TITLE, self.refused("show", TITLE))
+
+    def unread(self, *args):
+        """(exit status, stderr) of Python run on args, its stdout a pipe whose reader has closed."""
+        reader, writer = os.pipe()
+        os.close(reader)
+        try:
+            done = subprocess.run(
+                [sys.executable, "-I", *args],
+                cwd=self.work,
+                env=self.env,
+                stdin=subprocess.DEVNULL,
+                stdout=writer,
+                stderr=subprocess.PIPE,
+                timeout=60,
+            )
+        finally:
+            os.close(writer)
+        return done.returncode, done.stderr.decode("utf-8")
+
+    def test_a_reader_that_closed_the_pipe_causes_no_error_text(self):
+        self.assertEqual(self.unread(CLI, "-h"), (1, ""))
+        # More than the output buffer holds, so the write fails inside the command.
+        self.ok("add", "web", "Long", "--description", "x" * 4000)
+        for _ in range(3):
+            self.ok("note", "web-1", "y" * 4000)
+        self.assertEqual(self.unread(CLI, "show", "web-1"), (1, ""))
+
+    def test_a_commands_own_error_shows_when_the_reader_closed_the_pipe(self):
+        self.assertEqual(
+            self.unread("-c", ENTRY, CLI, "sys.exit('kanban: refused')"), (1, "kanban: refused\n")
+        )
+        # EINVAL is also what Windows gives for the closed pipe.
+        code, err = self.unread("-c", ENTRY, CLI, "raise OSError(22, 'from the command')")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.endswith("OSError: [Errno 22] from the command\n"), err)
+        self.assertNotIn("BrokenPipeError", err)
 
     def test_a_write_waits_for_a_reader_that_lets_go(self):
         self.ok("add", "web", "first")
@@ -232,20 +282,59 @@ class CliTest(unittest.TestCase):
         self.ok("edit")
         self.assertEqual(self.card("web-1")["title"], "edited")
 
-    @unittest.skipUnless(WINDOWS, "only Windows looks for programs in the current folder")
+    def program(self, folder, name, words):
+        """A program that runs words and then its own arguments, found by its bare name on PATH."""
+        path = os.path.join(folder, name + ".cmd" if WINDOWS else name)
+        line = " ".join(f'"{w}"' for w in words)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f"@{line} %*\n" if WINDOWS else f'#!/bin/sh\nexec {line} "$@"\n')
+        os.chmod(path, 0o755)
+
     def test_edit_never_runs_a_program_from_the_current_folder(self):
         self.ok("add", "web", "first")
-        words = " ".join(f'"{w}"' for w in self.editor())
-        for name in ("notepad.cmd", "myedit.cmd"):
-            with open(os.path.join(self.work, name), "w", encoding="utf-8") as f:
-                f.write(f"@{words} %*\n")
+        for name in ("notepad", "nano", "myedit"):
+            self.program(self.work, name, self.editor())
         # A PATH with no editor on it, so a planted program is the only one there is.
-        self.env["PATH"] = self.folder("tools") + os.pathsep + "."
-        for editor in ("", "myedit -w"):
-            with self.subTest(editor=editor):
-                self.env["EDITOR"] = editor
-                self.assertIn("on PATH", self.refused("edit"))
+        self.env["PATH"] = os.pathsep.join([self.folder("tools"), ".", ""])
+        self.assertIn("set EDITOR", self.refused("edit"))
+        for variable in ("EDITOR", "VISUAL"):
+            with self.subTest(variable=variable):
+                self.env[variable] = "myedit -w"
+                err = self.refused("edit")
+                self.assertIn(f"no myedit on PATH ({variable} names it)", err)
         self.assertEqual(self.card("web-1")["title"], "first")
+
+    def test_edit_takes_visual_then_editor_then_the_first_editor_on_path(self):
+        tools = self.folder("tools")
+        self.env["PATH"] = tools
+        self.ok("add", "web", "title")
+
+        def adds(letter):
+            script = os.path.join(self.tmp, f"{letter}.py")
+            with open(script, "w", encoding="utf-8") as f:
+                f.write(
+                    "import sys\n"
+                    "with open(sys.argv[-1], 'rb') as f: text = f.read()\n"
+                    f"text = text.replace(b'title\": \"', b'title\": \"{letter}')\n"
+                    "with open(sys.argv[-1], 'wb') as f: f.write(text)\n"
+                )
+            return [sys.executable, "-I", script]
+
+        def edited():
+            self.ok("edit")
+            return self.card("web-1")["title"][0]
+
+        # Each one put on PATH comes before those already there.
+        for letter, name in zip("abcde", ("notepad", "edit", "vi", "nano", "editor")):
+            self.program(tools, name, adds(letter))
+            self.assertEqual(edited(), letter)
+        self.program(tools, "mine", adds("f"))
+        self.env["EDITOR"] = "mine -w"
+        self.assertEqual(edited(), "f")
+        self.env["VISUAL"] = " ".join(f'"{w}"' for w in adds("g"))
+        self.assertEqual(edited(), "g")
+        self.env["VISUAL"] = " "
+        self.assertEqual(edited(), "f")
 
     @unittest.skipUnless(WINDOWS, "only on Windows does edit wait for Enter")
     def test_edit_waits_for_an_editor_that_returns_early(self):
@@ -302,6 +391,28 @@ class CliTest(unittest.TestCase):
         self.assertIn("left the placeholder folder in place", out)
         self.assertIn(f"then delete {os.path.join(other, '.agent-kanban')}", out)
         self.assertEqual(files_under(other), before)
+
+    @unittest.skipUnless(WINDOWS, "only Windows runs the CLI through a Python launcher")
+    def test_the_commands_it_prints_name_the_python_launcher(self):
+        launcher = os.path.join(self.store, "bin", "kanban.py")
+        os.mkdir(os.path.dirname(launcher))
+        for python in ("py", "python"):
+            with open(launcher, "w", encoding="utf-8") as f:
+                f.write(f'PYTHON = "{python}"\n')
+            path = launcher.replace("\\", "/")
+            self.assertIn(f"only through {python} -I {path}, never", self.ok("prime"))
+        for name in ("a b", "O'Neil", "(Work)", "a,b", "Mary O'Neil (a, b)"):
+            self.env["KANBAN_HOME"] = quoted = self.folder(name)
+            os.mkdir(os.path.join(quoted, "bin"))
+            shutil.copy(launcher, os.path.join(quoted, "bin"))
+            path = quoted.replace("\\", "/") + "/bin/kanban.py"
+            self.assertIn(f'only through python -I "{path}", never', self.ok("prime"))
+        self.env["KANBAN_HOME"] = refused = self.folder("$(id) & %OS%")
+        os.mkdir(os.path.join(refused, "bin"))
+        shutil.copy(launcher, os.path.join(refused, "bin"))
+        out = self.ok("prime")
+        self.assertIn("only through kanban, never", out)
+        self.assertNotIn("$(id)", out)
 
     def test_the_placeholder_never_goes_through_a_link(self):
         other, outside = self.folder("other"), self.folder("outside")

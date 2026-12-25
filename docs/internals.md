@@ -16,7 +16,7 @@ Boards live outside the repos, in `~/.local/share/agent-kanban` or the folder `K
 | `<name>.json.archive` | The archive: done and archived cards |
 | `<name>.json.migrated` | The old file of a board that moved from one file to two |
 | `files/<name>/<card id>/` | The images on the card's notes |
-| `bin/kanban` | The [launcher](#the-launcher) |
+| `bin/kanban` | The [launcher](#the-launcher), `bin/kanban.py` on Windows |
 | `*.lock` | The locks |
 
 Deleted ids are kept so that no id is given twice. `KANBAN_FILE` names a board file outside the store, whose archive is at that path plus `.archive`.
@@ -65,7 +65,9 @@ It refuses:
 
 `kanban edit` joins the two files into one, with every card under `cards`. On save, each card goes to the file its status belongs in.
 
-It holds no lock while the editor is open. Before it saves it compares both files with what it opened, and refuses when either changed. On Windows, an editor named without a path is looked up only in the absolute folders on `PATH`, never in the current folder.
+It holds no lock while the editor is open. Before it saves it compares both files with what it opened, and refuses when either changed.
+
+The editor is the one `VISUAL` names, else `EDITOR`, else the first of `editor`, `nano`, `vi`, `edit` and `notepad` on `PATH`. A name without a path is looked up only in the absolute folders on `PATH`, never in the current folder.
 
 ## How the pages read a board
 
@@ -206,7 +208,14 @@ Show focuses a terminal only when the card records it, or when this worker just 
 
 Each time the worker starts, it writes `bin/kanban` in the store, a script that runs this copy of the plugin's CLI. Prompts, the skill and the CLI's texts name the launcher, so they hold wherever the plugin is loaded from.
 
-While the store has no launcher, the CLI's texts name the CLI's own path, after `KANBAN_HOME=<store>` when that is set.
+While the store has no launcher, the CLI's texts name the CLI's own path, on Linux and macOS after `KANBAN_HOME=<store>` when that is set.
+
+On Windows the launcher is a Python file, `bin/kanban.py`, run as `python -I <launcher>`. A batch file would cut a note of several lines at its first line break.
+
+- The worker looks for a Python that runs and is 3.10 or later, trying `python`, `py` and `python3`. The skill, the prompts and the CLI's texts all name the one it finds.
+- A path with a space, an apostrophe, a parenthesis or a comma goes in double quotes.
+- A path with any other character a Windows shell could split or run, such as `&`, `;` or `%`, is refused: Send to agent stops, the skill is not written, and the CLI's texts say plain `kanban`.
+- The worker finds Orca's own CLI beside the running Orca, never on `PATH`, and logs where it found it and Python when it starts.
 
 ### The skill
 
