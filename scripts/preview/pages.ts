@@ -668,6 +668,8 @@ export function builders(cssUrl: string) {
     archiveLoading?: boolean
     /** The sort and filters set, and what of their controls is drawn open. */
     display?: Display
+    /** The panel waits for a pick: the picker asks for one and there is no summary. */
+    unpicked?: boolean
   }
   /** The sort and filter controls (renderDisplay in ui/app.ts): what is set, whether the panel is
    * open, and a list drawn open from its row in the panel or from its chip. */
@@ -729,6 +731,7 @@ export function builders(cssUrl: string) {
     const { cards: all = cards, board = true, loading = false } = load
     const loaded = all !== null
     const ph = load.phases
+    const unpicked = !!load.unpicked
     h = fill(
       h,
       'picker',
@@ -736,8 +739,9 @@ export function builders(cssUrl: string) {
         ? v.titleHtml(
             board ? (load.info ?? boardInfo) : null,
             load.projects ?? ['web', 'api'],
-            load.project ?? 'web',
+            unpicked ? '' : (load.project ?? 'web'),
             ph && { all: ph.choice === 'all' },
+            unpicked,
           )
         : '<span class="sk sk-name"></span>',
     )
@@ -749,7 +753,13 @@ export function builders(cssUrl: string) {
     h = fill(
       h,
       'summary',
-      !loaded ? skeletonSummary : board ? (steps && wide ? '' : steps || v.summaryHtml(all)) : '',
+      !loaded
+        ? skeletonSummary
+        : board && !unpicked
+          ? steps && wide
+            ? ''
+            : steps || v.summaryHtml(all)
+          : '',
     )
     if (steps && wide) h = fill(h, 'phases', steps)
     if (loading) {
@@ -772,8 +782,11 @@ export function builders(cssUrl: string) {
     foot = {},
     more,
     folded = [] as Status[],
+    follow,
     ...load
   }: Load & {
+    /** The panel waits for a pick: its workspace's repo picked no project. */
+    follow?: { repo: string; tied: string[] }
     /** Sizes are on: the rows show each card's size. */
     sizes?: boolean
     /** The groups shown folded (the All tab's visit start folds every one). */
@@ -794,11 +807,11 @@ export function builders(cssUrl: string) {
   }) => {
     const { cards: all = cards, board = true } = load
     const noBoard = all !== null && !board
-    let h = header(shell('sidebar'), load)
-    if (noBoard) {
+    let h = header(shell('sidebar'), follow ? { ...load, unpicked: true } : load)
+    if (noBoard || follow) {
       h = swap(h, 'id="search-toggle"', 'id="search-toggle" disabled')
       h = swap(h, 'id="search"', 'id="search" disabled')
-      h = swap(h, 'id="open-tab"', 'id="open-tab" disabled')
+      if (noBoard) h = swap(h, 'id="open-tab"', 'id="open-tab" disabled')
     }
     if (search || query) {
       h = swap(h, 'class="search" hidden', 'class="search"')
@@ -815,6 +828,8 @@ export function builders(cssUrl: string) {
         foot.busy ?? false,
         foot.error ?? '',
       )
+    } else if (follow) {
+      list = v.noFollowHtml(follow.repo, follow.tied)
     } else {
       const view = inForce(all, load.display, sizes)
       const inScope = arranged(
@@ -880,7 +895,7 @@ export function builders(cssUrl: string) {
         `<section id="list-view" class="${classes.join(' ')}">`,
       )
     }
-    h = drawDisplay(h, all ?? [], load.display, sizes, !!all && board)
+    h = drawDisplay(h, all ?? [], load.display, sizes, !!all && board && !follow)
     if (dialog) h = withDialog(h, dialog)
     return finish(h, focus)
   }
@@ -1429,6 +1444,59 @@ export function renderPages(cssUrl: string): Page[] {
         }),
       ),
     ].flatMap(themed),
+    // A workspace whose repo picks no project: no card names it, or several name it as often.
+    ...themed(
+      page(
+        'follow-none',
+        360,
+        500,
+        'No project matches',
+        sidebar({ follow: { repo: 'web-app', tied: [] } }),
+      ),
+    ),
+    ...themed(
+      page(
+        'follow-tie',
+        360,
+        500,
+        'Several projects match',
+        sidebar({
+          follow: { repo: 'shared-lib', tied: ['api', 'billing', 'docs', 'web', 'worker'] },
+        }),
+      ),
+    ),
+    page(
+      'follow-tie-narrow',
+      280,
+      500,
+      'Several projects match',
+      sidebar({
+        follow: {
+          repo: 'shared-component-library',
+          tied: ['customer-billing-portal', 'internal_administration_dashboard', 'web'],
+        },
+      }),
+    ),
+    // The status picker where the sidebar is narrowest.
+    ...[320, 300, 280].map((width) =>
+      page(
+        `sidebar-detail-width-${width}`,
+        width,
+        700,
+        'role="radiogroup" aria-label="Status"',
+        sidebar({ detail: d(cards[1]) }),
+      ),
+    ),
+    // The same in a narrow kanban tab: one row of six at 560px, two of three below.
+    ...[560, 480, 360].map((width) =>
+      page(
+        `tab-detail-width-${width}`,
+        width,
+        700,
+        'role="radiogroup" aria-label="Status"',
+        tab({ open: 'web-2', detail: d(cards[1], { surface: 'tab' }) }),
+      ),
+    ),
     // Sidebar list and search.
     page('sidebar-list', 360, 900, 'class="group', sidebar({})),
     page('sidebar-done', 360, 700, 'data-status="done"', sidebar({ tab: 'done' })),
@@ -1963,6 +2031,28 @@ export function renderPages(cssUrl: string): Page[] {
         cardMenuOpen(sidebar({ cards: sizedCards, sizes: true, tab: 'done' }), sizedCards[6], {
           over: "#list .row[data-open='web-7']",
           dx: 150,
+          sizes: true,
+        }),
+      ),
+      page(
+        'card-menu-no-size',
+        360,
+        700,
+        'data-foot="" aria-pressed="true"',
+        cardMenuOpen(sidebar({ cards: sizedCards, sizes: true, tab: 'all' }), sizedCards[5], {
+          over: "#list .row[data-open='web-6']",
+          dx: 150,
+          sizes: true,
+        }),
+      ),
+      page(
+        'card-menu-narrow',
+        280,
+        600,
+        'class="menu-pop"',
+        cardMenuOpen(sidebar({ cards: sizedCards, sizes: true, tab: 'active' }), sizedCards[0], {
+          over: "#list .row[data-open='web-1']",
+          dx: 60,
           sizes: true,
         }),
       ),

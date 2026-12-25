@@ -20,7 +20,6 @@ import {
   SORT_FIELDS,
   sortFieldsFor,
   STATUS_LABEL,
-  STATUS_SHORT,
   TABS,
   unmetDeps,
   whoChoices,
@@ -215,12 +214,15 @@ export function sizeTag(size: CardSize | null | undefined): string {
   return size && SIZES.includes(size) ? sizePill(size, ` title="Size ${size}"`) : ''
 }
 
-/** The detail's size menu: the five sizes as their pills, then No size (the value ''). Each pill is
+/** The choice that clears a card's size (the value ''). */
+const NO_SIZE = 'No size'
+
+/** The detail's size menu: the five sizes as their pills, then No size. Each pill is
  * hidden from screen readers, which read the option's label (ui/app.css hides it from sight). */
 export function sizeMenuGroups(): MenuGroup[] {
   return [
     { items: SIZES.map((s) => ({ value: s, label: s, icon: sizePill(s, ' aria-hidden="true"') })) },
-    { items: [{ value: '', label: 'No size' }] },
+    { items: [{ value: '', label: NO_SIZE }] },
   ]
 }
 
@@ -251,17 +253,20 @@ export function cardMenuGroups(
   ]
 }
 
-/** The card menu's footer: the card's size, one of XS to XL pressed (none for a card without one).
- * Left and Right step through it from any item. */
-export function cardSizeFooter(c: Pick<Card, 'size'>, set: (size: CardSize) => void): MenuFooter {
+/** The card menu's footer: the card's size, one of XS to XL or No size pressed (No size for a card
+ * without one). Left and Right step through it from any item. */
+export function cardSizeFooter(
+  c: Pick<Card, 'size'>,
+  set: (size: CardSize | '') => void,
+): MenuFooter {
   return {
     label: 'Size',
     value: c.size ?? '',
-    options: SIZES.map((s) => ({ value: s, label: s })),
+    options: [...SIZES.map((s) => ({ value: s, label: s })), { value: '', label: NO_SIZE }],
     set: (v) => {
-      if (SIZES.includes(v as CardSize)) set(v as CardSize)
+      if (v === '' || SIZES.includes(v as CardSize)) set(v as CardSize | '')
     },
-    said: (v) => `Size ${v}`,
+    said: (v) => (v ? `Size ${v}` : NO_SIZE),
   }
 }
 
@@ -292,7 +297,7 @@ export function orderText(s: Sort): string {
 
 /** The sizes checked, smallest first, then No size: `XS, S, No size`. */
 export const sizesText = (sizes: readonly (CardSize | '')[]): string =>
-  [...SIZES.filter((s) => sizes.includes(s)), ...(sizes.includes('') ? ['No size'] : [])].join(', ')
+  [...SIZES.filter((s) => sizes.includes(s)), ...(sizes.includes('') ? [NO_SIZE] : [])].join(', ')
 
 /** The models checked, in the Who toggles' order: `you, opus, No model`. */
 export const whoText = (who: readonly string[]): string =>
@@ -793,14 +798,21 @@ export function noBoardHtml(
   return `${head}<ol class="steps"><li class="step"><h3 class="step-title">Let agents use your boards</h3><p class="step-text">Turning this on writes a skill for Claude Code, Codex, Gemini CLI and other agents that read skills, so they can make and fill boards when you ask them to track work.</p>${failed}${turnOn}</li>${askStepHtml(workspace.root, true)}</ol></div>`
 }
 
+/** How many tied projects the message names before it counts the rest. */
+const TIED_NAMED = 3
+
 /** The panel on a workspace whose repo picks no project of the board: no card names it (`tied`
  * empty), or several projects name it equally often. The list waits for a pick from the menu. */
 export function noFollowHtml(repo: string | null, tied: readonly string[]): string {
-  const why =
-    tied.length > 1 && repo
-      ? `<code>${esc(repo)}</code> is named as often by ${tied.slice(0, -1).map(esc).join(', ')} and ${esc(tied[tied.length - 1])}. `
-      : ''
-  return `<div class="empty is-follow">${ICON.repo}<p class="empty-title">No project matches this workspace</p><p class="empty-sub">${why}Pick one from the menu above.</p></div>`
+  let title = 'No project matches this workspace'
+  let why = ''
+  if (tied.length > 1 && repo) {
+    title = 'Several projects match this workspace'
+    const names = tied.slice(0, TIED_NAMED).map(esc)
+    if (tied.length > TIED_NAMED) names.push(`${tied.length - TIED_NAMED} more`)
+    why = `<code>${esc(repo)}</code> is named as often by ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}. `
+  }
+  return `<div class="empty is-follow">${ICON.repo}<p class="empty-title">${title}</p><p class="empty-sub">${why}Pick one from the menu above.</p></div>`
 }
 
 /** A failed load offers a retry; a failed write keeps its draft, so its message is only dismissed. */
@@ -1461,7 +1473,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
   const status = `<div class="d-status" role="radiogroup" aria-label="Status">${s.statuses
     .map((st) => {
       const on = st === c.status
-      return `<button class="choice" type="button" role="radio" data-move="${st}" data-status="${st}" aria-checked="${on}"${writes}${on ? ' tabindex="0"' : ''}>${s.pending === 'move' && on ? spinner : statusIcon(st)}<span>${STATUS_SHORT[st]}</span></button>`
+      return `<button class="choice" type="button" role="radio" data-move="${st}" data-status="${st}" aria-checked="${on}"${writes}${on ? ' tabindex="0"' : ''}>${s.pending === 'move' && on ? spinner : statusIcon(st)}<span>${STATUS_LABEL[st]}</span></button>`
     })
     .join('')}</div>`
 
