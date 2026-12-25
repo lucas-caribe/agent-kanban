@@ -17,7 +17,8 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `src/images.ts` | Reads a note's image from the store for the pages, in parts under Orca's 1 MiB answer cap. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts`, `images.ts` (loads the open card's images), `zoom.ts` (zooming and dragging the open image) and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `tests/pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, tested by `tests/layout.test.ts`; `contrast.ts` does the same for contrast, tested by `tests/contrast.test.ts`); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `tests/frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `tests/pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, tested by `tests/layout.test.ts`; `contrast.ts` does the same for contrast, tested by `tests/contrast.test.ts`; `README.md` explains the checks); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `tests/frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
+| `docs/` | `guide.md`, using the board in Orca; `cli.md`, the CLI; `internals.md`, how the plugin works, for contributors. |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
@@ -51,28 +52,9 @@ each function is the first word after `check` in `all_checks` at the end of the 
 any other name stops the script with the list of checks. Run the full suite only when a change reworks the guide or the
 skill broadly, and never on every edit.
 
-`npm run preview` renders every page state with the real markup and stylesheet and shoots them with one Chromium
-driven by Playwright core (`PREVIEW_CHROME`, then Playwright's headless shell, then `chromium` or Chrome on PATH). It
-prints each shot's path and, indented below it, the layout problems found in that page: the page or an element
-scrolling sideways (apart from the scrollers by design listed in `scripts/preview/layout.ts`), an element reaching past
-the window's left or right edge, and a vertical scroller whose content sits unevenly between its left edge and its
-scrollbar (again apart from the scrollers by design, which scroll both ways). Below them come the contrast problems
-(`scripts/preview/contrast.ts`), in every state, the `-light` ones included. axe-core's `color-contrast` rule checks
-the text against WCAG AA (4.5:1, or 3:1 for large text): a failing element prints its ratio, the ratio it needs, its
-colours and its font, and text axe cannot measure prints `needs review` with axe's reason. Each review is settled by
-making the text measurable or by listing it with its reason in `CONTRAST_BY_DESIGN` (text checked by hand) or `COVERS`
-(elements that lie over text on purpose, such as the sidebar's sticky header and the open send menu). Icons, status
-marks, switch knobs, the dashed border of a card whose move is being saved, the ring of a pressed toggle (the sort and
-filter panel's, and a segmented control's picked option), and the focus ring need 3:1 against what they sit on (WCAG
-1.4.11, which axe does not check): a failing one prints `icon`, `status`, `switch`, `border`, `pressed` or `ring
-contrast` with its ratio and colours, and a picked option with no ring is a `pressed contrast` problem too;
-`MARKS_BY_DESIGN` lists the ones left out. Text field borders are not measured:
-each field is known by its label, placeholder, icon or button, so under WCAG 1.4.11 its border is decoration.
-Placeholders, which axe does not measure, need 3:1 against their field and print `placeholder contrast` when they fall
-short: they are the one text left lighter than 4.5:1, so that they do not read as typed text. Disabled controls are
-exempt. The light states use Orca's light theme variables, the dark ones its dark theme (`THEME` in
-`scripts/preview/pages.ts`). The last line counts the shots and those with layout or contrast
-problems, and the exit status is 1 when there is any. The optional argument keeps the states whose name contains it.
+`npm run preview` shoots every page state, many in both themes, and prints the layout and contrast problems it finds. Run it
+before calling a UI change done, and fix or explain each problem it prints. Read `scripts/preview/README.md` before UI
+work: it says what is measured, how to read the output, and where an exemption goes.
 
 `npm run store-images` redraws the store images listed in `orca-plugin.json` (`images/<name>.webp`, 1600x1000) from the
 current pages and CLI. Run it after a change to the pages or the CLI's output that the images show, and commit the

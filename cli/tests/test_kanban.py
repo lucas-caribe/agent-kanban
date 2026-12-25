@@ -128,6 +128,15 @@ class CliTest(unittest.TestCase):
     def card(self, cid):
         return json.loads(self.ok("show", cid, "--json"))
 
+    def test_set_without_a_value_says_how_to_clear_it_on_this_system(self):
+        self.ok("add", "demo", "A card", "--check", "it holds")
+        before = files_under(self.store)
+        err = self.refused("set", "demo-1", "check")
+        self.assertIn('give an empty value: ""', err)
+        self.assertEqual("""write '""' there""" in err, WINDOWS, err)
+        self.assertEqual(files_under(self.store), before)
+        self.ok("set", "demo-1", "check", "")
+
     def test_a_title_outside_ascii_reads_back_unchanged(self):
         self.assertEqual(self.ok("add", "web", TITLE), "web-1\n")
         self.assertIn(TITLE, self.ok("list"))

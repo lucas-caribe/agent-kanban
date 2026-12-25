@@ -35,13 +35,17 @@ Orca lists the access the plugin asks for and prints the command that approves i
 | Linux, macOS | Python 3, as `python3` |
 | Windows | Python 3.10 or later, as `python`, `py` or `python3` |
 
-## Agents
+## Get started
 
-Agents reach your boards through a skill that you turn on in the panel: press **Turn on** on the card it shows the first time (or on the first step of a folder with no board), or use the switch in its footer at any time. The skill is one file, written to `~/.claude/skills/agent-kanban/SKILL.md` for Claude Code (once Claude Code has run on this machine) and to `~/.agents/skills/agent-kanban/SKILL.md` for the others, and an agent uses it when you ask it to track work or name a card. Turning the switch off removes both. Send to agent starts any agent Orca has installed, and a card's Resume reopens a session of any agent Orca can resume. Send to agent and the `kanban` command work without the skill. An agent makes the board for a folder the first time you ask it to track work there. To make one yourself, run `kanban init` in the folder (the [CLI reference](docs/cli.md) shows how to call it).
+1. **Turn on the skill.** Open the Agent Kanban panel in Orca's right sidebar. Under "Let agents use your boards", press **Turn on**.
+2. **Ask an agent to track something.** In your project, say "Make cards from docs/plan.md" or "Add a card for the login bug". The agent makes the board the first time.
+3. **Look at the board.** The cards show in the panel as the agent adds them. The window icon at the top of the panel opens the board in a tab, with a column for each status.
+
+The [guide](docs/guide.md) covers the rest: sending cards to agents, following their sessions, and what the skill writes on your machine.
 
 ## Sizes
 
-Sizes are off by default. Ask an agent to turn on card sizes, or run `kanban sizes on`. From then on, agents give each card they add a size from XS to XL, and the board shows it on the card. You change a size from the Size row of a card's detail. Sizing asks a little more of agents: they read a short size guide when they add cards, and set a size on each one. `kanban sizes off` turns it off again.
+Ask an agent to turn on card sizes, and agents give each card they add a rough estimate from XS to XL. Sizes are off by default, because agents then read a short size guide and set a size on every card.
 
 ## Your data
 
@@ -49,7 +53,9 @@ Boards live in `~/.local/share/agent-kanban`, outside your repos. A repo gets on
 
 ## Learn more
 
-Agents drive the board through a bundled `kanban` command, and `kanban -h` lists everything. The [CLI reference](docs/cli.md) and [how the plugin works](docs/internals.md) go deeper.
+- [Guide](docs/guide.md): using the board in Orca.
+- [CLI reference](docs/cli.md): the `kanban` command, for your terminal and your agents.
+- [How it works](docs/internals.md): the plugin's insides, for contributors.
 
 ## Develop
 

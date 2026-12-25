@@ -125,8 +125,11 @@ def link(args, literal=()):
     """Registers the current folder as another root of an existing board, with its tab placeholder.
     literal: the words after --, taken as the name, never as --nested."""
     nested, names = split_nested(args, literal)
+    link_usage = "usage: kanban link <name> [--nested]"
+    if not names:
+        sys.exit(f"kanban: link needs a board name; nothing was changed\n{link_usage}")
     if len(names) != 1 or names[0].startswith("-"):
-        sys.exit("usage: kanban link <name> [--nested]")
+        sys.exit(link_usage)
     name = names[0]
     require_name(name)
     cwd = os.path.realpath(os.getcwd())
