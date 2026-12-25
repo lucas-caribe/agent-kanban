@@ -42,6 +42,7 @@ from kanban_cli.model import (
     phases_of,
 )
 from kanban_cli.storage import (
+    WINDOWS,
     Refused,
     read_registry,
     registered_at,
@@ -446,12 +447,18 @@ def cmd_phase(c):
 
 
 def edit_command():
-    """EDITOR as an argument list, so `code -w` runs `code` with `-w`."""
+    """EDITOR as an argument list, so `code -w` runs `code` with `-w`. On Windows a backslash is part
+    of a path, the default is Notepad, and the program is looked up by PATHEXT, since `code` there
+    is code.cmd."""
+    words = shlex.shlex(os.environ.get("EDITOR") or "", posix=True, punctuation_chars=False)
+    words.whitespace_split, words.commenters = True, ""
+    if WINDOWS:
+        words.escape = ""
     try:
-        words = shlex.split(os.environ.get("EDITOR") or "nano")
+        words = list(words) or ["notepad" if WINDOWS else "nano"]
     except ValueError as e:
         sys.exit(f"kanban: EDITOR cannot be read: {e}")
-    return words or ["nano"]
+    return [shutil.which(words[0]) or words[0], *words[1:]] if WINDOWS else words
 
 
 def cmd_edit(c):
@@ -479,7 +486,8 @@ def cmd_edit(c):
         shutil.rmtree(folder)
         return
     try:
-        with open(copy, encoding="utf-8") as f:
+        # Some Windows editors put a byte order mark first.
+        with open(copy, encoding="utf-8-sig") as f:
             edited = json.load(f)
         if not isinstance(edited, dict) or not isinstance(edited.get("cards"), list):
             raise ValueError('no "cards" list')

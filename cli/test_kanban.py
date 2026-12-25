@@ -3,7 +3,6 @@ python -I cli/test_kanban.py. Every test has its own home, store and folders, al
 
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -189,19 +188,42 @@ class CliTest(unittest.TestCase):
         self.assertIn("removed", self.ok("unlink", cwd=other))
         self.assertEqual(os.listdir(other), [])
 
-    @unittest.skipUnless(WINDOWS, "only Windows refuses to replace an open file")
-    def test_an_edit_that_cannot_be_saved_is_kept(self):
-        self.ok("add", "web", "first")
+    def editor(self, write="f.write(text)"):
+        """The words of an editor that changes "first" to "edited"."""
         script = os.path.join(self.tmp, "editor.py")
         with open(script, "w", encoding="utf-8") as f:
             f.write(
                 "import sys\n"
-                "with open(sys.argv[1], 'rb') as f: text = f.read()\n"
-                "with open(sys.argv[1], 'wb') as f: f.write(text.replace(b'first', b'edited'))\n"
+                "with open(sys.argv[-1], 'rb') as f: text = f.read()\n"
+                "text = text.replace(b'first', b'edited')\n"
+                f"with open(sys.argv[-1], 'wb') as f: {write}\n"
             )
-        # EDITOR is split as a shell line, where a backslash escapes.
-        words = [sys.executable.replace("\\", "/"), "-I", script.replace("\\", "/")]
-        self.env.update(EDITOR=shlex.join(words), TEMP=self.tmp, TMP=self.tmp)
+        self.env.update(TEMP=self.tmp, TMP=self.tmp, TMPDIR=self.tmp)
+        return [sys.executable, "-I", script]
+
+    def test_edit_takes_an_editor_with_its_path_quoted(self):
+        self.ok("add", "web", "first")
+        # Some editors start the file with a byte order mark.
+        words = self.editor(r"f.write(b'\xef\xbb\xbf' + text)")
+        self.env["EDITOR"] = " ".join(f'"{w}"' for w in words) + " --wait"
+        self.ok("edit")
+        self.assertEqual(self.card("web-1")["title"], "edited")
+
+    @unittest.skipUnless(WINDOWS, "only Windows runs a .cmd by its bare name")
+    def test_edit_finds_an_editor_that_is_a_cmd_file(self):
+        self.ok("add", "web", "first")
+        words = " ".join(f'"{w}"' for w in self.editor())
+        tools = self.folder("tools")
+        with open(os.path.join(tools, "myedit.cmd"), "w", encoding="utf-8") as f:
+            f.write(f"@{words} %*\n")
+        self.env.update(EDITOR="myedit -w", PATH=tools + os.pathsep + self.env["PATH"])
+        self.ok("edit")
+        self.assertEqual(self.card("web-1")["title"], "edited")
+
+    @unittest.skipUnless(WINDOWS, "only Windows refuses to replace an open file")
+    def test_an_edit_that_cannot_be_saved_is_kept(self):
+        self.ok("add", "web", "first")
+        self.env["EDITOR"] = " ".join(f'"{w}"' for w in self.editor())
         before = files_under(self.store)
         let_go = self.hold(self.board)
         err = self.refused("edit")
