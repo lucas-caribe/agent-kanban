@@ -238,7 +238,7 @@ const codeCard: Card = {
   notes: [
     {
       at: '2026-12-10 11:18',
-      text: 'Run it with:\n\n```\nnpm run test -- --reporter=spec --timeout=30000 --bail --retries=3 ui/find.test.ts\n```',
+      text: 'Run it with:\n\n```\nnpm run test -- --reporter=spec --timeout=30000 --bail --retries=3 ui/tests/find.test.ts\n```',
     },
   ],
 }

@@ -4,7 +4,7 @@
 // picked option), focus rings) and placeholders, which axe does not check, are measured by
 // `collectMarks`. Both run inside a page and return plain data; `contrastProblems` and
 // `markProblems` turn it into one text line per problem, so the rules are tested on hand-made data
-// (contrast.test.ts).
+// (tests/contrast.test.ts).
 
 /** Text that axe cannot measure (it reports it as "needs review") and whose contrast was checked by
  * hand. An element that matches a selector, or sits inside one, is left out of the review lines. */

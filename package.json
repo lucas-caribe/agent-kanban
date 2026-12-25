@@ -26,7 +26,7 @@
     "format:check": "prettier --check . && ruff format --check",
     "types": "tsc --noEmit",
     "shellcheck": "shellcheck -x scripts/*.sh",
-    "test:cli": "python3 -I cli/test_kanban.py",
+    "test:cli": "python3 -I cli/tests/test_kanban.py",
     "test": "\"${ORCA_CLI:-$HOME/.config/orca/linux-orca-cli-shim/orca}\" plugin test ."
   },
   "lint-staged": {
@@ -35,7 +35,7 @@
       "prettier --write"
     ],
     "*.{css,html,json,mjs}": "prettier --write",
-    "cli/{kanban,test_kanban.py,kanban_cli/**/*.py}": [
+    "cli/{kanban,tests/test_kanban.py,kanban_cli/**/*.py}": [
       "ruff check --fix",
       "ruff format"
     ],
