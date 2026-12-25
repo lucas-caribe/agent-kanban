@@ -25,16 +25,6 @@ export const STATUS_LABEL: Record<Status, string> = {
   archived: 'Archived',
 }
 
-/** Short names for the detail's status control, where six choices share a narrow row. */
-export const STATUS_SHORT: Record<Status, string> = {
-  pending: 'Pending',
-  progress: 'Progress',
-  review: 'Review',
-  blocked: 'Blocked',
-  done: 'Done',
-  archived: 'Archived',
-}
-
 /** Done and archived are long; a group or column shows this many until "show all". */
 export const DONE_LIMIT = 20
 

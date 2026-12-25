@@ -1412,6 +1412,8 @@ html:has(.surface-sidebar #list-view[hidden]) {
 
 .empty-sub {
   max-width: 240px;
+  /* A project or repo name longer than the line breaks inside it. */
+  overflow-wrap: anywhere;
   font-size: 12px;
 }
 
@@ -1826,8 +1828,22 @@ html:has(.surface-sidebar #list-view[hidden]) {
   opacity: 0.5;
 }
 
+/* In a sidebar too narrow for "In progress" at three a row, two a row. */
+@media (max-width: 319px) {
+  .d-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .pane .d-status {
   grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* In a tab too narrow for "In progress" at six a row, three a row. */
+@media (max-width: 559px) {
+  .pane .d-status {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .pane .choice {
@@ -2492,6 +2508,7 @@ button.dep:hover {
 /* A row under the list: a muted label and a segmented control (Open in: Chat | Terminal). */
 .menu-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -2523,6 +2540,7 @@ button.dep:hover {
 
 .menu-seg-opt {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
   height: 22px;

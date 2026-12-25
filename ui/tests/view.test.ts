@@ -41,7 +41,7 @@ import {
   titleHtml,
   type DetailState,
 } from '../view'
-import { chooseFooter, footerKey, menuListHtml, itemsOf } from '../menu'
+import { chooseFooter, footerKey, menuFooterHtml, menuListHtml, itemsOf } from '../menu'
 import { markdownCache } from '../markdown'
 
 const card = (id: string, status: Status, extra: Partial<Card> = {}): Card => ({
@@ -736,6 +736,10 @@ test('the panel with no project for its workspace says why and points at the pic
   assert.ok(!none.includes('projects'))
   assert.ok(!none.includes('<button'))
   const tie = noFollowHtml('shared<x>', ['orca', 'pantry', 'web'])
+  assert.match(tie, /<p class="empty-title">Several projects match this workspace<\/p>/)
+  const many = noFollowHtml('shared', ['api', 'cli', 'orca', 'pantry', 'web'])
+  assert.match(many, /is named as often by api, cli, orca and 2 more\. Pick one/)
+  assert.ok(!many.includes('pantry'))
   assert.match(
     tie,
     /<code>shared&lt;x&gt;<\/code> is named as often by orca, pantry and web\. Pick one from the menu above\./,
@@ -1216,15 +1220,34 @@ test('the card menu footer is the size, one pressed, set from any item', () => {
   assert.equal(f.forItems, undefined)
   assert.deepEqual(
     f.options.map((o) => o.label),
-    ['XS', 'S', 'M', 'L', 'XL'],
+    ['XS', 'S', 'M', 'L', 'XL', 'No size'],
   )
   assert.equal(f.value, 'L')
   assert.equal(footerKey(f, 'move:pending', 'ArrowRight'), 'XL')
   assert.equal(chooseFooter(f, 'S'), 'Size S')
   assert.equal(chooseFooter(f, 'huge'), null)
-  assert.deepEqual(set, ['S'])
-  // No option is pressed for a card without a size.
-  assert.equal(cardSizeFooter({}, () => {}).value, '')
+  assert.equal(chooseFooter(f, ''), 'No size')
+  assert.deepEqual(set, ['S', ''])
+  assert.equal(
+    footerKey(
+      cardSizeFooter({ size: 'XL' }, () => {}),
+      undefined,
+      'ArrowRight',
+    ),
+    '',
+  )
+  // No size is pressed for a card without a size, and Left steps back to XL.
+  const none = cardSizeFooter({}, () => {})
+  assert.match(menuFooterHtml(none), /data-foot="" aria-pressed="true">No size</)
+  assert.equal(footerKey(none, undefined, 'ArrowLeft'), 'XL')
+  assert.equal(footerKey(none, undefined, 'ArrowRight'), '')
+})
+
+test('the status picker names each status as the rest of the panel does', () => {
+  const c = card('board-1', 'progress')
+  const h = detailHtml([c], c, detail)
+  for (const name of ['In progress', 'In review'])
+    assert.ok(h.includes(`<span>${name}</span></button>`), name)
 })
 
 // Sort and filter.
