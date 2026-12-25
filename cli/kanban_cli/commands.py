@@ -467,10 +467,14 @@ def on_path(program):
     have put a program of its own: only the folders on PATH count here."""
     if os.path.dirname(program):
         return program
-    for folder in os.get_exec_path():
-        found = os.path.isabs(folder) and shutil.which(os.path.join(folder, program))
-        if found:
-            return found
+    known = [e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
+    # A file with no extension, such as the shell script beside code.cmd, is no program here.
+    ends = [""] if os.path.splitext(program)[1].lower() in known else known
+    for folder in filter(os.path.isabs, os.get_exec_path()):
+        for end in ends:
+            path = os.path.join(folder, program + end)
+            if os.path.isfile(path):
+                return path
     sys.exit(f"kanban: cannot run the editor: no {program} on PATH")
 
 

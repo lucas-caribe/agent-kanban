@@ -84,7 +84,7 @@ for `cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks 
 
 CI runs `npm run check` and `orca plugin validate .` against Orca's desktop package on pull requests and on
 pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. The same workflow runs
-`cli/test_kanban.py` on Windows, where Orca's test runner is not available. CodeQL, release-please
+`cli/test_kanban.py` on Windows, on Python 3.10 and 3.12, where Orca's test runner is not available. CodeQL, release-please
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
 The review (`.github/workflows/review.yml`) runs Claude Code's GitHub Action with Opus on each pull request that is not

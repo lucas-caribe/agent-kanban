@@ -216,6 +216,9 @@ class CliTest(unittest.TestCase):
         tools = self.folder("tools")
         with open(os.path.join(tools, "myedit.cmd"), "w", encoding="utf-8") as f:
             f.write(f"@{words} %*\n")
+        # As VS Code has it: a shell script of the same name beside the .cmd.
+        with open(os.path.join(tools, "myedit"), "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n")
         self.env.update(EDITOR="myedit -w", PATH=tools + os.pathsep + self.env["PATH"])
         self.ok("edit")
         self.assertEqual(self.card("web-1")["title"], "edited")
