@@ -1487,6 +1487,16 @@ export function renderPages(cssUrl: string): Page[] {
         sidebar({ detail: d(cards[1]) }),
       ),
     ),
+    // The same in a narrow kanban tab: one row of six at 560px, two of three below.
+    ...[560, 480, 360].map((width) =>
+      page(
+        `tab-detail-width-${width}`,
+        width,
+        700,
+        'role="radiogroup" aria-label="Status"',
+        tab({ open: 'web-2', detail: d(cards[1], { surface: 'tab' }) }),
+      ),
+    ),
     // Sidebar list and search.
     page('sidebar-list', 360, 900, 'class="group', sidebar({})),
     page('sidebar-done', 360, 700, 'data-status="done"', sidebar({ tab: 'done' })),

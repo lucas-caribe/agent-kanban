@@ -1839,6 +1839,13 @@ html:has(.surface-sidebar #list-view[hidden]) {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+/* In a tab too narrow for "In progress" at six a row, three a row. */
+@media (max-width: 559px) {
+  .pane .d-status {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .pane .choice {
   flex-direction: column;
   gap: 4px;
