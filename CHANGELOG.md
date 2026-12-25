@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.14.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.14.0...v0.14.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* Explain mistyped commands ([#138](https://github.com/lucas-caribe/agent-kanban/issues/138)) ([3f2840d](https://github.com/lucas-caribe/agent-kanban/commit/3f2840dde60efab42643c548ec1900f7fdc2668e))
+* Give agents a working command on Windows ([#135](https://github.com/lucas-caribe/agent-kanban/issues/135)) ([24a0a22](https://github.com/lucas-caribe/agent-kanban/commit/24a0a22ef2745c9500898b19b41ad93ab1d08614))
+* Run the kanban CLI on Windows ([#133](https://github.com/lucas-caribe/agent-kanban/issues/133)) ([457316c](https://github.com/lucas-caribe/agent-kanban/commit/457316c243c2d4094576e9e2b52ee188d7dd3725))
+* Use one name per status and explain a project tie ([#140](https://github.com/lucas-caribe/agent-kanban/issues/140)) ([4cdacba](https://github.com/lucas-caribe/agent-kanban/commit/4cdacba6fd930a54daccdbd758aeaac7851dc586))
+
 ## [0.14.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.13.0...v0.14.0) (2026-12-22)
 
 
