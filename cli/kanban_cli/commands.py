@@ -428,8 +428,8 @@ def cmd_set(c):
 
 
 PHASE_USAGE = "usage: kanban phase <project> [add <name> | rename <p> <name> | current <p>]"
-# What each phase subcommand is missing when it has too few words.
-PHASE_NEEDS = {"add": "a name", "rename": "a phase and its new name", "current": "a phase"}
+# The words each phase subcommand takes.
+PHASE_NEEDS = {"add": ("a name",), "rename": ("a phase", "a new name"), "current": ("a phase",)}
 
 
 def phase_list(board, project):
@@ -479,9 +479,8 @@ def phase_cmd(board, args):
     elif sub == "current" and rest:
         ph["current"] = phase_of(data, project, " ".join(rest))
     elif sub in PHASE_NEEDS:
-        sys.exit(
-            f"kanban: phase {sub} needs {PHASE_NEEDS[sub]}; nothing was changed\n{PHASE_USAGE}"
-        )
+        missing = " and ".join(PHASE_NEEDS[sub][len(rest) :])
+        sys.exit(f"kanban: phase {sub} needs {missing}; nothing was changed\n{PHASE_USAGE}")
     else:
         sys.exit(PHASE_USAGE)
     return True
