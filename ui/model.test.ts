@@ -255,8 +255,11 @@ test('a tab placeholder names its root only as an absolute path in JSON', () => 
     rootOfPlaceholder('{\n  "root": "/home/me/projects",\n  "about": "x"\n}\n'),
     '/home/me/projects',
   )
+  for (const root of ['C:\\Users\\me\\app', 'd:/app', '\\\\server\\share\\app'])
+    assert.equal(rootOfPlaceholder(JSON.stringify({ root })), root)
   for (const text of [
     '',
+    '{"root": "C:app"}',
     '# Opens in the Agent Kanban tab',
     '{"root": "relative"}',
     '{"root": 3}',

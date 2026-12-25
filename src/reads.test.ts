@@ -2,7 +2,6 @@
 // agent list only when the send menu opens or a send happens.
 import './testenv'
 import {
-  chmodSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { writePython } from './testenv'
+import { exe, writeProgram, writePython } from './testenv'
 import * as main from './worker'
 
 const STUBS = mkdtempSync(join(tmpdir(), 'kanban-reads-stub-'))
@@ -50,11 +49,15 @@ test('a kanban board change costs one CLI list for the panel and the tab togethe
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'reads-d-')))
   const runs = join(STUBS, 'kanban-runs')
   const cli = join(STUBS, 'kanban')
-  writeFileSync(
+  writeProgram(
     cli,
-    `#!/bin/sh\nif [ "$1" = list ]; then echo list >> ${runs}; sleep 0.2; echo '{"updated":"u","cards":[{"id":"a-1"}]}'; else echo '{"id":"a-1"}'; fi\n`,
+    `#!/usr/bin/env node
+if (process.argv[2] === 'list') {
+  require('fs').appendFileSync(${JSON.stringify(runs)}, 'list\\n')
+  setTimeout(() => console.log('{"updated":"u","cards":[{"id":"a-1"}]}'), 200)
+} else console.log('{"id":"a-1"}')
+`,
   )
-  chmodSync(cli, 0o755)
   writeFileSync(join(STORE, 'registry.json'), JSON.stringify({ [dir]: 'reads-d' }))
   const file = join(STORE, 'reads-d.json')
   writeFileSync(file, '{}')
@@ -87,7 +90,14 @@ test('a kanban board change costs one CLI list for the panel and the tab togethe
   assert.notEqual(c.mtime, a.mtime)
   assert.equal(d.mtime, c.mtime)
   // A failed read is not kept.
-  writeFileSync(cli, `#!/bin/sh\necho list >> ${runs}; echo broken >&2; exit 1\n`)
+  writeProgram(
+    cli,
+    `#!/usr/bin/env node
+require('fs').appendFileSync(${JSON.stringify(runs)}, 'list\\n')
+console.error('broken')
+process.exit(1)
+`,
+  )
   later(file, 20)
   await assert.rejects(() => worker.request('kanban.list'))
   await assert.rejects(() => worker.request('kanban.list'))
@@ -99,20 +109,22 @@ test('a kanban board change costs one CLI list for the panel and the tab togethe
 test("Orca's agent list runs when the send menu opens and when a send is checked, never to show the button or open a card", async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'reads-s-')))
   const cli = join(STUBS, 'kanban-s')
-  writeFileSync(
+  writeProgram(
     cli,
-    `#!/bin/sh\nif [ "$1" = list ]; then echo '{"updated":"u","cards":[{"id":"s-1"}]}'; else echo '{"id":"s-1","title":"T","status":"pending"}'; fi\n`,
+    `#!/usr/bin/env node\nconsole.log(process.argv[2] === 'list' ? '{"updated":"u","cards":[{"id":"s-1"}]}' : '{"id":"s-1","title":"T","status":"pending"}')\n`,
   )
-  chmodSync(cli, 0o755)
   writeFileSync(join(STORE, 'registry.json'), JSON.stringify({ [dir]: 'reads-s' }))
   writeFileSync(join(STORE, 'reads-s.json'), '{}')
   const lists = join(STUBS, 'orca-lists')
-  const orca = join(STUBS, 'orca')
-  writeFileSync(
+  const orca = join(STUBS, exe('orca'))
+  writeProgram(
     orca,
-    `#!/bin/sh\nif [ "$1 $2" = "agent installed" ]; then echo '{"ok":true,"result":{"agents":[{"id":"claude","name":"Claude","default":true}]}}'; exit; fi\nif [ "$1 $2" = "agent list" ]; then echo "$1 $2" >> ${lists}; fi\necho '{"ok":true,"result":{"agents":[],"truncated":false}}'\n`,
+    `#!/usr/bin/env node
+const what = process.argv.slice(2, 4).join(' ')
+if (what === 'agent list') require('fs').appendFileSync(${JSON.stringify(lists)}, what + '\\n')
+console.log(what === 'agent installed' ? '{"ok":true,"result":{"agents":[{"id":"claude","name":"Claude","default":true}]}}' : '{"ok":true,"result":{"agents":[],"truncated":false}}')
+`,
   )
-  chmodSync(orca, 0o755)
   const worker = await mountWorker(
     {
       ...main,

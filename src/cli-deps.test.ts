@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
+import { command, isolatedEnv, rawBoardFile, readBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -21,7 +21,7 @@ function boardOf(cards: object[] = []) {
   const run = (...args: string[]): { out: string; err: string; code: number } => {
     try {
       return {
-        out: execFileSync(CLI, args, {
+        out: execFileSync(...command(CLI, args), {
           cwd: dir,
           env: isolatedEnv({ KANBAN_FILE: file }),
           encoding: 'utf8',

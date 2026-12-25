@@ -594,11 +594,14 @@ export const rememberPhase = (
   choice: PhaseChoice,
 ): PhaseChoices => ({ ...choices, [board]: choice })
 
+/** An absolute path: `/...`, or on Windows `C:\...`, `C:/...` or a share's `\\server\...`. */
+const ABSOLUTE = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
+
 /** The root a tab placeholder names (`{ "root": "/abs/path" }`), or undefined for any other text. */
 export function rootOfPlaceholder(text: string): string | undefined {
   try {
     const root = JSON.parse(text)?.root
-    return typeof root === 'string' && root.startsWith('/') ? root : undefined
+    return typeof root === 'string' && ABSOLUTE.test(root) ? root : undefined
   } catch {
     return undefined
   }

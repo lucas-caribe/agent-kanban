@@ -43,7 +43,9 @@ directory. Every edit goes through this command; notes append, never replace.
                                          Orca session on the card; --progress <status> also moves the
                                          card to progress while it still has that status, one of
                                          pending, blocked or review (alone, it only moves it)
-  kanban edit                            open the whole board, both files as one, in $EDITOR
+  kanban edit                            open the whole board, both files as one, in $VISUAL or
+                                         $EDITOR, else the first of editor, nano, vi, edit and
+                                         notepad on PATH
   kanban where                           the registered folder, the board's name and its file
   kanban prime [cards|phases]            the guide for agents: what the board is, when to use it and
                                          how to work a card. Its parts, each printed alone: cards (how

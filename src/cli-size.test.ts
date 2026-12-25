@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, readBoardFile, rawBoardFile } from './testenv'
+import { command, isolatedEnv, rawBoardFile, readBoardFile } from './testenv'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -24,7 +24,7 @@ function boardOf(cards: object[] = []) {
   const file = join(dir, 'b.json')
   writeFileSync(file, JSON.stringify({ updated: null, cards }))
   const runWith = (env: Record<string, string>, ...args: string[]) => {
-    const r = spawnSync(CLI, args, {
+    const r = spawnSync(...command(CLI, args), {
       cwd: dir,
       env: isolatedEnv({ KANBAN_HOME: home, KANBAN_FILE: file, ...env }),
       encoding: 'utf8',
@@ -208,7 +208,7 @@ function twoBoards() {
   mkdirSync(dirs.b)
   const store = join(home, 'store')
   const run = (cwd: string, ...args: string[]) => {
-    const r = spawnSync(CLI, args, {
+    const r = spawnSync(...command(CLI, args), {
       cwd,
       env: isolatedEnv({ KANBAN_HOME: store, KANBAN_FILE: undefined }),
       encoding: 'utf8',

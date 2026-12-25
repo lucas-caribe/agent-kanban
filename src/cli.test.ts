@@ -19,10 +19,22 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { test } from 'node:test'
 import { assert } from 'orca/testing'
-import { isolatedEnv, TEST_HOME, readBoardFile, rawBoardFile } from './testenv'
+import {
+  command,
+  exe,
+  isolatedEnv,
+  putLauncher,
+  PYTHON,
+  rawBoardFile,
+  readBoardFile,
+  TEST_HOME,
+  WINDOWS,
+  writeProgram,
+} from './testenv'
+import { windowsCommand } from './send'
 import { findCli } from './worker'
 
 const CLI = findCli()
@@ -39,7 +51,7 @@ function kanban(
   const env = isolatedEnv({ KANBAN_HOME: home, KANBAN_FILE: file, ...extra })
   try {
     return {
-      out: execFileSync(CLI, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }),
+      out: execFileSync(...command(CLI, args), { cwd, env, encoding: 'utf8', stdio: 'pipe' }),
       err: '',
       code: 0,
     }
@@ -72,7 +84,7 @@ test(
     assert.deepEqual(made.out.split('\n').filter(Boolean), [
       board,
       `kanban: registered ${root} as projects`,
-      `kanban: the Orca tab opens .agent-kanban/Agent Kanban, kept out of git by its folder's .gitignore`,
+      `kanban: the Orca tab opens ${join('.agent-kanban', 'Agent Kanban')}, kept out of git by its folder's .gitignore`,
     ])
     assert.deepEqual(JSON.parse(readFileSync(join(home, 'registry.json'), 'utf8')), {
       [root]: 'projects',
@@ -212,7 +224,7 @@ test(
     writeFileSync(placeholder, '{"root": "/elsewhere"}')
     const again = kanban(home, root, ['init'])
     assert.equal(again.code, 0, again.err)
-    assert.match(again.out, /wrote the tab placeholder .agent-kanban\/Agent Kanban again/)
+    assert.match(again.out, /wrote the tab placeholder .agent-kanban[\\/]Agent Kanban again/)
     assert.equal(JSON.parse(readFileSync(placeholder, 'utf8')).root, root)
     // Nothing to repair: refused as before, and another name is refused too.
     assert.match(kanban(home, root, ['init']).err, /already registered, with the board projects/)
@@ -481,7 +493,7 @@ test(
     assert.equal(made.code, 0, made.err)
     assert.deepEqual(made.out.split('\n').filter(Boolean), [
       `kanban: linked ${repo} to the board projects (also at ${root})`,
-      `kanban: the Orca tab opens .agent-kanban/Agent Kanban, kept out of git by its folder's .gitignore`,
+      `kanban: the Orca tab opens ${join('.agent-kanban', 'Agent Kanban')}, kept out of git by its folder's .gitignore`,
     ])
     assert.deepEqual(JSON.parse(readFileSync(join(home, 'registry.json'), 'utf8')), {
       [repo]: 'projects',
@@ -676,7 +688,7 @@ function kanbanBoth(
   args: string[],
   file?: string,
 ): { out: string; err: string; code: number } {
-  const r = spawnSync(CLI, args, {
+  const r = spawnSync(...command(CLI, args), {
     cwd,
     env: isolatedEnv({ KANBAN_HOME: home, KANBAN_FILE: file }),
     encoding: 'utf8',
@@ -695,17 +707,17 @@ test(
     // No launcher yet: the commands name this CLI, with the store.
     let out = kanban(home, root, ['prime'])
     assert.equal(out.code, 0, out.err)
-    const own = `KANBAN_HOME=${home} ${tilde(realpathSync(CLI))}`
+    const own = WINDOWS
+      ? windowsCommand(PYTHON, realpathSync(CLI))
+      : `KANBAN_HOME=${home} ${tilde(realpathSync(CLI))}`
     assert.match(out.out, /^Agent Kanban: how to keep the user's task board\n/)
     assert.ok(out.out.includes(`${own} show <id>`))
     assert.match(out.out, /\n\nHere \(.+\): no board yet\.\n$/)
     assert.ok(!existsSync(join(home, 'registry.json')), 'prime registers nothing')
     // With the launcher in the store, every command names it, and only it.
-    mkdirSync(join(home, 'bin'), { recursive: true })
-    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
+    const launcher = putLauncher(home)
     assert.equal(kanban(home, root, ['init']).code, 0)
     out = kanban(home, root, ['prime'])
-    const launcher = join(home, 'bin', 'kanban')
     const text = flat(out.out)
     for (const cmd of [
       'where',
@@ -805,10 +817,8 @@ test(
   { skip },
   () => {
     const { home, root } = tree()
-    mkdirSync(join(home, 'bin'), { recursive: true })
-    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
+    const launcher = putLauncher(home)
     assert.equal(kanban(home, root, ['init']).code, 0)
-    const launcher = join(home, 'bin', 'kanban')
     const here = `Here (${root}): board projects, registered at ${root}.`
 
     const cards = kanban(home, root, ['prime', 'cards'])
@@ -917,10 +927,8 @@ test(
   { skip },
   () => {
     const { home, root, top } = tree()
-    mkdirSync(join(home, 'bin'), { recursive: true })
-    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
+    const launcher = putLauncher(home)
     assert.equal(kanban(home, root, ['init']).code, 0)
-    const launcher = join(home, 'bin', 'kanban')
     const warning = (id: string, cli: string) =>
       `kanban: ${id} has no model; set one with ${cli} set ${id} model <model> (${launcher} prime cards says who each model is for)\n`
 
@@ -960,9 +968,8 @@ test(
     const { home, root, top } = tree()
     assert.equal(kanban(home, root, ['init']).code, 0)
     assert.equal(kanban(home, root, ['add', 'orca', 'One']).code, 0)
-    mkdirSync(join(home, 'bin'))
-    writeFileSync(join(home, 'bin', 'kanban'), '#!/bin/sh\n')
-    const L = `${join(home, 'bin', 'kanban')} --board projects`
+    const launcher = putLauncher(home)
+    const L = `${launcher} --board projects`
     const out = kanban(home, top, ['--board', 'projects', 'show', 'orca-1'])
       .out.trimEnd()
       .split('\n')
@@ -976,7 +983,7 @@ test(
     writeFileSync(`${loose}.archive`, readFileSync(join(home, 'projects.json.archive')))
     assert.match(
       kanban(home, top, ['show', 'orca-1'], loose).out,
-      new RegExp(`\\nUpdate it with ${join(home, 'bin', 'kanban')} move orca-1 <status>, `),
+      new RegExp(`\\nUpdate it with ${launcher} move orca-1 <status>, `),
     )
     // --json stays the card alone.
     assert.equal(JSON.parse(kanban(home, root, ['show', 'orca-1', '--json']).out).id, 'orca-1')
@@ -1044,13 +1051,18 @@ test(
       [...b, 'where'],
       ['prime'],
     ]) {
-      const out = execFileSync(CLI, args, { cwd: here, env, encoding: 'utf8', stdio: 'pipe' })
+      const out = execFileSync(...command(CLI, args), {
+        cwd: here,
+        env,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      })
       assert.ok(out.length > 0)
       assert.ok(!out.includes('PLANTED TEXT'), args.join(' '))
     }
     // From the folder the board is registered for, the output is the real one.
     assert.equal(
-      execFileSync(CLI, ['list'], { cwd: root, env, encoding: 'utf8', stdio: 'pipe' }),
+      execFileSync(...command(CLI, ['list']), { cwd: root, env, encoding: 'utf8', stdio: 'pipe' }),
       real.out,
     )
     assert.ok(!existsSync(join(here, 'PLANTED')), 'a module in the working folder was imported')
@@ -1079,7 +1091,7 @@ test(
       `sys.path.append(${JSON.stringify(later)})\n` +
       `sys.argv = [${JSON.stringify(CLI)}, 'where']\n` +
       `runpy.run_path(${JSON.stringify(CLI)}, run_name='__main__')\n`
-    const out = execFileSync('python3', ['-I', '-c', harness], {
+    const out = execFileSync(PYTHON, ['-I', '-c', harness], {
       cwd: root,
       env: isolatedEnv({ KANBAN_HOME: home }),
       encoding: 'utf8',
@@ -1114,7 +1126,7 @@ test('a plugin folder without the kanban_cli package says so and exits 1', { ski
   writeFileSync(copy, readFileSync(CLI))
   chmodSync(copy, 0o755)
   try {
-    execFileSync(copy, ['where'], {
+    execFileSync(...command(copy, ['where']), {
       cwd: root,
       env: isolatedEnv({ KANBAN_HOME: home }),
       encoding: 'utf8',
@@ -1138,11 +1150,11 @@ test(
     const copy = join(top, 'plugin copy', 'cli')
     cpSync(dirname(CLI), copy, {
       recursive: true,
-      filter: (src) => !src.split('/').includes('__pycache__'),
+      filter: (src) => !src.split(sep).includes('__pycache__'),
     })
     const texts = join(realpathSync(copy), 'kanban_cli', 'texts')
     const run = (...args: string[]) => {
-      const r = spawnSync(join(copy, 'kanban'), args, {
+      const r = spawnSync(...command(join(copy, 'kanban'), args), {
         cwd: root,
         env: isolatedEnv({ KANBAN_HOME: home }),
         encoding: 'utf8',
@@ -1200,22 +1212,28 @@ test(
   },
 )
 
-/** An editor script: it records its arguments, then runs `body` (sh) with the file as "$last". */
+/** An editor that records its arguments, then runs `body` (JavaScript) with the file as `last`, and
+ * `read()` and `write(text)` for what it holds. */
 function editorScript(top: string, body: string): string {
-  const file = join(top, 'editor.sh')
-  writeFileSync(
-    file,
-    `#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' "$@" > "$(dirname "$0")/editor-args"\n${body}\n`,
+  const args = JSON.stringify(join(top, 'editor-args'))
+  return writeProgram(
+    join(top, exe('editor')),
+    `#!/usr/bin/env node
+const fs = require('fs')
+const last = process.argv.at(-1)
+const read = () => fs.readFileSync(last, 'utf8')
+const write = (text) => fs.writeFileSync(last, text)
+fs.writeFileSync(${args}, process.argv.slice(2).join('\\n'))
+${body}
+`,
   )
-  chmodSync(file, 0o755)
-  return file
 }
 
 test('edit runs an EDITOR that has arguments and saves the edit', { skip }, () => {
   const { top, home, root } = tree()
   assert.equal(kanban(home, root, ['init']).code, 0)
   assert.equal(kanban(home, root, ['add', 'orca', 'Original']).code, 0)
-  const editor = editorScript(top, `sed -i 's/Original/Edited/' "$last"`)
+  const editor = editorScript(top, `write(read().replace('Original', 'Edited'))`)
   const r = kanban(home, root, ['edit'], undefined, { EDITOR: `${editor} --wait` })
   assert.equal(r.code, 0, r.err)
   const args = readFileSync(join(top, 'editor-args'), 'utf8').split('\n')
@@ -1231,11 +1249,12 @@ test(
     const { top, home, root } = tree()
     assert.equal(kanban(home, root, ['init']).code, 0)
     assert.equal(kanban(home, root, ['add', 'orca', 'Original']).code, 0)
-    const cli = realpathSync(CLI)
+    const [program, add] = command(CLI, ['add', 'orca', 'Agent', '--model', 'main'])
     // While the editor is open an agent adds a card, as kanban add does.
     const editor = editorScript(
       top,
-      `sed -i 's/Original/Edited/' "$last"\n'${cli}' add orca Agent --model main > /dev/null`,
+      `write(read().replace('Original', 'Edited'))
+require('child_process').execFileSync(${JSON.stringify(program)}, ${JSON.stringify(add)})`,
     )
     const r = kanban(home, root, ['edit'], undefined, { EDITOR: editor })
     assert.equal(r.code, 1)
@@ -1264,11 +1283,11 @@ test(
     const before = rawBoardFile(board)
     const run = (body: string) =>
       kanban(home, root, ['edit'], undefined, { EDITOR: editorScript(top, body) })
-    assert.equal(run('true').code, 0)
-    const failed = run('echo x >> "$last"; exit 3')
+    assert.equal(run('').code, 0)
+    const failed = run("write(read() + 'x'); process.exit(3)")
     assert.equal(failed.code, 1)
     assert.match(failed.err, /the editor exited with 3; the board is unchanged/)
-    const broken = run('echo "{" > "$last"')
+    const broken = run("write('{')")
     assert.equal(broken.code, 1)
     assert.match(broken.err, /the edited board is not valid/)
     assert.equal(rawBoardFile(board), before)
@@ -1279,7 +1298,7 @@ test(
 
 test(
   'the commands agents are told to run quote a store or CLI path with spaces, and keep ~ for the shell',
-  { skip },
+  { skip: skip || (WINDOWS && 'POSIX quoting; cli/test_kanban.py has the Windows rule') },
   () => {
     const { top, root } = tree()
     // No launcher: KANBAN_HOME and this CLI, quoted.
@@ -1342,7 +1361,7 @@ test(
   async () => {
     const { home, root } = tree()
     assert.equal(kanban(home, root, ['init']).code, 0)
-    const child = spawn(CLI, ['-h'], {
+    const child = spawn(...command(CLI, ['-h']), {
       cwd: root,
       env: isolatedEnv({ KANBAN_HOME: home }),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -1368,7 +1387,7 @@ test(
     unlinkSync(join(home, 'projects.json'))
     rmSync(join(root, '.agent-kanban'), { recursive: true })
     symlinkSync(root, join(root, '.agent-kanban'))
-    const child = spawn(CLI, ['init'], {
+    const child = spawn(...command(CLI, ['init']), {
       cwd: root,
       env: isolatedEnv({ KANBAN_HOME: home }),
       stdio: ['ignore', 'pipe', 'pipe'],

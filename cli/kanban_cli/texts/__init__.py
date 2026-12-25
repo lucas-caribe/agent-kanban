@@ -4,10 +4,12 @@ for agents) and one file per part of the guide (cards.txt, phases.txt) and sizes
 text on sizes, added to the cards part on a board whose sizes are on."""
 
 import os
+import re
 import shlex
 import sys
 
-from kanban_cli.storage import read_registry, roots_of, store, valid_name
+from kanban_cli.programs import python_name
+from kanban_cli.storage import WINDOWS, read_registry, roots_of, store, valid_name
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 # The cli folder's own `kanban`, the command to name while the store has no launcher.
@@ -57,10 +59,31 @@ def shell_word(path):
     return "~/" + shlex.quote(text[2:]) if text.startswith("~/") else shlex.quote(text)
 
 
+def windows_command(python, path):
+    """The command that runs path under python as PowerShell, CMD and Git Bash all read it: forward
+    slashes, and double quotes when it has a space. A path with any other character could be split or
+    run by one of them, so then it is the CLI's plain name, as in the help. (windowsCommand in
+    src/send.ts has the same rule.)"""
+    path = path.replace("\\", "/")
+    plain = all(c.isalpha() or c.isdecimal() or c in " ._/+@:-" for c in path)
+    if not plain or not re.match("[A-Za-z]:/|//", path):
+        return "kanban"
+    return f'{python} -I "{path}"' if " " in path else f"{python} -I {path}"
+
+
+def windows_cli():
+    """agent_cli() on Windows. The launcher holds the store it was written for; without one,
+    KANBAN_HOME is already set in the shell that runs this."""
+    launcher = os.path.join(store(), "bin", "kanban.py")
+    return windows_command(python_name(launcher), launcher if os.path.isfile(launcher) else ENTRY)
+
+
 def agent_cli():
-    """The command agents run: the launcher Agent Kanban writes in the store (<store>/bin/kanban),
-    which follows the plugin wherever it is loaded from; the cli folder's own kanban while there is
-    none."""
+    """The command agents run: the launcher Agent Kanban writes in the store (<store>/bin/kanban,
+    on Windows kanban.py), which follows the plugin wherever it is loaded from; the cli folder's own
+    kanban while there is none."""
+    if WINDOWS:
+        return windows_cli()
     launcher = os.path.join(store(), "bin", "kanban")
     if os.path.isfile(launcher):
         return shell_word(launcher)

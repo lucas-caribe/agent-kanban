@@ -1,5 +1,5 @@
 // How agents find the boards with no setup: a fixed launcher for the kanban CLI in the store
-// (`<store>/bin/kanban`), and a user-level skill that sends an agent to `kanban prime`, in Claude
+// (`<store>/bin/kanban`, on Windows `<store>/bin/kanban.py`), and a user-level skill that sends an agent to `kanban prime`, in Claude
 // Code's skills folder (`~/.claude/skills/agent-kanban/SKILL.md`) and in the one most other agents
 // read (`~/.agents/skills/agent-kanban/SKILL.md`). The worker writes them when it starts (src/worker.ts).
 // Only Node's own modules here, so a script can load this file outside Orca.
@@ -20,7 +20,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 
 /** The launcher: the one path agents and prompts name, whichever folder the plugin is loaded from. */
-export const launcherPath = (store: string): string => join(store, 'bin', 'kanban')
+export const launcherPath = (store: string, platform: string = process.platform): string =>
+  join(store, 'bin', platform === 'win32' ? 'kanban.py' : 'kanban')
 
 /** A word the shell takes as it is. */
 const quoted = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
@@ -48,6 +49,34 @@ export function launcherText(cli: string, store?: string): string {
   return lines.join('\n')
 }
 
+/** The launcher's text on Windows: a Python file, run as `<python> -I <launcher>`. It runs `cli` in the
+ * same process, so every argument, isolated mode and the exit code stay as they are, or says the CLI is
+ * missing and exits 1. The CLI reads PYTHON to name the same command (cli/kanban_cli/texts). A JSON
+ * string is a Python string literal of the same text. */
+export function pythonLauncherText(cli: string, python: string, store?: string): string {
+  return [
+    '# The kanban CLI of the Agent Kanban plugin loaded in Orca. Agent Kanban writes this file each time it starts.',
+    'import os',
+    'import runpy',
+    'import sys',
+    '',
+    `PYTHON = ${JSON.stringify(python)}`,
+    `CLI = ${JSON.stringify(cli)}`,
+    ...(store === undefined
+      ? []
+      : [
+          'if not os.environ.get("KANBAN_HOME"):',
+          `    os.environ["KANBAN_HOME"] = ${JSON.stringify(store)}`,
+        ]),
+    'if not os.path.isfile(CLI):',
+    '    sys.stderr.reconfigure(encoding="utf-8", newline="\\n")',
+    `    sys.exit(f"Agent Kanban's CLI is missing at {CLI}; open Orca to restore it")`,
+    'sys.dont_write_bytecode = True',
+    'runpy.run_path(CLI, run_name="__main__")',
+    '',
+  ].join('\n')
+}
+
 const lstatOrNull = (p: string) => {
   try {
     return lstatSync(p)
@@ -73,8 +102,14 @@ function replaceFile(file: string, text: string, mode: number): void {
 }
 
 /** Writes the launcher for `cli` in `store` (mode 755), every time: a moved or updated plugin
- * points it at its own CLI. `defaultStore`: the store is the CLI's default, so the launcher names none. */
-export function writeLauncher(store: string, cli: string, defaultStore: boolean): string {
+ * points it at its own CLI. `defaultStore`: the store is the CLI's default, so the launcher names none.
+ * `python`: the name agents run it under, for the Python launcher Windows takes. */
+export function writeLauncher(
+  store: string,
+  cli: string,
+  defaultStore: boolean,
+  python?: string,
+): string {
   const bin = join(store, 'bin')
   const before = lstatOrNull(bin)
   if (before?.isSymbolicLink())
@@ -82,20 +117,25 @@ export function writeLauncher(store: string, cli: string, defaultStore: boolean)
   if (before && !before.isDirectory())
     throw new Error(`${bin} is not a folder: remove it so Agent Kanban can write its launcher`)
   mkdirSync(bin, { recursive: true, mode: 0o755 })
-  // Another user who can write to the folder could swap the launcher for their own script.
+  // Another user who can write to the folder could swap the launcher for their own script. Windows has
+  // no owner or mode to check here: Node answers uid 0 and mode 666 for every folder.
   const st = lstatSync(bin)
   if (!st.isDirectory())
     throw new Error(`${bin} is not a folder: remove it so Agent Kanban can write its launcher`)
-  if (typeof process.getuid === 'function' && st.uid !== process.getuid())
+  const uid = process.getuid?.()
+  if (uid !== undefined && st.uid !== uid)
     throw new Error(
       `${bin} belongs to another user: Agent Kanban writes its launcher only in a folder of yours`,
     )
-  if (st.mode & 0o022)
+  if (uid !== undefined && st.mode & 0o022)
     throw new Error(
       `${bin} can be written by others (mode ${(st.mode & 0o777).toString(8)}): run chmod 755 on it so Agent Kanban can write its launcher`,
     )
-  const file = launcherPath(store)
-  replaceFile(file, launcherText(cli, defaultStore ? undefined : store), 0o755)
+  const file = launcherPath(store, python === undefined ? 'posix' : 'win32')
+  const named = defaultStore ? undefined : store
+  const text =
+    python === undefined ? launcherText(cli, named) : pythonLauncherText(cli, python, named)
+  replaceFile(file, text, 0o755)
   return file
 }
 
@@ -117,7 +157,7 @@ const bodyHash = (body: string): string =>
 export const SKILL_DESCRIPTION =
   'Tracks work on the user\'s Agent Kanban board, which is their to-do and task list: use it only when the user explicitly asks to track work or to add items to their board, to-do list or task list ("track this", "add these to my to-do list", "make cards for ..."), mentions their board, cards or Agent Kanban, names a card id like web-12, or sends a message that starts with "Board card <id>:".'
 
-/** The skill, naming the launcher as `launcher` (its path as an agent types it). */
+/** The skill, naming the launcher as `launcher` (the command as an agent types it). */
 export function skillText(launcher: string): string {
   const body = [
     '---',
@@ -194,19 +234,21 @@ export function skillAt(skills: string): string | null {
   const file = join(folder, 'SKILL.md')
   try {
     return statSync(file).isFile() && markerOf(readFileSync(file, 'utf8')) !== null
-      ? realpathSync(folder)
+      ? realpathSync.native(folder)
       : null
   } catch {
     return null
   }
 }
 
+// `realpathSync.native` also gives the letter case and long names of the disk on Windows, so two
+// spellings of one folder compare equal.
 /** Whether `p` is `home` or inside it. */
 const within = (p: string, home: string): boolean =>
   p === home || p.startsWith(home.endsWith(sep) ? home : home + sep)
 const realOrNull = (p: string): string | null => {
   try {
-    return realpathSync(p)
+    return realpathSync.native(p)
   } catch {
     return null
   }

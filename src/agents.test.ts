@@ -20,8 +20,9 @@ import {
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { test as nodeTest } from 'node:test'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { writePython } from './testenv'
+import { launcherCommand, setHome, WINDOWS, writeProgram, writePython } from './testenv'
 import * as main from './worker'
 import {
   installSkill,
@@ -44,7 +45,7 @@ function sandbox(prefix: string, claude: boolean = true) {
   const store = join(top, 'store')
   mkdirSync(home)
   if (claude) mkdirSync(join(home, '.claude'))
-  process.env.HOME = home
+  setHome(home)
   process.env.KANBAN_HOME = store
   assert.equal(homedir(), home)
   return {
@@ -65,11 +66,13 @@ const PYTHON = writePython(temp('kanban-agents-python-'))
 function stubCli(dir: string, name: string = 'kanban'): string {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, name)
-  writeFileSync(
+  writeProgram(
     file,
-    '#!/bin/sh\nfor a in "$@"; do echo "arg:$a"; done\necho "home:$KANBAN_HOME"\n',
+    `#!/usr/bin/env node
+for (const a of process.argv.slice(2)) console.log('arg:' + a)
+console.log('home:' + (process.env.KANBAN_HOME ?? ''))
+`,
   )
-  chmodSync(file, 0o755)
   return file
 }
 
@@ -120,95 +123,120 @@ const runLauncher = (file: string, args: string[], home?: string, path?: string)
   return spawnSync(file, args, { env, encoding: 'utf8' })
 }
 
+/** Tests of the launcher that is a shell script, with a mode and an owner; Windows gets a Python one
+ * (src/launcher.test.ts). */
+const shTest: typeof test = WINDOWS
+  ? (((name: string) =>
+      nodeTest(
+        name,
+        { skip: 'the sh launcher is not written on Windows' },
+        () => {},
+      )) as typeof test)
+  : test
+
 /** A skill file at `version` whose marker hashes `body`, as the plugin writes one. */
 const marked = (body: string, version: number) =>
   `${body}<!-- agent-kanban-skill ${version} ${createHash('sha256').update(body).digest('hex').slice(0, 16)} -->\n`
 const bodyOf = (text: string) => text.slice(0, text.lastIndexOf('<!-- agent-kanban-skill'))
 
-test("the launcher runs the loaded plugin's CLI with every argument, follows the plugin when it moves, and names the missing CLI when it is gone", async () => {
-  const { top, store, cli: first } = sandbox('kanban-launch-')
-  const { worker } = await mount(first, store, null)
-  const file = launcherPath(store)
-  const st = lstatSync(file)
-  assert.ok(st.isFile() && !st.isSymbolicLink())
-  assert.equal(st.mode & 0o777, 0o755)
-  assert.equal(lstatSync(join(store, 'bin')).mode & 0o022, 0)
-  assert.equal(readFileSync(file, 'utf8'), launcherText(first, store))
-  let out = runLauncher(file, ['note', 'web-1', 'two words', '--', '-h'])
-  assert.equal(out.status, 0, out.stderr)
-  assert.equal(out.stdout, `arg:note\narg:web-1\narg:two words\narg:--\narg:-h\nhome:${store}\n`)
-  // KANBAN_HOME in the caller's environment wins over the store the launcher was written for.
-  assert.match(runLauncher(file, ['where'], '/elsewhere').stdout, /home:\/elsewhere\n$/)
-  await worker.deactivate()
+shTest(
+  "the launcher runs the loaded plugin's CLI with every argument, follows the plugin when it moves, and names the missing CLI when it is gone",
+  async () => {
+    const { top, store, cli: first } = sandbox('kanban-launch-')
+    const { worker } = await mount(first, store, null)
+    const file = launcherPath(store)
+    const st = lstatSync(file)
+    assert.ok(st.isFile() && !st.isSymbolicLink())
+    assert.equal(st.mode & 0o777, 0o755)
+    assert.equal(lstatSync(join(store, 'bin')).mode & 0o022, 0)
+    assert.equal(readFileSync(file, 'utf8'), launcherText(first, store))
+    let out = runLauncher(file, ['note', 'web-1', 'two words', '--', '-h'])
+    assert.equal(out.status, 0, out.stderr)
+    assert.equal(out.stdout, `arg:note\narg:web-1\narg:two words\narg:--\narg:-h\nhome:${store}\n`)
+    // KANBAN_HOME in the caller's environment wins over the store the launcher was written for.
+    assert.match(runLauncher(file, ['where'], '/elsewhere').stdout, /home:\/elsewhere\n$/)
+    await worker.deactivate()
 
-  // The plugin loads from another folder: the next start points the launcher at that copy.
-  const moved = stubCli(join(top, "plugin b's copy", 'cli'))
-  const again = await mount(moved, store, null)
-  assert.equal(readFileSync(file, 'utf8'), launcherText(moved, store))
-  assert.equal(runLauncher(file, ['list']).stdout, `arg:list\nhome:${store}\n`)
-  await again.worker.deactivate()
+    // The plugin loads from another folder: the next start points the launcher at that copy.
+    const moved = stubCli(join(top, "plugin b's copy", 'cli'))
+    const again = await mount(moved, store, null)
+    assert.equal(readFileSync(file, 'utf8'), launcherText(moved, store))
+    assert.equal(runLauncher(file, ['list']).stdout, `arg:list\nhome:${store}\n`)
+    await again.worker.deactivate()
 
-  rmSync(join(top, "plugin b's copy"), { recursive: true })
-  out = runLauncher(file, ['list'])
-  assert.equal(out.status, 1)
-  assert.equal(out.stdout, '')
-  assert.equal(out.stderr, `Agent Kanban's CLI is missing at ${moved}; open Orca to restore it\n`)
-  // The CLI's default store names no store in the launcher: KANBAN_HOME stays the caller's.
-  assert.ok(!/KANBAN_HOME/.test(launcherText('/x/cli/kanban')))
-})
+    rmSync(join(top, "plugin b's copy"), { recursive: true })
+    out = runLauncher(file, ['list'])
+    assert.equal(out.status, 1)
+    assert.equal(out.stdout, '')
+    assert.equal(out.stderr, `Agent Kanban's CLI is missing at ${moved}; open Orca to restore it\n`)
+    // The CLI's default store names no store in the launcher: KANBAN_HOME stays the caller's.
+    assert.ok(!/KANBAN_HOME/.test(launcherText('/x/cli/kanban')))
+  },
+)
 
-test('the launcher finds python3 on PATH alone and runs the CLI in isolated mode with every argument', () => {
-  const { store, cli } = sandbox('kanban-launch-path-')
-  const file = join(store, 'bin', 'kanban')
-  mkdirSync(join(store, 'bin'), { recursive: true })
-  writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
-  // No /usr/bin or /bin on PATH: only the stand-in interpreter's folder.
-  const out = runLauncher(file, ['note', 'two words', '-h'], undefined, dirname(PYTHON))
-  assert.equal(out.status, 0, out.stderr)
-  assert.equal(out.stdout, `arg:note\narg:two words\narg:-h\nhome:${store}\n`)
-})
+shTest(
+  'the launcher finds python3 on PATH alone and runs the CLI in isolated mode with every argument',
+  () => {
+    const { store, cli } = sandbox('kanban-launch-path-')
+    const file = join(store, 'bin', 'kanban')
+    mkdirSync(join(store, 'bin'), { recursive: true })
+    writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
+    // No /usr/bin or /bin on PATH: only the stand-in interpreter's folder, with the node the stand-in CLI
+    // runs under.
+    symlinkSync(process.execPath, join(dirname(PYTHON), 'node'))
+    const out = runLauncher(file, ['note', 'two words', '-h'], undefined, dirname(PYTHON))
+    assert.equal(out.status, 0, out.stderr)
+    assert.equal(out.stdout, `arg:note\narg:two words\narg:-h\nhome:${store}\n`)
+  },
+)
 
-test('the launcher says Agent Kanban needs python3 on PATH, and exits 1, when PATH has none', () => {
-  const { top, store, cli } = sandbox('kanban-launch-nopy-')
-  const file = join(store, 'bin', 'kanban')
-  mkdirSync(join(store, 'bin'), { recursive: true })
-  writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
-  const empty = join(top, 'empty')
-  mkdirSync(empty)
-  const out = runLauncher(file, ['list'], undefined, empty)
-  assert.equal(out.status, 1)
-  assert.equal(out.stdout, '')
-  assert.equal(out.stderr, 'Agent Kanban needs python3 on PATH\n')
-})
+shTest(
+  'the launcher says Agent Kanban needs python3 on PATH, and exits 1, when PATH has none',
+  () => {
+    const { top, store, cli } = sandbox('kanban-launch-nopy-')
+    const file = join(store, 'bin', 'kanban')
+    mkdirSync(join(store, 'bin'), { recursive: true })
+    writeFileSync(file, launcherText(cli, store), { mode: 0o755 })
+    const empty = join(top, 'empty')
+    mkdirSync(empty)
+    const out = runLauncher(file, ['list'], undefined, empty)
+    assert.equal(out.status, 1)
+    assert.equal(out.stdout, '')
+    assert.equal(out.stderr, 'Agent Kanban needs python3 on PATH\n')
+  },
+)
 
-test("the launcher is written only in a bin folder of the user's that nobody else can write to", async () => {
-  const { store, cli } = sandbox('kanban-launch-perm-')
-  const bin = join(store, 'bin')
-  mkdirSync(bin, { recursive: true })
-  for (const mode of [0o775, 0o757, 0o777]) {
-    chmodSync(bin, mode)
-    assert.throws(
-      () => writeLauncher(store, cli, false),
-      new RegExp(`can be written by others \\(mode ${mode.toString(8)}\\): run chmod 755`),
-    )
+shTest(
+  "the launcher is written only in a bin folder of the user's that nobody else can write to",
+  async () => {
+    const { store, cli } = sandbox('kanban-launch-perm-')
+    const bin = join(store, 'bin')
+    mkdirSync(bin, { recursive: true })
+    for (const mode of [0o775, 0o757, 0o777]) {
+      chmodSync(bin, mode)
+      assert.throws(
+        () => writeLauncher(store, cli, false),
+        new RegExp(`can be written by others \\(mode ${mode.toString(8)}\\): run chmod 755`),
+      )
+      assert.ok(!existsSync(launcherPath(store)))
+    }
+    // The worker logs the refusal and starts anyway; nothing is written.
+    const { worker } = await mount(cli, store, null)
     assert.ok(!existsSync(launcherPath(store)))
-  }
-  // The worker logs the refusal and starts anyway; nothing is written.
-  const { worker } = await mount(cli, store, null)
-  assert.ok(!existsSync(launcherPath(store)))
-  await worker.deactivate()
-  chmodSync(bin, 0o755)
-  writeLauncher(store, cli, false)
-  assert.ok(existsSync(launcherPath(store)))
+    await worker.deactivate()
+    chmodSync(bin, 0o755)
+    writeLauncher(store, cli, false)
+    assert.ok(existsSync(launcherPath(store)))
 
-  const plain = join(store, 'other')
-  mkdirSync(plain)
-  writeFileSync(join(plain, 'bin'), 'a file\n')
-  assert.throws(() => writeLauncher(plain, cli, false), /is not a folder/)
-  // A bin folder of another user (root's /usr/bin) is refused before anything is written.
-  if (process.getuid?.() !== 0)
-    assert.throws(() => writeLauncher('/usr', cli, false), /\/usr\/bin belongs to another user/)
-})
+    const plain = join(store, 'other')
+    mkdirSync(plain)
+    writeFileSync(join(plain, 'bin'), 'a file\n')
+    assert.throws(() => writeLauncher(plain, cli, false), /is not a folder/)
+    // A bin folder of another user (root's /usr/bin) is refused before anything is written.
+    if (process.getuid?.() !== 0)
+      assert.throws(() => writeLauncher('/usr', cli, false), /\/usr\/bin belongs to another user/)
+  },
+)
 
 test('the skill is written with its single-sentence description of explicit tracking, sends agents to prime, and leaves other skills alone', async () => {
   const { store, skills, shared, cli } = sandbox('kanban-skill-')
@@ -217,7 +245,7 @@ test('the skill is written with its single-sentence description of explicit trac
   const { worker, state } = await mount(cli, store, skills, chose('on'))
   assert.deepEqual(state, { on: true, problem: null, asked: true })
   const text = readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8')
-  assert.equal(text, skillText(launcherPath(store)))
+  assert.equal(text, skillText(launcherCommand(store)))
   // The same file for the agents that read ~/.agents/skills, which is made for it.
   assert.equal(readFileSync(join(shared, 'agent-kanban', 'SKILL.md'), 'utf8'), text)
   assert.deepEqual(readdirSync(shared), ['agent-kanban'])
@@ -239,7 +267,7 @@ test('the skill is written with its single-sentence description of explicit trac
   ])
     assert.ok(SKILL_DESCRIPTION.includes(word), word)
   assert.ok(!/\b(remember|plan|planning|list things)\b/i.test(SKILL_DESCRIPTION))
-  assert.ok(text.includes(`Run \`${launcherPath(store)} prime\``))
+  assert.ok(text.includes(`Run \`${launcherCommand(store)} prime\``))
   assert.match(text, /says Agent Kanban's CLI is missing/)
   assert.match(text, new RegExp(`\\n<!-- agent-kanban-skill ${SKILL_VERSION} [0-9a-f]{16} -->\\n$`))
   assert.equal(text, marked(bodyOf(text), SKILL_VERSION))
@@ -260,7 +288,7 @@ test("the worker's own defaults are HOME's ~/.claude/skills and ~/.agents/skills
   for (const dir of ['.claude', '.agents'])
     assert.equal(
       readFileSync(join(home, dir, 'skills', 'agent-kanban', 'SKILL.md'), 'utf8'),
-      skillText(launcherPath(store)),
+      skillText(launcherCommand(store)),
     )
   await worker.deactivate()
 })
@@ -269,7 +297,7 @@ test("a copy saved by an editor that only changed whitespace is not edited, and 
   const { store, skills, cli } = sandbox('kanban-skill-ws-')
   const file = join(skills, 'agent-kanban', 'SKILL.md')
   mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
-  const current = skillText(launcherPath(store))
+  const current = skillText(launcherCommand(store))
   const [body, marker] = [bodyOf(current), current.slice(bodyOf(current).length)]
   // A Markdown editor's hard breaks (two spaces at line ends), Windows line ends, a blank line
   // before the marker, and no newline after it.
@@ -295,7 +323,7 @@ test('an unedited skill is replaced when older or naming another launcher; a new
   const { top, store, skills, cli } = sandbox('kanban-skill-v-')
   const file = join(skills, 'agent-kanban', 'SKILL.md')
   mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
-  const current = skillText(launcherPath(store))
+  const current = skillText(launcherCommand(store))
   writeFileSync(file, marked(bodyOf(current).replace('Run ', 'Please run '), SKILL_VERSION - 1))
   await (await mount(cli, store, skills, chose('on'))).worker.deactivate()
   assert.equal(readFileSync(file, 'utf8'), current)
@@ -303,7 +331,7 @@ test('an unedited skill is replaced when older or naming another launcher; a new
   // Same version, another store: the launcher it names moved, so it is written again.
   const other = join(top, 'other-store')
   await (await mount(cli, other, skills, chose('on'))).worker.deactivate()
-  assert.equal(readFileSync(file, 'utf8'), skillText(launcherPath(other)))
+  assert.equal(readFileSync(file, 'utf8'), skillText(launcherCommand(other)))
 
   // A newer copy (another Agent Kanban, updated first) is not downgraded.
   const newer = marked(`${bodyOf(current)}newer body\n`, SKILL_VERSION + 1)
@@ -328,7 +356,7 @@ test('an unedited skill is replaced when older or naming another launcher; a new
       asked: true,
     })
     await e.worker.deactivate()
-    assert.equal(installSkill(skills, skillText(launcherPath(other))), 'edited')
+    assert.equal(installSkill(skills, skillText(launcherCommand(other))), 'edited')
   }
 })
 
@@ -406,7 +434,8 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
   // A folder that cannot be written fails at the write, and the other is still written: Turn on
   // stores the choice once a copy is in place, tells the panels, then reports the failure. Turn off
   // still tries a folder that holds a copy and cannot be written, and reports that failure too.
-  if (process.getuid?.() !== 0) {
+  // Windows has no folder mode that refuses a write.
+  if (!WINDOWS && process.getuid?.() !== 0) {
     const locked = sandbox('kanban-skill-r-')
     mkdirSync(join(locked.home, '.agents'), { mode: 0o555 })
     const r = await mount(locked.cli, locked.store, locked.skills)
@@ -547,7 +576,7 @@ test('a copy agents still read in a folder Agent Kanban leaves alone is named wi
    * an older copy of the skill, written before the move. */
   function moved(prefix: string, agents: boolean) {
     const s = sandbox(prefix, false)
-    const old = marked(bodyOf(skillText(launcherPath(s.store))), SKILL_VERSION - 1)
+    const old = marked(bodyOf(skillText(launcherCommand(s.store))), SKILL_VERSION - 1)
     const copies: string[] = []
     for (const top of agents ? ['.claude', '.agents'] : ['.claude']) {
       const out = join(s.top, 'outside', top)
@@ -612,7 +641,7 @@ test('a copy agents still read in a folder Agent Kanban leaves alone is named wi
   const l = sandbox('kanban-skill-k-')
   const kept = join(l.top, 'kept')
   mkdirSync(kept)
-  writeFileSync(join(kept, 'SKILL.md'), skillText(launcherPath(l.store)))
+  writeFileSync(join(kept, 'SKILL.md'), skillText(launcherCommand(l.store)))
   mkdirSync(l.skills)
   symlinkSync(kept, join(l.skills, 'agent-kanban'))
   const d = await mount(l.cli, l.store, l.skills)
@@ -669,11 +698,11 @@ test('turning on writes the skill and stores the choice, and only then does a st
     problem: null,
     asked: true,
   })
-  assert.equal(readFileSync(file, 'utf8'), skillText(launcherPath(store)))
+  assert.equal(readFileSync(file, 'utf8'), skillText(launcherCommand(store)))
   assert.equal(a.host.data().storage[main.AGENTS_KEY], 'on')
   await a.worker.deactivate()
 
-  const current = skillText(launcherPath(store))
+  const current = skillText(launcherCommand(store))
   const older = marked(bodyOf(current).replace('Run ', 'Please run '), SKILL_VERSION - 1)
   writeFileSync(file, older)
   const b = await mount(cli, store, skills, a.host.data().storage)
@@ -771,7 +800,7 @@ test('Not now stores off without writing, is kept across restarts, and the switc
   })
   assert.equal(
     readFileSync(join(skills, 'agent-kanban', 'SKILL.md'), 'utf8'),
-    skillText(launcherPath(store)),
+    skillText(launcherCommand(store)),
   )
   assert.equal(b.host.data().storage[main.AGENTS_KEY], 'on')
   await b.worker.deactivate()
@@ -794,7 +823,7 @@ test('an Agent Kanban copy with no stored choice shows as on and is not refreshe
   const file = join(skills, 'agent-kanban', 'SKILL.md')
   mkdirSync(join(skills, 'agent-kanban'), { recursive: true })
   const older = marked(
-    bodyOf(skillText(launcherPath(store))).replace('Run ', 'Please run '),
+    bodyOf(skillText(launcherCommand(store))).replace('Run ', 'Please run '),
     SKILL_VERSION - 1,
   )
   writeFileSync(file, older)
@@ -823,7 +852,7 @@ test('an Agent Kanban copy with no stored choice shows as on and is not refreshe
 test("with something else in one folder, the other folder's copy shows as on, is refreshed, and the switch turns it off and on", async () => {
   const p = sandbox('kanban-skill-p-')
   const ours = join(p.skills, 'agent-kanban', 'SKILL.md')
-  const current = skillText(launcherPath(p.store))
+  const current = skillText(launcherCommand(p.store))
   mkdirSync(join(p.skills, 'agent-kanban'), { recursive: true })
   writeFileSync(ours, current)
   mkdirSync(join(p.shared, 'agent-kanban'), { recursive: true })
@@ -869,7 +898,10 @@ test('a worker given a store and no skills folder writes no skill', async () => 
 test("the skill's frontmatter is valid YAML and carries the description as written", () => {
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skillText('/x/bin/kanban'))![1]
   const py = 'import sys, json, yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))'
-  const r = spawnSync('python3', ['-I', '-c', py], { input: front, encoding: 'utf8' })
+  const r = spawnSync(WINDOWS ? 'python' : 'python3', ['-I', '-c', py], {
+    input: front,
+    encoding: 'utf8',
+  })
   if (r.status !== 0 && /No module named 'yaml'|ENOENT/.test(`${r.stderr}${r.error ?? ''}`)) return // no YAML parser here
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(JSON.parse(r.stdout), { name: 'agent-kanban', description: SKILL_DESCRIPTION })
