@@ -42,6 +42,7 @@ from kanban_cli.model import (
     phases_of,
 )
 from kanban_cli.storage import (
+    Refused,
     read_registry,
     registered_at,
     set_sizes,
@@ -501,7 +502,10 @@ def cmd_edit(c):
             f"kanban: the board changed while the editor was open; the board is unchanged, "
             f"your edit is {copy} (apply it again on the current board)"
         )
-    save_combined(c.path, edited)
+    try:
+        save_combined(c.path, edited)
+    except Refused as e:
+        raise Refused(f"{e.code}; your edit is {copy}") from None
     shutil.rmtree(folder)
 
 

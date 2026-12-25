@@ -3,6 +3,7 @@ python -I cli/test_kanban.py. Every test has its own home, store and folders, al
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -187,6 +188,40 @@ class CliTest(unittest.TestCase):
             self.assertNotIn(b"\r", data or b"", path)
         self.assertIn("removed", self.ok("unlink", cwd=other))
         self.assertEqual(os.listdir(other), [])
+
+    @unittest.skipUnless(WINDOWS, "only Windows refuses to replace an open file")
+    def test_an_edit_that_cannot_be_saved_is_kept(self):
+        self.ok("add", "web", "first")
+        script = os.path.join(self.tmp, "editor.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(
+                "import sys\n"
+                "with open(sys.argv[1], 'rb') as f: text = f.read()\n"
+                "with open(sys.argv[1], 'wb') as f: f.write(text.replace(b'first', b'edited'))\n"
+            )
+        # EDITOR is split as a shell line, where a backslash escapes.
+        words = [sys.executable.replace("\\", "/"), "-I", script.replace("\\", "/")]
+        self.env.update(EDITOR=shlex.join(words), TEMP=self.tmp, TMP=self.tmp)
+        before = files_under(self.store)
+        let_go = self.hold(self.board)
+        err = self.refused("edit")
+        let_go()
+        self.assertIn("could not write", err)
+        self.assertEqual(files_under(self.store), before)
+        copy = err.strip().split("your edit is ")[1]
+        self.assertEqual(json.loads(read(copy))["cards"][0]["title"], "edited")
+
+    @unittest.skipUnless(WINDOWS, "only Windows refuses to remove an open file")
+    def test_a_placeholder_held_open_stays_with_its_gitignore(self):
+        other = self.folder("other")
+        self.ok("link", "demo", cwd=other)
+        before = files_under(other)
+        let_go = self.hold(os.path.join(other, ".agent-kanban", "Agent Kanban"))
+        out = self.ok("unlink", cwd=other)
+        let_go()
+        self.assertIn("left the placeholder folder in place", out)
+        self.assertIn(f"then delete {os.path.join(other, '.agent-kanban')}", out)
+        self.assertEqual(files_under(other), before)
 
     def test_the_placeholder_never_goes_through_a_link(self):
         other, outside = self.folder("other"), self.folder("outside")

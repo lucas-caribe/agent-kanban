@@ -193,7 +193,9 @@ def write_both(b, back):
     file, so a write cut short between the two leaves every card in at least one file: a card in
     both is where the active file has it, and the next write of the archive drops the copy. When
     Windows refuses the second write, the archive is put back as it was, so a failed command leaves
-    the board unchanged; if that is refused too, the board is as after a write cut short."""
+    the board unchanged. If that is refused too, the board is as after a write cut short: a card
+    moving between the files is still in at least one, a card being deleted from the archive is in
+    neither."""
     old = [c for c in read_archive(b.path) if c.get("id") in back] if back else []
     arch = {"format": FORMAT, "updated": b.data["updated"], "cards": b._archive + old}
     with open(archive_path(b.path), "rb") as f:

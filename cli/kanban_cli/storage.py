@@ -312,8 +312,9 @@ def placeholder_text(root):
 
 
 def remove_placeholder(root):
-    """Removes <root>/.agent-kanban: the placeholder, its .gitignore and any leftover temp file, then
-    the folder. Anything else in it, or a symlink in its place, stays; answers why, or None."""
+    """Removes <root>/.agent-kanban: the placeholder, any leftover temp file and its .gitignore, then
+    the folder. Anything else in it, or a symlink in its place, stays; answers why, or None. The
+    .gitignore goes last, so a file of ours that cannot be removed stays out of git."""
     folder = os.path.join(root, PLACEHOLDER_DIR)
     if is_link(folder):
         return f"{folder} is a symlink, not the placeholder folder"
@@ -321,13 +322,19 @@ def remove_placeholder(root):
         return None
     # Only what this tool wrote goes: a regular file whose text is exactly the tool's.
     ours = {PLACEHOLDER: placeholder_text(root), ".gitignore": "*\n"}
-    for entry in os.listdir(folder):
+    for entry in sorted(os.listdir(folder), key=lambda e: e == ".gitignore"):
         want = ours.get(
             entry, placeholder_text(root) if entry.startswith(".placeholder.") else None
         )
         path = os.path.join(folder, entry)
         if want is not None and exact_file(path, want):
-            os.unlink(path)
+            try:
+                os.unlink(path)
+            except PermissionError as e:
+                return (
+                    f"{path} could not be removed ({e.strerror}); close any program that has it "
+                    f"open, then delete {folder}"
+                )
     try:
         os.rmdir(folder)
     except OSError:
