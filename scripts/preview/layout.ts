@@ -1,6 +1,6 @@
 // The preview's layout check. `collect` runs inside a page and gathers plain measurements;
 // `layoutProblems` turns them into one text line per problem. Neither depends on the other's
-// internals, so the rules are tested on hand-made data (layout.test.ts).
+// internals, so the rules are tested on hand-made data (tests/layout.test.ts).
 
 /** Elements that scroll sideways on purpose; neither they nor what they hold are checked for
  * sideways overflow. Their insets are not checked against a vertical scrollbar either: Chromium stops
