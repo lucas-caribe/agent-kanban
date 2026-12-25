@@ -133,7 +133,7 @@ On a board with several projects, the panel follows the workspace in focus. It t
 3. The repo's name up to its first dash matches a project, or the repos its cards name: `shop-api` leads to the project whose cards name `shop-web`.
 4. The folder has the name of a project whose cards are all finished.
 
-If none does, the panel says **No project matches this workspace**: pick one from the menu at the top. Your pick holds until you focus another workspace.
+If none does, the panel says **No project matches this workspace**. If several projects name the repo equally often, it says **Several projects match this workspace** and names up to three of them. Either way, pick one from the menu at the top. Your pick holds until you focus another workspace.
 
 The tab shows the same project, and a pick in either one changes both.
 
@@ -141,7 +141,7 @@ The tab shows the same project, and a pick in either one changes both.
 
 Sizes are rough estimates of effort, from XS to XL. They are off until you ask an agent to turn them on or run [`kanban sizes on`](cli.md#settings), which covers all your boards.
 
-Agents then size the cards they add, and each card shows its size. To change one, use the **Size** row of the open card, which also has **No size**, or the card's right-click menu.
+Agents then size the cards they add, and each card shows its size. To change one, use the **Size** row of the open card, or of the card's right-click menu. Both have **No size**.
 
 With sizes off, cards keep theirs, out of sight.
 
