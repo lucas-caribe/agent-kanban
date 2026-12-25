@@ -30,11 +30,10 @@ orca plugin install lucas-caribe/agent-kanban
 
 Orca lists the access the plugin asks for and prints the command that approves it. Approving lets the plugin run with your user's access, so it can keep your boards and hand cards to your agents. It needs Orca 1.4.291 or later and Python on your `PATH`:
 
-| System | Python | |
-|---|---|---|
-| Linux | Python 3, as `python3` | Tested |
-| Windows | 3.10 or later, as `python`, `py` or `python3` | Tested |
-| macOS | Python 3, as `python3` | Runs the same code as Linux, not tested |
+| System | Python |
+|---|---|
+| Linux, macOS | Python 3, as `python3` |
+| Windows | Python 3.10 or later, as `python`, `py` or `python3` |
 
 ## Agents
 
