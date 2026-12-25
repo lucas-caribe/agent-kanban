@@ -1,6 +1,7 @@
 """The board commands, one function each. A command takes a Call: the board file, its loaded data
 and the words after the command; it saves the board itself when it changes it."""
 
+import contextlib
 import filecmp
 import json
 import os
@@ -42,6 +43,8 @@ from kanban_cli.model import (
     phases_of,
 )
 from kanban_cli.storage import (
+    WINDOWS,
+    Refused,
     read_registry,
     registered_at,
     set_sizes,
@@ -445,18 +448,49 @@ def cmd_phase(c):
 
 
 def edit_command():
-    """EDITOR as an argument list, so `code -w` runs `code` with `-w`."""
+    """EDITOR as an argument list, so `code -w` runs `code` with `-w`. On Windows a backslash is part
+    of a path, the default is Notepad, and on_path finds the program."""
+    words = shlex.shlex(os.environ.get("EDITOR") or "", posix=True, punctuation_chars=False)
+    words.whitespace_split, words.commenters = True, ""
+    if WINDOWS:
+        words.escape = ""
     try:
-        words = shlex.split(os.environ.get("EDITOR") or "nano")
+        words = list(words) or ["notepad" if WINDOWS else "nano"]
     except ValueError as e:
         sys.exit(f"kanban: EDITOR cannot be read: {e}")
-    return words or ["nano"]
+    return [on_path(words[0]), *words[1:]] if WINDOWS else words
+
+
+def on_path(program):
+    """Windows only: the file a program's name stands for, by PATHEXT, since `code` there is
+    code.cmd. Windows looks for a bare name in the current folder first, where a repository could
+    have put a program of its own: only the folders on PATH count here."""
+    if os.path.dirname(program):
+        return program
+    known = [e.lower() for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if e]
+    # A file with no extension, such as the shell script beside code.cmd, is no program here.
+    ends = [""] if os.path.splitext(program)[1].lower() in known else known
+    for folder in filter(os.path.isabs, os.get_exec_path()):
+        for end in ends:
+            path = os.path.join(folder, program + end)
+            if os.path.isfile(path):
+                return path
+    sys.exit(f"kanban: cannot run the editor: no {program} on PATH")
+
+
+def wait_for_edit():
+    """Windows only: an editor that hands the file to a window already open, as Notepad does with its
+    tabs, returns before the edit is made."""
+    if sys.stdin and sys.stdin.isatty():
+        with contextlib.suppress(EOFError):
+            input("kanban: press Enter once you have saved and closed the file ")
 
 
 def cmd_edit(c):
     """Edits the whole board as one file, every card under "cards". On save each card goes to the
     file its status belongs in, and only if neither file changed while the editor was open, so a
     write made meanwhile is never overwritten."""
+    editor = edit_command()
     folder = tempfile.mkdtemp(prefix="kanban-edit-")
     copy = os.path.join(folder, os.path.basename(c.path))
     whole = combined(c.board)
@@ -467,18 +501,21 @@ def cmd_edit(c):
     # No lock while the editor is open: the snapshot tells whether a write came in meanwhile.
     release_board(c.path)
     try:
-        status = subprocess.call(edit_command() + [copy])
+        status = subprocess.call([*editor, copy])
     except OSError as e:
         shutil.rmtree(folder)
         sys.exit(f"kanban: cannot run the editor: {e}")
     if status != 0:
         shutil.rmtree(folder)
         sys.exit(f"kanban: the editor exited with {status}; the board is unchanged")
+    if WINDOWS and filecmp.cmp(copy, original, shallow=False):
+        wait_for_edit()
     if filecmp.cmp(copy, original, shallow=False):
         shutil.rmtree(folder)
         return
     try:
-        with open(copy) as f:
+        # Some Windows editors put a byte order mark first.
+        with open(copy, encoding="utf-8-sig") as f:
             edited = json.load(f)
         if not isinstance(edited, dict) or not isinstance(edited.get("cards"), list):
             raise ValueError('no "cards" list')
@@ -501,7 +538,10 @@ def cmd_edit(c):
             f"kanban: the board changed while the editor was open; the board is unchanged, "
             f"your edit is {copy} (apply it again on the current board)"
         )
-    save_combined(c.path, edited)
+    try:
+        save_combined(c.path, edited)
+    except Refused as e:
+        raise Refused(f"{e.code}; your edit is {copy}") from None
     shutil.rmtree(folder)
 
 

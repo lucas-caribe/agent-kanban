@@ -1,7 +1,8 @@
 """Where boards live: the central store, the registry of folders, the board files, the write lock
 and the tab placeholder each registered folder holds."""
 
-import fcntl
+import contextlib
+import errno
 import json
 import os
 import re
@@ -10,7 +11,15 @@ import sys
 import tempfile
 import time
 
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import msvcrt
+else:
+    import fcntl
+
 LOCK_WAIT = 30
+# How long, in seconds, a write on Windows waits for other programs to close the file it replaces.
+REPLACE_WAIT = 2
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # registry.json sits beside the boards, so no board takes its name.
 RESERVED = {"registry"}
@@ -18,6 +27,18 @@ RESERVED = {"registry"}
 # that keeps itself out of git. It holds the folder's path, which binds the tab to this board.
 PLACEHOLDER_DIR = ".agent-kanban"
 PLACEHOLDER = "Agent Kanban"
+
+
+def is_link(path):
+    """Whether path is a symlink or, on Windows, a junction, which os.path.islink does not see. Other
+    reparse points, such as the ones OneDrive puts on its folders, are no links."""
+    if not WINDOWS:
+        return os.path.islink(path)
+    try:
+        tag = os.lstat(path).st_reparse_tag
+    except FileNotFoundError:
+        return False
+    return tag in (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)
 
 
 def store():
@@ -35,7 +56,7 @@ def registry_path():
 
 def read_registry():
     try:
-        with open(registry_path()) as f:
+        with open(registry_path(), encoding="utf-8") as f:
             data = json.load(f)
     except FileNotFoundError:
         return {}
@@ -49,7 +70,7 @@ def settings_path():
 def read_settings():
     """The store's settings, shared by every board: {} when there is no file or it cannot be read."""
     try:
-        with open(settings_path()) as f:
+        with open(settings_path(), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -135,16 +156,84 @@ def find_file():
 
 
 def load(path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
 def write_json(path, data, prefix):
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    write_bytes(path, text.encode(), prefix)
+
+
+def write_bytes(path, data, prefix):
+    """Replaces the file at path with one holding data, in one step."""
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=prefix)
-    with os.fdopen(fd, "w") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.replace(tmp, path)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    replace_file(tmp, path)
+
+
+class Refused(SystemExit):
+    """The exit of a write that Windows refused because the file stayed open elsewhere."""
+
+
+def replace_file(tmp, path):
+    """Renames tmp to path. Windows refuses that while another program has path open, so there it
+    tries for REPLACE_WAIT seconds, then removes tmp and exits, with path as it was."""
+    if not WINDOWS:
+        os.replace(tmp, path)
+        return
+    deadline = time.monotonic() + REPLACE_WAIT
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as e:
+            if time.monotonic() >= deadline:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                raise Refused(
+                    f"kanban: could not write {path} ({e.strerror}); another program may have it "
+                    "open. Close it and try again"
+                ) from None
+            time.sleep(0.05)
+
+
+class WindowsLock:
+    """An open lock file whose first byte is locked. Windows has no shared mode here, so readers
+    take turns too. close unlocks before it closes: Windows frees the lock of a file that is only
+    closed at a time of its own choosing."""
+
+    def __init__(self, file):
+        self.file, self.held = file, False
+
+    def locking(self, mode):
+        # msvcrt locks from the file's position on.
+        os.lseek(self.file.fileno(), 0, os.SEEK_SET)
+        msvcrt.locking(self.file.fileno(), mode, 1)
+
+    def take(self):
+        self.locking(msvcrt.LK_NBLCK)
+        self.held = True
+
+    def close(self):
+        try:
+            if self.held:
+                self.held = False
+                self.locking(msvcrt.LK_UNLCK)
+        finally:
+            self.file.close()
+
+
+# What a lock another process holds raises: EACCES from msvcrt, EWOULDBLOCK from flock.
+HELD_ELSEWHERE = PermissionError if WINDOWS else BlockingIOError
+
+
+def try_lock(lock, shared):
+    if WINDOWS:
+        lock.take()
+    else:
+        fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
 
 
 def lock_file(path, shared=False):
@@ -152,12 +241,14 @@ def lock_file(path, shared=False):
     # critical section. A shared lock lets other readers in and keeps writers out. Waits up to
     # LOCK_WAIT seconds for another writer, then gives up instead of hanging.
     lock = open(path + ".lock", "a")
+    if WINDOWS:
+        lock = WindowsLock(lock)
     deadline = time.monotonic() + LOCK_WAIT
     while True:
         try:
-            fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+            try_lock(lock, shared)
             return lock
-        except BlockingIOError:
+        except HELD_ELSEWHERE:
             if time.monotonic() >= deadline:
                 sys.exit(
                     f"kanban: another write held the board for {LOCK_WAIT}s; nothing was changed, try again"
@@ -165,31 +256,38 @@ def lock_file(path, shared=False):
             time.sleep(0.05)
 
 
+def create_file(path, mode):
+    """A descriptor for a new file at path; FileExistsError when anything has its name, a symlink
+    included."""
+    if WINDOWS:
+        # Creating through a dangling symlink makes its target, and there is no O_NOFOLLOW.
+        if os.path.lexists(path):
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+        return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY, mode)
+    return os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+
+
 def write_placeholder(root):
     """<root>/.agent-kanban/Agent Kanban, holding the root, and a .gitignore that keeps the folder out of
     git. No write follows a symlink: the folder must be a real one, the .gitignore is created only
     when nothing has its name, and the placeholder replaces whatever has its name by a rename."""
     folder = os.path.join(root, PLACEHOLDER_DIR)
-    if os.path.islink(folder):
+    if is_link(folder):
         sys.exit(f"kanban: {folder} is a symlink; remove it and run kanban init again")
     os.makedirs(folder, exist_ok=True)
     try:
-        fd = os.open(
-            os.path.join(folder, ".gitignore"),
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o644,
-        )
+        fd = create_file(os.path.join(folder, ".gitignore"), 0o644)
     except FileExistsError:
         pass
     else:
-        with os.fdopen(fd, "w") as f:
-            f.write("*\n")
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"*\n")
     path = os.path.join(folder, PLACEHOLDER)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".placeholder.")
-    with os.fdopen(fd, "w") as f:
-        f.write(placeholder_text(root))
+    with os.fdopen(fd, "wb") as f:
+        f.write(placeholder_text(root).encode())
     os.chmod(tmp, 0o644)
-    os.replace(tmp, path)
+    replace_file(tmp, path)
     return path
 
 
@@ -198,7 +296,7 @@ def placeholder_ok(root):
     if os.path.islink(path) or not os.path.isfile(path):
         return False
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f).get("root") == root
     except (OSError, ValueError, AttributeError):
         return False
@@ -214,22 +312,29 @@ def placeholder_text(root):
 
 
 def remove_placeholder(root):
-    """Removes <root>/.agent-kanban: the placeholder, its .gitignore and any leftover temp file, then
-    the folder. Anything else in it, or a symlink in its place, stays; answers why, or None."""
+    """Removes <root>/.agent-kanban: the placeholder, any leftover temp file and its .gitignore, then
+    the folder. Anything else in it, or a symlink in its place, stays; answers why, or None. The
+    .gitignore goes last, so a file of ours that cannot be removed stays out of git."""
     folder = os.path.join(root, PLACEHOLDER_DIR)
-    if os.path.islink(folder):
+    if is_link(folder):
         return f"{folder} is a symlink, not the placeholder folder"
     if not os.path.isdir(folder):
         return None
     # Only what this tool wrote goes: a regular file whose text is exactly the tool's.
     ours = {PLACEHOLDER: placeholder_text(root), ".gitignore": "*\n"}
-    for entry in os.listdir(folder):
+    for entry in sorted(os.listdir(folder), key=lambda e: e == ".gitignore"):
         want = ours.get(
             entry, placeholder_text(root) if entry.startswith(".placeholder.") else None
         )
         path = os.path.join(folder, entry)
         if want is not None and exact_file(path, want):
-            os.unlink(path)
+            try:
+                os.unlink(path)
+            except PermissionError as e:
+                return (
+                    f"{path} could not be removed ({e.strerror}); close any program that has it "
+                    f"open, then delete {folder}"
+                )
     try:
         os.rmdir(folder)
     except OSError:
@@ -240,8 +345,11 @@ def remove_placeholder(root):
 
 def exact_file(path, text):
     """Whether path is a regular file (not a symlink) holding exactly text."""
+    if WINDOWS and is_link(path):
+        return False
+    flags = os.O_BINARY if WINDOWS else os.O_NOFOLLOW | os.O_NONBLOCK
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | flags)
     except OSError:
         return False
     with os.fdopen(fd, "rb") as f:

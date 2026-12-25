@@ -17,7 +17,7 @@
   },
   "scripts": {
     "prepare": "husky",
-    "check": "npm run lint && npm run format:check && npm run types && npm run shellcheck && npm run test",
+    "check": "npm run lint && npm run format:check && npm run types && npm run shellcheck && npm run test:cli && npm run test",
     "preview": "scripts/preview.sh",
     "store-images": "scripts/store-images.sh",
     "lint": "eslint . && ruff check",
@@ -26,6 +26,7 @@
     "format:check": "prettier --check . && ruff format --check",
     "types": "tsc --noEmit",
     "shellcheck": "shellcheck -x scripts/*.sh",
+    "test:cli": "python3 -I cli/test_kanban.py",
     "test": "\"${ORCA_CLI:-$HOME/.config/orca/linux-orca-cli-shim/orca}\" plugin test ."
   },
   "lint-staged": {
@@ -34,7 +35,7 @@
       "prettier --write"
     ],
     "*.{css,html,json,mjs}": "prettier --write",
-    "cli/{kanban,kanban_cli/**/*.py}": [
+    "cli/{kanban,test_kanban.py,kanban_cli/**/*.py}": [
       "ruff check --fix",
       "ruff format"
     ],
