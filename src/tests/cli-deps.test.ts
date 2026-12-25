@@ -159,3 +159,35 @@ test('a card with old deps still loads and takes other changes', { skip }, () =>
   assert.equal(c.status, 'progress')
   assert.deepEqual(c.deps, ['CAMP-2310'])
 })
+
+test('add --parent and set parent refuse a non-card and the card itself', { skip }, () => {
+  const b = boardOf([...cards(), card({ id: 'web-4', parent: 'gone-1' })])
+  const before = b.raw()
+  const add = b.run('add', 'web', 'x', '--parent', 'web-99')
+  assert.equal(add.code, 1)
+  assert.match(add.err, /^kanban: no card "web-99" on this board; nothing was added\. --parent /)
+  const set = b.run('set', 'web-1', 'parent', 'web-99')
+  assert.equal(set.code, 1)
+  assert.match(set.err, /^kanban: no card "web-99" on this board; nothing was changed\. /)
+  const self = b.run('set', 'web-1', 'parent', 'web-1')
+  assert.equal(self.code, 1)
+  assert.match(self.err, /^kanban: web-1 cannot be its own parent; nothing was changed\./)
+  assert.equal(b.raw(), before)
+})
+
+test(
+  'a parent may be an archived or done card, clears, and an old one blocks nothing',
+  { skip },
+  () => {
+    const b = boardOf([...cards(), card({ id: 'web-4', parent: 'gone-1' })])
+    const parent = (id: string) => b.read().cards.find((c: any) => c.id === id).parent
+    assert.equal(b.run('set', 'web-1', 'parent', ' web-2 ').code, 0)
+    assert.equal(parent('web-1'), 'web-2')
+    assert.equal(b.run('add', 'web', 'x', '--parent', 'web-2').code, 0)
+    assert.equal(b.run('set', 'web-1', 'parent', '').code, 0)
+    assert.equal(parent('web-1'), '')
+    assert.equal(b.run('note', 'web-4', 'still works').code, 0)
+    assert.equal(b.run('set', 'web-4', 'title', 'Renamed').code, 0)
+    assert.equal(parent('web-4'), 'gone-1')
+  },
+)

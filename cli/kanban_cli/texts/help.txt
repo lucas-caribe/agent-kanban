@@ -26,7 +26,8 @@ directory. Every edit goes through this command; notes append, never replace.
                                          a word of its own goes after --
   kanban close <id> [<verdict>]          append the verdict, if any, and move to done
   kanban set <id> <field> <value>        title, description, model, size, ref, repo, deps, check, parent, project, phase
-                                         (an empty value clears the field)
+                                         (an empty value clears the field, but title and project
+                                         cannot be empty)
                                          (how to write each field: kanban prime cards)
   kanban sizes [on|off]                  whether sizes are on for every board (off by default); on, prime
                                          cards asks agents to size every card, and list shows the size

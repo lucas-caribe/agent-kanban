@@ -136,6 +136,33 @@ def checked_deps(value, board, cmd, cid=None):
     )
 
 
+def checked_parent(value, board, cmd, cid=None):
+    """The parent's id stripped, or an exit when it is not the id of a card on the board, in either
+    file, or is the card itself. An empty value is returned empty (it clears the parent). cmd: add
+    or set."""
+    parent = value.strip()
+    if not parent:
+        return parent
+    if parent == cid:
+        sys.exit(
+            f"kanban: {cid} cannot be its own parent; nothing was changed. Its parent names "
+            "another card."
+        )
+    if board.find(parent) is not None:
+        return parent
+    if cmd == "add":
+        sys.exit(
+            f'kanban: no card "{parent}" on this board; nothing was added. --parent takes the id '
+            "of the card on this board that the new card comes from (kanban list shows them; add "
+            "a missing card before this one)."
+        )
+    sys.exit(
+        f'kanban: no card "{parent}" on this board; nothing was changed. A card\'s parent is the '
+        f"id of the card on this board it comes from (kanban set {cid} parent <id>; kanban list "
+        "shows them, and kanban add makes a missing one)."
+    )
+
+
 PHASE_STATES = {"done": "done", "current": "current", "todo": "not started"}
 
 
