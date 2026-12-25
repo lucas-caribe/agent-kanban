@@ -1,0 +1,246 @@
+/* Agent sessions: the live chip on a card, the stripe of a card that needs you, and the open card's
+   Agent lines. */
+
+/* Live state of the agent session on a card: a neutral chip whose dot carries the state. */
+.m-agent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: 18px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  line-height: 18px;
+  color: color-mix(in srgb, var(--fg-2) 80%, var(--fg));
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.a-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--fg-3);
+}
+
+.m-agent[data-state='working'] {
+  color: var(--fg);
+}
+
+.m-agent[data-state='working'] .a-dot {
+  background: var(--st-progress);
+  animation: a-pulse 1.6s ease-in-out infinite;
+}
+
+.m-agent[data-state='needs-you'] {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: color-mix(in srgb, var(--danger) 85%, var(--fg));
+}
+
+.m-agent[data-state='needs-you'] .a-dot {
+  background: var(--danger);
+}
+
+@keyframes a-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-agent[data-state='working'] .a-dot {
+    animation: none;
+  }
+}
+
+/* The needs-you stripe is painted on the element's own border box, so it follows its radius and
+   takes no room: the same 3px in a sidebar row and a tab tile. */
+.row.is-attn,
+.row.is-attn:hover,
+.row.is-attn:active,
+.card.is-attn {
+  background-image: linear-gradient(var(--danger), var(--danger));
+  background-repeat: no-repeat;
+  background-size: 3px 100%;
+}
+
+.card.is-attn {
+  border-left-color: transparent;
+}
+
+/* The Agent prop: every line is 28px like a prop row; Show and Resume share the right edge, and the
+   earlier sessions take the same two columns. */
+.agent-val {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.agent-cur {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-hist {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 28px;
+}
+
+.agent-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-line > * {
+  min-height: 28px;
+}
+
+.agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.agent-since {
+  color: var(--fg-2);
+}
+
+/* The state is the block's second row; where the session runs comes last and gives way when the row is full. */
+.agent-line > .agent-state {
+  flex-basis: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.agent-state > * {
+  flex: none;
+}
+
+.agent-state > .agent-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-act {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  margin: var(--space-hair) calc(-1 * var(--space-2)) 0 0;
+}
+
+.agent-hist .agent-act {
+  flex: none;
+  margin: 0 calc(-1 * var(--space-2)) 0 0;
+  color: var(--fg-2);
+}
+
+.agent-more {
+  grid-column: 1;
+  margin-left: calc(-1 * var(--space-2));
+  color: var(--fg-2);
+}
+
+.agent-hist.is-closed,
+.agent-hist.is-closed .m-item,
+.agent-hist.is-closed svg.i,
+.prop .agent-hist.is-closed .m-item,
+.prop .agent-cur.is-closed .m-item {
+  color: var(--fg-2);
+}
+
+/* A session's name and what follows it, on one line: the name (Orca's title, which can be long)
+   gives way with an ellipsis; what follows keeps its width, up to 70% of the line. */
+.agent-name {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  line-height: 18px;
+}
+
+.agent-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-title-btn {
+  /* px: the focus ring keeps close to the text. */
+  border-radius: 2px;
+  text-align: left;
+}
+
+.agent-title-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A session's icon copies the agent's session id: a button the icon's size, whose copy glyph takes
+   the icon's place while the pointer is on the line or the button has focus, and a tick once
+   copied. The line looks the same until then. */
+.agent-copy {
+  display: inline-flex;
+  flex: none;
+  margin: calc(-1 * var(--space-hair));
+  padding: var(--space-hair);
+  /* px: a 16px button takes a smaller corner than the theme's smallest. */
+  border-radius: 3px;
+  color: var(--fg-2);
+}
+
+.agent-val .agent-copy svg.i {
+  color: inherit;
+}
+
+.agent-copy:hover {
+  color: var(--fg);
+}
+
+.agent-copy.is-copied {
+  color: var(--st-done);
+}
+
+.agent-copy > svg.i + svg.i,
+.agent-cur:hover .agent-copy > svg.i:first-child,
+.agent-hist:hover .agent-copy > svg.i:first-child,
+.agent-copy:focus-visible > svg.i:first-child,
+.agent-copy.is-copied > svg.i:first-child {
+  display: none;
+}
+
+.agent-cur:hover .agent-copy > svg.i + svg.i,
+.agent-hist:hover .agent-copy > svg.i + svg.i,
+.agent-copy:focus-visible > svg.i + svg.i,
+.agent-copy.is-copied > svg.i + svg.i {
+  display: block;
+}
+
+.agent-after {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.prop .agent-val .m-item {
+  color: var(--fg);
+}

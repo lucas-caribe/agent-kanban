@@ -1,0 +1,377 @@
+/* Sort and filter: the header's button (pressed, with a dot, while anything is set), its panel of
+   rows like the menus' popover, and the chips of what is set under the summary (sidebar) or the
+   header (tab). */
+
+.display {
+  display: flex;
+}
+
+.surface-tab .display {
+  anchor-name: --display;
+  flex: none;
+}
+
+#display-toggle {
+  position: relative;
+}
+
+#display-toggle.is-on {
+  background: var(--active);
+  color: var(--fg);
+}
+
+.display-dot {
+  display: none;
+  position: absolute;
+  top: var(--space-hair);
+  right: var(--space-hair);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--fg);
+}
+
+#display-toggle.is-on .display-dot {
+  display: block;
+}
+
+/* Fixed, so focusing a control in it leaves the page where it is. Its height stops 8px short of the
+   window's bottom edge and the rest scrolls. */
+.display-panel {
+  position: fixed;
+  z-index: 30;
+  width: 264px;
+  max-width: calc(100vw - 24px);
+  margin: var(--space-1) 0 var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-1);
+  /* The reserved gutter is the right inset: content sits 4px from both edges, scrolling or not. */
+  scrollbar-gutter: stable;
+  padding: var(--space-1) 0 var(--space-1) var(--space-1);
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-lg);
+  background: var(--menu);
+  box-shadow: var(--float-shadow);
+  animation: menu-in 90ms ease-out;
+}
+
+/* A scrollbar as wide as the app's thumb, so it fits the 4px inset. */
+.display-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+.display-panel::-webkit-scrollbar-thumb {
+  border: 0;
+}
+
+/* Pinned where the header row puts it at scroll 0: the row ends 40px down the window (the app's 12px
+   padding and the 28px row) and at the app's padding from the right. It stays in the window when the
+   header scrolls away. The cap is the 40px, the 4px above the panel and the 8px below. */
+.surface-sidebar .display-panel {
+  /* px: where the header row ends, the 12px and 28px above. */
+  top: 40px;
+  right: var(--space-3);
+  max-height: calc(100vh - 52px);
+}
+
+/* The tab's header wraps and its height varies: the panel goes in the area from the button's bottom
+   to the window's. */
+.surface-tab .display-panel {
+  position-anchor: --display;
+  position-area: bottom span-right;
+  max-height: calc(100% - 12px);
+}
+
+.dp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding-left: var(--space-2);
+}
+
+.dp-label {
+  flex: none;
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+.dp-row .switch {
+  margin-right: var(--space-2);
+}
+
+/* The sort: its field as a segmented control, and its direction as an arrow button beside it. */
+.dp-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-right: var(--space-1);
+}
+
+.dp-seg .menu-seg-opt {
+  height: 24px;
+  font-size: var(--text-control);
+}
+
+.dp-dir {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  background: var(--well);
+  color: var(--fg);
+}
+
+.dp-dir:hover {
+  background: var(--well-hover);
+}
+
+.dp-dir svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+/* A filter field: its name and Clear on one line, its toggles wrapping under it. */
+.dp-field {
+  padding: var(--space-2);
+}
+
+.dp-field + .dp-field {
+  padding-top: 0;
+}
+
+.dp-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-bottom: var(--space-1);
+}
+
+.dp-clear {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+.dp-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* A toggle: outlined while off; on, filled and ringed at 3:1, a size in its own colour. */
+.dp-tog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* A ticket too long for the panel ends in an ellipsis. */
+.dp-tog[data-action='toggle-ticket'] {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.dp-tog svg.i {
+  flex: none;
+}
+
+.dp-field .dp-note {
+  margin: var(--space-2) 0 0;
+}
+
+.dp-tog:hover {
+  background: var(--hover);
+}
+
+.dp-tog svg.i {
+  width: 12px;
+  height: 12px;
+}
+
+.dp-tog[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-3);
+}
+
+.dp-tog:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    0 0 0 2px var(--ring);
+}
+
+.dp-tog[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--fg-3),
+    0 0 0 2px var(--ring);
+}
+
+.dp-pill {
+  min-width: 32px;
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  font-size: var(--text-hint);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html.dark .dp-pill {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.dp-pill[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--sz) 15%, var(--menu));
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  box-shadow: inset 0 0 0 1.5px var(--sz);
+}
+
+html.dark .dp-pill[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.dp-pill[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--sz),
+    0 0 0 2px var(--ring);
+}
+
+.dp-pill[data-size='XS'] {
+  --sz: var(--size-xs);
+}
+
+.dp-pill[data-size='S'] {
+  --sz: var(--size-s);
+}
+
+.dp-pill[data-size='M'] {
+  --sz: var(--size-m);
+}
+
+.dp-pill[data-size='L'] {
+  --sz: var(--size-l);
+}
+
+.dp-pill[data-size='XL'] {
+  --sz: var(--size-xl);
+}
+
+.dp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-1));
+  padding: var(--space-1) 0 var(--space-1) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.dp-note {
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+  line-height: 1.4;
+}
+
+.dp-foot .link-btn {
+  flex: none;
+}
+
+.dp-foot .link-btn:disabled {
+  color: var(--fg-2);
+  text-decoration: none;
+  background: none;
+}
+
+.chips-row:empty {
+  display: none;
+}
+
+.surface-sidebar .chips-row {
+  margin-top: var(--space-2);
+}
+
+.surface-tab .chips-row {
+  flex: none;
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: color-mix(in srgb, var(--fg-2) 80%, var(--fg));
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+.chip-btn {
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.chip-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.chip-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 100%;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+}
+
+.chip-x:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.chip-x svg.i {
+  width: 12px;
+  height: 12px;
+}
+
+.chip-arrow {
+  width: 12px;
+  height: 12px;
+  margin-left: var(--space-1);
+  vertical-align: -2px;
+}
+
+.chip-clear {
+  flex: none;
+}
+
+.surface-tab .search + .display {
+  margin-left: calc(-1 * var(--space-2));
+}

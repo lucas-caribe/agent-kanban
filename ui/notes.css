@@ -1,0 +1,224 @@
+/* The notes' timeline, their images, and an image open over the page. */
+
+/* Notes timeline: newest first. A solid dot sits on each date's line, and one line runs from the
+   first dot down beside every note's text to the end of the last, broken at each dot by the dot's
+   halo in the page background. Dates and text share one edge 20px in; notes sit 20px apart, 16px
+   under the composer. */
+
+.timeline {
+  margin-top: var(--space-4);
+  list-style: none;
+}
+
+.note {
+  position: relative;
+  padding: 0 0 var(--space-5) var(--space-5);
+}
+
+.note:last-child {
+  padding-bottom: 0;
+}
+
+.note::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  /* px: centers the 7px dot on the date's 18px line. */
+  top: 5.5px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--fg-3);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+/* From this dot's centre to the next one's, 9px into the next note; the last note's runs to the
+   end of its text. */
+.note::after {
+  content: '';
+  position: absolute;
+  /* px: half the date's 18px line, and the middle of the 7px dot. */
+  top: 9px;
+  bottom: -9px;
+  left: 3px;
+  width: 1px;
+  background: var(--border-strong);
+}
+
+.note:last-child::after {
+  bottom: 0;
+}
+
+.note-at {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-text {
+  font-size: var(--text-item);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A note's images, under its text: 120 by 80 thumbnails that show the top of the image. */
+.note-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.note-image {
+  box-sizing: border-box;
+  width: 120px;
+  height: 80px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background-color: var(--well);
+  cursor: zoom-in;
+}
+
+.sk.note-image {
+  cursor: default;
+}
+
+.note-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.note-image:hover img {
+  opacity: 0.85;
+}
+
+.note-image-failed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+/* An open image, over the whole page: a bar with its place in the note, the
+   zoom and Close, then the image,
+   fitted to the window and centered. Zoomed, it scrolls both ways (ui/zoom.ts). Its
+   border keeps an image of the board from reading as the board. */
+.image-view {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.image-bar {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--float-border);
+  background: var(--bg);
+}
+
+.image-title {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.image-gap {
+  flex: 1;
+}
+
+/* A narrow sidebar has no room for the word: the icon says it. */
+@media (max-width: 339px) {
+  .image-word {
+    display: none;
+  }
+}
+
+/* The zoom level, which fits the image when pressed; as wide as its longest value. */
+.image-level {
+  min-width: 48px;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.image-level:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.image-scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  /* Room for its focus ring, so the ring never lies on the image. */
+  margin: var(--space-1);
+  padding: var(--space-4);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.image-scroll img {
+  flex: none;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  outline: 1px solid var(--float-border);
+  cursor: zoom-in;
+}
+
+.is-zoomed .image-scroll {
+  overflow: auto;
+}
+
+.is-zoomed .image-scroll img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.image-view.can-drag .image-scroll img {
+  cursor: grab;
+}
+
+.image-view.is-dragging .image-scroll img {
+  cursor: grabbing;
+}
+
+/* The page under an open image does not scroll, so only the image has a scrollbar. */
+html:has(#image-view:not([hidden])) {
+  overflow: hidden;
+}
+
+.muted-line {
+  margin-top: var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}

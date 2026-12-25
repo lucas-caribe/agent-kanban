@@ -1,0 +1,242 @@
+/* What the dialogs hold: the card's name, Send to agent's target and prompt, what came of a send,
+   and the notice over a field. */
+
+/* Send to agent's dialog: the target, the box with the worker's prompt, and the field whose text
+   goes after the prompt, on the same line. Its controls ring themselves; the target
+   is an outlined well, and the prompt has the page's color. */
+.send-prompt-label,
+.send-extra-label {
+  margin-top: var(--space-4);
+}
+
+.send-target {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+  width: 100%;
+  /* As high with one line in it, or a placeholder, as with two. */
+  min-height: 46px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  background: var(--well);
+  cursor: pointer;
+}
+
+.send-target:hover {
+  background: var(--well-hover);
+}
+
+.send-target:focus-visible,
+.send-target[aria-expanded='true'] {
+  outline: none;
+  background: var(--well-hover);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.send-target.is-only:focus {
+  outline: none;
+}
+
+.send-target > svg.i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-2);
+}
+
+.send-target > svg.i:last-of-type {
+  color: var(--fg-3);
+}
+
+.send-target.is-empty,
+.send-target.is-loading,
+.send-target.is-only,
+.send-target:disabled {
+  cursor: default;
+}
+
+.send-target:disabled {
+  opacity: 0.6;
+}
+
+.send-target.is-empty:hover,
+.send-target.is-loading:hover,
+.send-target.is-only:hover,
+.send-target:disabled:hover {
+  background: var(--well);
+}
+
+.send-target.is-loading .sk-line {
+  width: 60%;
+}
+
+.send-target-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.send-target-name,
+.send-target-place {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.send-target-name {
+  color: var(--fg);
+  font-size: var(--text-item);
+  font-weight: 500;
+}
+
+.send-target-place {
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+}
+
+/* A menu's last row wraps when its label and its control do not fit side by side. */
+.menu-foot {
+  flex-wrap: wrap;
+}
+
+.menu-seg-opt {
+  white-space: nowrap;
+}
+
+/* The prompt gives way first when the window is short, and scrolls in its own box. */
+.send-prompt {
+  flex: 0 1 auto;
+  min-height: 64px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--space-2) calc(var(--space-3) - var(--scrollbar)) var(--space-2) var(--space-3);
+  scrollbar-gutter: stable;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: var(--text-option);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+div.send-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The surface a new agent opens in, just before the chevron of the closed field. */
+.send-surface {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--fg-2);
+}
+
+.send-surface svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+/* The button's text sits on the baseline of the notice's first line. */
+.sent-text,
+.sent .link-btn {
+  align-self: first baseline;
+}
+
+.sent .link-btn {
+  /* px: the button is 24px high, and makes the line no higher. */
+  margin-block: calc((1lh - 24px) / 2);
+}
+
+.sent-place {
+  color: var(--fg-2);
+}
+
+.sent-why {
+  display: block;
+  color: var(--fg-2);
+}
+
+/* The card it acts on: its id, then its title on one line. */
+.dlg-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-item);
+}
+
+.dlg-card-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The send guard: the field's columns (icon at 8px, Show at the chevron's edge). */
+.send-guard {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+  min-height: 40px;
+  margin-bottom: var(--space-4);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--st-progress) 10%, var(--bg));
+  font-size: var(--text-control);
+}
+
+.send-guard > svg.i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--st-progress);
+}
+
+.send-guard-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.send-guard-name {
+  color: var(--fg);
+  font-size: var(--text-item);
+  font-weight: 500;
+}
+
+.send-guard-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.close-changed-why {
+  white-space: normal;
+}
+
+.send-guard .link-btn {
+  flex: none;
+  margin-right: calc(-1 * var(--space-2));
+}
+
+/* A badge in the target's menu is gray: violet is the review status. */
+.menu-badge {
+  --tone: var(--fg-2);
+}

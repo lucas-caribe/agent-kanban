@@ -270,7 +270,11 @@ test('the summary counts done of the non-archived cards', () => {
 
 test('tabs carry their counts and the selected one', () => {
   const html = tabsHtml('next', { active: 3, next: 14, done: 82, all: 103 })
-  assert.ok(html.includes('data-tab="next" aria-selected="true">Next<span class="n">14</span>'))
+  assert.ok(
+    html.includes(
+      'data-tab="next" aria-selected="true"><span>Next</span><span class="n">14</span>',
+    ),
+  )
 })
 
 test('the detail offers every status as the move, deps that open their card, and the verdict when done', () => {
@@ -338,7 +342,7 @@ test('the Close card dialog: a title for its label, the card, an optional verdic
   assert.equal(open.includes('<img'), false)
   assert.ok(
     open.includes(
-      '<label class="d-label" for="verdict-draft">Verdict <span class="n">optional</span></label>',
+      '<label class="label" for="verdict-draft">Verdict <span class="n">optional</span></label>',
     ),
   )
   assert.match(open, /<textarea class="input" id="verdict-draft"[^>]*><\/textarea>/)
@@ -980,9 +984,9 @@ test('the description is a section between the props and the check, rendered as 
     check: 'Holds',
   })
   const html = detailHtml([c], c, detail)
-  const at = html.indexOf('<h3 class="d-label">Description</h3>')
+  const at = html.indexOf('<h3 class="label">Description</h3>')
   assert.ok(at > html.indexOf('</dl>'))
-  assert.ok(at < html.indexOf('<h3 class="d-label">Check</h3>'))
+  assert.ok(at < html.indexOf('<h3 class="label">Check</h3>'))
   assert.ok(
     html.includes('<div class="d-desc-body md" id="desc-body"><p>Why <em>it</em> matters.</p>'),
   )
@@ -1126,14 +1130,14 @@ test('with sizes on, the detail has a Size row whose button opens the size menu;
   const noting = detailHtml([sized], sized, { ...on, busy: true, pending: 'note' })
   assert.ok(!/id="size-pick"[^>]*aria-busy/.test(noting))
   // A size write disables the other write controls like any write, and marks the card so they keep
-  // their look (ui/app.css); another write does not.
+  // their look (ui/props.css); another write does not.
   const sizing = detailHtml([sized], sized, { ...on, busy: true, pending: 'size' })
   assert.ok(sizing.startsWith('<article class="detail is-sizing"'))
   assert.match(sizing, /data-move="done"[^>]*disabled/)
   assert.match(sizing, /class="btn outline close-card"[^>]*disabled/)
   assert.match(sizing, /id="note-draft"[^>]*disabled/)
   assert.ok(noting.startsWith('<article class="detail"'))
-  // Add note says whether it has a draft to send, so a size write keeps its filled look (ui/app.css).
+  // Add note says whether it has a draft to send, so a size write keeps its filled look (ui/props.css).
   const drafted = detailHtml([sized], sized, { ...on, busy: true, pending: 'size', noteDraft: 'x' })
   assert.match(
     drafted,

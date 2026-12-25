@@ -205,7 +205,7 @@ export function modelTag(model: string | null): string {
   return `<span class="m-model" title="${esc(who)}">${esc(model)}</span>`
 }
 
-/** A size as a pill in its colour (`.m-size` in ui/app.css); `attrs` are trusted markup. */
+/** A size as a pill in its colour (`.m-size` in ui/cards.css); `attrs` are trusted markup. */
 const sizePill = (size: CardSize, attrs: string) =>
   `<span class="m-size" data-size="${size}"${attrs}>${size}</span>`
 
@@ -218,7 +218,7 @@ export function sizeTag(size: CardSize | null | undefined): string {
 const NO_SIZE = 'No size'
 
 /** The detail's size menu: the five sizes as their pills, then No size. Each pill is
- * hidden from screen readers, which read the option's label (ui/app.css hides it from sight). */
+ * hidden from screen readers, which read the option's label (ui/props.css hides it from sight). */
 export function sizeMenuGroups(): MenuGroup[] {
   return [
     { items: SIZES.map((s) => ({ value: s, label: s, icon: sizePill(s, ' aria-hidden="true"') })) },
@@ -483,7 +483,7 @@ export type MetaOpts = {
  * on its title. The first says who works the card and how it stands: the model, a deps chip while
  * a dependency is not done (red, or purple when every one left is in review), and the live state
  * of the session the card is on. The second says what it points at: project, phase, ref and repo,
- * with the size at its right end. Neither line wraps: ui/app.css sets the order in which items
+ * with the size at its right end. Neither line wraps: ui/cards.css sets the order in which items
  * give way. */
 export function metaHtml(all: readonly Card[], c: Card, opts: MetaOpts = {}): string {
   const who = [modelTag(c.model), depsChip(all, c), agentChip(liveSession(c, opts.live))]
@@ -640,7 +640,7 @@ export function summaryHtml(cards: readonly Card[], rows: readonly TallyRow[] = 
 }
 
 export function tabsHtml(active: Tab, counts: Record<Tab, number>): string {
-  return `<div class="tabs" role="tablist" aria-label="Show">${TABS.map((t) => `<button class="tab" type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === active}">${t.label}<span class="n">${counts[t.id]}</span></button>`).join('')}</div>`
+  return `<div class="tabs" role="tablist" aria-label="Show">${TABS.map((t) => `<button class="tab" type="button" role="tab" data-tab="${t.id}" aria-selected="${t.id === active}"><span>${t.label}</span><span class="n">${counts[t.id]}</span></button>`).join('')}</div>`
 }
 
 /** The project picker: a menu button (ui/menu.ts) whose list app.ts builds from `projectMenuGroups`.
@@ -992,7 +992,7 @@ export type DetailState = {
   image?: (path: string) => ImageState | undefined
 }
 
-/** The height a long description folds to, in px (ui/app.css, .d-desc-body.is-folded). */
+/** The height a long description folds to, in px (ui/detail.css, .d-desc-body.is-folded). */
 export const DESC_FOLD_PX = 120
 
 const spinner = '<span class="spinner" aria-hidden="true"></span>'
@@ -1270,12 +1270,12 @@ export function sendDialogHtml(c: Card, d: SendDialog): string {
     ? '<div class="send-prompt"><span class="sk sk-line"></span><span class="sk sk-line sk-short"></span></div>'
     : `<p class="send-prompt" id="send-prompt">${esc(s.prompt)}</p>`
   const ready = !s.loading && !s.pending && !!t
-  const extra = `<label class="d-label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="dlg-field"><textarea class="input" id="send-extra" rows="2" maxlength="${SEND_EXTRA_MAX}" placeholder="More for the agent, sent after the prompt"${s.loading || s.pending ? ' disabled' : ''}>${esc(s.extra)}</textarea></div>`
+  const extra = `<label class="label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="field"><textarea class="input" id="send-extra" rows="2" maxlength="${SEND_EXTRA_MAX}" placeholder="More for the agent, sent after the prompt"${s.loading || s.pending ? ' disabled' : ''}>${esc(s.extra)}</textarea></div>`
   const guard = sendGuardHtml(liveSession(c, d.live), d.live)
   return dialogHtml(
     'Send to agent',
     c,
-    `${guard}<div class="d-label">Send to</div>${field}<div class="d-label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}${extra}${error}`,
+    `${guard}<div class="label">Send to</div>${field}<div class="label send-prompt-label" id="send-prompt-label">Prompt</div>${prompt}${extra}${error}`,
     `<kbd>${esc(d.mod)}</kbd><kbd>Enter</kbd> to send`,
     `<button class="btn ghost" type="button" data-action="cancel-send"${s.pending ? ' disabled' : ''}>Cancel</button><button class="btn primary" type="button" data-action="send"${ready ? '' : ' disabled'}>${s.pending ? spinner : ICON.send}Send</button>`,
   )
@@ -1336,7 +1336,7 @@ export function closeDialogHtml(c: Card, d: CloseDialog): string {
   return dialogHtml(
     'Close card',
     c,
-    `${notice}<label class="d-label" for="verdict-draft">Verdict${shut ? '' : ' <span class="n">optional</span>'}</label><div class="dlg-field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${shut ? ' readonly' : ''}${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
+    `${notice}<label class="label" for="verdict-draft">Verdict${shut ? '' : ' <span class="n">optional</span>'}</label><div class="field"><textarea class="input" id="verdict-draft" rows="3" maxlength="4000" placeholder="What was checked, and how it held"${shut ? ' readonly' : ''}${off}>${esc(d.verdict)}</textarea></div>${d.error ? errorHtml(d.error, 'dismiss') : ''}`,
     shut
       ? ''
       : `<span class="nw"><kbd>Enter</kbd> to close<span class="sep" aria-hidden="true">·</span></span><span class="nw"><kbd>Shift</kbd><kbd>Enter</kbd> new line</span>`,
@@ -1458,7 +1458,7 @@ export function imageViewHtml(
 
 export function detailHtml(all: readonly Card[], c: Card, s: DetailState): string {
   // A write disables the other write controls while it runs: the store takes one at a time. A size
-  // write takes a moment, so they keep their look then (`.is-sizing` in ui/app.css).
+  // write takes a moment, so they keep their look then (`.is-sizing` in ui/props.css).
   const writes = s.busy ? ' disabled' : ''
   // Send to agent sits in the header, in reach however long the notes run; it opens the send dialog.
   const sendBtn =
@@ -1507,17 +1507,17 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     markdownCache.html(`${s.board ?? ''}\n${c.id}\n${part}`, text)
   const folded = !!s.descLong && !s.descOpen
   const description = c.description?.trim()
-    ? `<section class="d-section"><h3 class="d-label">Description</h3><div class="d-desc"><div class="d-desc-body md${folded ? ' is-folded' : ''}" id="desc-body">${md('description', c.description)}</div>${s.descLong ? `<button class="link-btn" type="button" data-action="desc-toggle" aria-expanded="${!folded}" aria-controls="desc-body">${folded ? 'Show more' : 'Show less'}</button>` : ''}</div></section>`
+    ? `<section class="d-section"><h3 class="label">Description</h3><div class="d-desc"><div class="d-desc-body md${folded ? ' is-folded' : ''}" id="desc-body">${md('description', c.description)}</div>${s.descLong ? `<button class="link-btn" type="button" data-action="desc-toggle" aria-expanded="${!folded}" aria-controls="desc-body">${folded ? 'Show more' : 'Show less'}</button>` : ''}</div></section>`
     : ''
   const check = c.check
-    ? `<section class="d-section"><h3 class="d-label">Check</h3><div class="d-check md">${md('check', c.check)}</div></section>`
+    ? `<section class="d-section"><h3 class="label">Check</h3><div class="d-check md">${md('check', c.check)}</div></section>`
     : ''
   const verdict =
     c.status === 'done'
       ? `<div class="verdict">${ICON.checkCircle}<div class="verdict-body"><div class="verdict-label">Completed</div>${c.verdict ? `<div class="verdict-text md">${md('verdict', c.verdict)}</div>` : ''}</div></div>`
       : ''
 
-  const composer = `<div class="composer"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary${s.noteDraft.trim() ? ' has-draft' : ''}" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
+  const composer = `<div class="field"><textarea class="input" id="note-draft" data-draft="note" rows="2" placeholder="Add a note" aria-label="Note"${writes}>${esc(s.noteDraft)}</textarea><div class="composer-foot"><span class="hint"><kbd>${esc(s.mod)}</kbd><kbd>Enter</kbd> to add</span><button class="btn primary${s.noteDraft.trim() ? ' has-draft' : ''}" type="button" data-action="note"${s.busy || !s.noteDraft.trim() ? ' disabled' : ''}>${s.pending === 'note' ? spinner : ''}Add note</button></div></div>`
   const notes = c.notes.length
     ? `<ol class="timeline">${c.notes
         .map(
@@ -1532,7 +1532,7 @@ export function detailHtml(all: readonly Card[], c: Card, s: DetailState): strin
     ? ''
     : `<button class="btn outline close-card" type="button" data-action="start-close" aria-haspopup="dialog"${writes}>${ICON.checkCircle}Close card</button>`
 
-  return `<article class="detail${s.pending === 'size' ? ' is-sizing' : ''}" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${description}${check}<section class="d-section"><h3 class="d-label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
+  return `<article class="detail${s.pending === 'size' ? ' is-sizing' : ''}" data-id="${esc(c.id)}" aria-label="Card ${esc(c.id)}"><div class="d-head">${head}${s.find ? findBarHtml(s.find.query, s.mod) : ''}<h1 class="d-title">${esc(c.title)}</h1>${status}</div><div class="d-body"><dl class="props">${props}</dl>${verdict}${description}${check}<section class="d-section"><h3 class="label">Notes <span class="n">${c.notes.length}</span></h3>${composer}${notes}</section>${closeArea ? `<div class="d-foot">${closeArea}</div>` : ''}</div></article>`
 }
 
 /** The detail while its card loads: same frame, placeholder lines. */

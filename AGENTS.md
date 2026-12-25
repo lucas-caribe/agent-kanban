@@ -16,14 +16,53 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `src/tests/testenv.ts` | The tests' isolated environment, and what differs per system in them: how the CLI starts, stand-in programs, the launcher's command. |
 | `src/images.ts` | Reads a note's image from the store for the pages, in parts under Orca's 1 MiB answer cap. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
-| `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts`, `images.ts` (loads the open card's images), `zoom.ts` (zooming and dragging the open image) and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `tests/pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, tested by `tests/layout.test.ts`; `contrast.ts` does the same for contrast, tested by `tests/contrast.test.ts`; `README.md` explains the checks); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `tests/frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
+| `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts`, `images.ts` (loads the open card's images), `zoom.ts` (zooming and dragging the open image), the [stylesheets](#stylesheets) and the fonts. |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `tests/pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, tested by `tests/layout.test.ts`; `contrast.ts` does the same for contrast, tested by `tests/contrast.test.ts`; `README.md` explains the checks); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `tests/frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded); `theme-drift.mjs`, which compares `ui/theme.css` with Flow Review's copy. |
 | `docs/` | `guide.md`, using the board in Orca; `cli.md`, the CLI; `internals.md`, how the plugin works, for contributors. |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
 Tests are `*.test.ts` files in a `tests/` folder inside the folder of the code they test (`src/tests/`, `ui/tests/`,
 `scripts/preview/tests/`, `scripts/store-images/tests/`); the CLI also has `cli/tests/test_kanban.py`.
+
+## Stylesheets
+
+`ui/theme.css` holds what Orca plugins share: the colors, the sizes of type, spacing and corners, the resets and the
+common controls (buttons, fields, tabs, menus, switches, badges, dialogs, notices, empty and error states). Flow Review
+holds the same file, byte for byte, in `frontends/orca/ui/theme.css`: a change to it goes into both repositories
+together. What only this plugin has, or draws its own way, goes in the other stylesheets, never in the theme.
+
+`npm run theme:drift` compares the file with the one on Flow Review's `main` and prints the first line that differs. Run
+it after a change to the theme. It needs the network, so it is not part of `npm run check` or CI. Before the other side
+has merged, name its file: `npm run theme:drift -- <path>`.
+
+Both pages link every stylesheet, in this order. The order decides which of two equal rules wins, so a new file goes in
+both pages at the same place.
+
+| File in `ui/` | What it holds |
+|---|---|
+| `theme.css` | The shared theme |
+| `page.css` | This plugin's colors (statuses, projects, sizes, cards), the header, the summary, the search field and Find |
+| `list.css` | The sidebar's list: groups, rows, the heads that stay at the top, the panel's footer |
+| `setup.css` | The first-run card, the empty states, the no-board screen's steps |
+| `cards.css` | What a sidebar row and a card on the board share: title, id, the two lines under them, size pill, status icon |
+| `detail.css` | The open card: bar, title, status picker, sections, verdict, note field |
+| `props.css` | The open card's properties: ref, size and its menu, dependencies |
+| `dialogs.css` | What the dialogs hold: Send to agent's target and prompt, the notices |
+| `notes.css` | The notes' timeline, their images, an image open over the page |
+| `tab.css` | The tab's frame: its header and the area the board fills |
+| `cues.css` | The scroll cues: the fades and buttons at the edges of the board and the list |
+| `board.css` | The board: columns, cards, dragging |
+| `modal.css` | The modal that holds the open card in the tab |
+| `phases.css` | The phases' step row and the picked phase's bar |
+| `markdown.css` | Markdown in the open card |
+| `sessions.css` | Agent sessions: the live chip, the stripe of a card that needs you, the open card's Agent lines |
+| `filters.css` | Sort and filter: the button, its panel, the chips |
+
+Font sizes, spacing and corners take the theme's variables (`--text-*`, `--space-*`, `--radius*`). A value the theme has
+no variable for stays in px, never rounded to fit, with its reason in a comment above it: `/* px: <reason> */`. The
+comment also covers the px values right under it. `ui/tests/spacing.test.ts` checks this, and that both pages link every
+stylesheet in one order.
 
 ## Commands
 
@@ -40,6 +79,7 @@ npm run test:cli         # cli/tests/test_kanban.py alone, seconds
 scripts/agent-checks.sh  # live check, see below
 npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout and contrast problems
 npm run store-images [name]  # redraws images/*.webp, see below
+npm run theme:drift      # compares ui/theme.css with Flow Review's copy, see Stylesheets
 ```
 
 `npm run check` needs `ruff` and `shellcheck` on PATH (`uv tool install ruff shellcheck-py`). Without
@@ -93,8 +133,8 @@ secret, made with `claude setup-token`; when the token expires the review fails 
   `encoding="utf-8"` and written as bytes, so they are the same on both.
 - Text meets WCAG 2.2 AA contrast in both themes (4.5:1, or 3:1 for large text), and icons that carry meaning, marks
   that show a state and focus rings reach 3:1. Two exceptions: placeholders stay lighter than typed text, at 3:1 or
-  more, so an empty field never reads as filled in; and a text field's border stays at the theme's border, since each
-  field is identified by its label, placeholder, icon or button.
+  more, so an empty field never reads as filled in; and a text field's border is the theme's `--field-border`, which
+  may fall below 3:1, since each field is identified by its label, placeholder, icon or button.
 - Before calling a UI change done, run `npm run preview`, look at the shots of every state it touches, fix or
   explain each layout or contrast problem it prints, then delete `.preview/`.
 - When Orca loads the plugin from the live clone (see Loading the plugin in Orca), a finished change goes there before it

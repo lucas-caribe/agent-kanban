@@ -24,8 +24,8 @@ import { renderPages } from './pages.ts'
 
 const [out, executablePath, filter = ''] = process.argv.slice(2)
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
-const css = pathToFileURL(fileURLToPath(new URL('../../ui/app.css', import.meta.url))).href
-const pages = renderPages(css).filter((p) => p.name.includes(filter))
+const ui = pathToFileURL(fileURLToPath(new URL('../../ui/', import.meta.url))).href
+const pages = renderPages(ui).filter((p) => p.name.includes(filter))
 const dir = join(out, 'pages')
 mkdirSync(dir, { recursive: true })
 for (const p of pages) writeFileSync(join(dir, `${p.name}.html`), p.html)

@@ -1,0 +1,283 @@
+/* The sidebar's list: groups, rows, the heads that stay at the top, and the panel's footer. */
+
+/* Sidebar list: a group's chevron centres over its rows' status icons, and its dot lines up with
+   their titles. */
+
+.group + .group {
+  margin-top: var(--space-2);
+}
+
+.group-title {
+  font: inherit;
+}
+
+/* The whole header folds the group; the chevron points down while it is open. */
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+  transition:
+    background-color 100ms,
+    color 100ms;
+}
+
+.group-head:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.group-head:active {
+  background: var(--active);
+}
+
+.group-head .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  color: var(--fg-3);
+}
+
+/* A count sits as close to its label as a tab's count does. */
+.group-head .n,
+.column-head .n {
+  margin-left: calc(-1 * var(--space-1));
+}
+
+.group-head .chev svg.i {
+  width: 12px;
+  height: 12px;
+  transition: transform 120ms;
+}
+
+.group-head[aria-expanded='false'] .chev svg.i {
+  transform: rotate(-90deg);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  transition: background-color 100ms;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row:active {
+  background: var(--active);
+}
+
+.row-main {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+.more:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* The panel's footer sits at the bottom of the panel while the cards leave room, and after the
+   last card when they fill it: the page grows to the window's height and the list takes the
+   space left. */
+.surface-sidebar .app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.surface-sidebar #list-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.surface-sidebar .list {
+  flex-grow: 1;
+}
+
+/* The board's header stays at the top of the panel while the list scrolls under it: the head, the
+   summary, the search field and the tabs. The block cancels the app's padding and pads itself with
+   it, so it looks the same unstuck and its background covers the panel's full width. A hairline
+   appears under it once the page has scrolled (a scroll-driven animation, so no script). The
+   header's height is --head-h (set in ui/app.ts): the root's scroll padding keeps a focused row or
+   a scroll target below it. On a short panel the header scrolls away with the list. The open card's
+   head (below) follows the same rules. */
+.surface-sidebar .list-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  padding: var(--space-3) var(--space-3) 0;
+  background: var(--bg);
+  animation: head-lift linear both;
+  animation-timeline: scroll();
+  animation-range: 0 8px;
+}
+
+@keyframes head-lift {
+  from {
+    box-shadow: 0 1px 0 transparent;
+  }
+
+  to {
+    box-shadow: 0 1px 0 var(--border);
+  }
+}
+
+/* The open card's head sticks the same way: the page's header while a card is open. It sits over the
+   scrolled card, which the head's background and hairline separate it from. */
+.surface-sidebar .d-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flow-root;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  padding: var(--space-3) var(--space-3) 0;
+  background: var(--bg);
+  animation: head-lift linear both;
+  animation-timeline: scroll();
+  animation-range: 0 8px;
+}
+
+/* A row scrolled to clears the header and the cues' footprint: an 8px gap, the 36px button and 8px. */
+html:has(.surface-sidebar) {
+  --cue: 52px;
+
+  scroll-padding-top: calc(var(--head-h, 0px) + var(--cue));
+  scroll-padding-bottom: var(--cue);
+}
+
+/* With a card open the list's cues are hidden: the gap left is the focus ring (a 2px shadow outside
+   the field) and a little air. */
+html:has(.surface-sidebar #list-view[hidden]) {
+  --cue: 8px;
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .list-head {
+    position: static;
+    animation: none;
+  }
+
+  /* The card's head scrolls away with the page; its find bar alone stays at the top. */
+  .surface-sidebar .d-head {
+    display: contents;
+    position: static;
+    animation: none;
+  }
+
+  .surface-sidebar .find-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  /* With Find open, a field or link scrolled to clears the stuck find bar: its 48px (8px padding each
+     side and the 32px field) and the --cue gap of 8px. */
+  html:has(.surface-sidebar .find-wrap) {
+    /* px: the find bar's 48px and the gap of 8px. */
+    scroll-padding-top: 56px;
+  }
+
+  html:has(.surface-sidebar) {
+    scroll-padding-top: var(--cue);
+  }
+}
+
+/* Margins do not collapse in a flex column: the toolbar's 4px bottom margin and these 4px make the
+   error's usual 8px. */
+.surface-sidebar #error-slot > .error {
+  margin-top: var(--space-1);
+}
+
+.foot {
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+  line-height: 16px;
+}
+
+.foot:empty {
+  display: none;
+}
+
+/* The switch's 16px track sets the row's line, so a problem that wraps starts level with the icon. */
+.foot-agents {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+.foot-time + .foot-agents {
+  margin-top: var(--space-2);
+}
+
+.foot-agents-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.foot-agents .i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: var(--space-hair);
+  color: var(--st-done);
+}
+
+.foot-agents.is-off .i {
+  color: var(--fg-3);
+}
+
+.foot-switch {
+  flex: none;
+}
+
+.foot-gap {
+  margin: var(--space-1) 0 0 var(--space-5);
+}
+
+.foot-error {
+  margin: var(--space-1) 0 0;
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
+}

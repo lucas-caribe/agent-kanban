@@ -15,7 +15,7 @@ export const HEIGHT = 1000
 
 /** A page the frame shows in an iframe, written next to the frame. */
 export type Frame = { name: string; html: string; pages: { file: string; html: string }[] }
-export type Ctx = { demo: Demo; cssUrl: string }
+export type Ctx = { demo: Demo; uiUrl: string }
 
 // Apostrophes may appear in a file URL but would end the quoted strings it goes into.
 const url = (path: string) =>
@@ -59,8 +59,8 @@ function image(name: string, make: (f: Frame, ctx: Ctx) => string) {
 }
 
 export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
-  cover: image('cover', (f, { demo, cssUrl }) => {
-    const { tab } = builders(cssUrl)
+  cover: image('cover', (f, { demo, uiUrl }) => {
+    const { tab } = builders(uiUrl)
     const page = tab({
       cards: web(demo.cards),
       info,
@@ -90,8 +90,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  plans: image('plans', (f, { demo, cssUrl }) => {
-    const { tab } = builders(cssUrl)
+  plans: image('plans', (f, { demo, uiUrl }) => {
+    const { tab } = builders(uiUrl)
     const page = tab({
       cards: web(demo.planned),
       info,
@@ -118,8 +118,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  cli: image('cli', (f, { demo, cssUrl }) => {
-    const { sidebar } = builders(cssUrl)
+  cli: image('cli', (f, { demo, uiUrl }) => {
+    const { sidebar } = builders(uiUrl)
     // The note's time is fixed (its date is today's, so it reads "Today"), whatever the clock says.
     const d = new Date()
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -164,8 +164,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  'send-to-agent': image('send-to-agent', (f, { demo, cssUrl }) => {
-    const { tab } = builders(cssUrl)
+  'send-to-agent': image('send-to-agent', (f, { demo, uiUrl }) => {
+    const { tab } = builders(uiUrl)
     const web6 = demo.cards.find((c) => c.id === 'web-6')!
     const chat: SendTarget = {
       kind: 'chat',
@@ -224,8 +224,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  board: image('board', (f, { demo, cssUrl }) => {
-    const { tab } = builders(cssUrl)
+  board: image('board', (f, { demo, uiUrl }) => {
+    const { tab } = builders(uiUrl)
     const page = tab({
       cards: web(demo.cards),
       info,
@@ -243,8 +243,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  sizes: image('sizes', (f, { demo, cssUrl }) => {
-    const { sidebar, tab } = builders(cssUrl)
+  sizes: image('sizes', (f, { demo, uiUrl }) => {
+    const { sidebar, tab } = builders(uiUrl)
     const cards = web(demo.sized)
     const board = tab({
       cards,
@@ -286,8 +286,8 @@ export const FRAMES: Record<string, (ctx: Ctx) => Frame> = {
     )
   }),
 
-  sidebar: image('sidebar', (f, { demo, cssUrl }) => {
-    const { sidebar } = builders(cssUrl)
+  sidebar: image('sidebar', (f, { demo, uiUrl }) => {
+    const { sidebar } = builders(uiUrl)
     const page = sidebar({
       cards: web(demo.cards),
       info,

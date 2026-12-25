@@ -1,0 +1,203 @@
+/* Markdown in the open card's check and notes (ui/markdown.ts): the detail's own type, compact.
+   Tables and code blocks scroll sideways inside their own box, never the page. */
+
+.md {
+  min-width: 0;
+  white-space: normal;
+}
+
+.md > * + *,
+.md li > * + *,
+.md blockquote > * + * {
+  margin-top: var(--space-2);
+}
+
+.md p,
+.md li,
+.md h4,
+.md h5 {
+  overflow-wrap: anywhere;
+}
+
+.md h4,
+.md h5 {
+  font-size: var(--text-item);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.md h5 {
+  color: var(--fg-2);
+}
+
+.md > h4:not(:first-child),
+.md > h5:not(:first-child) {
+  margin-top: var(--space-3);
+}
+
+.md strong {
+  font-weight: 600;
+}
+
+.md code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-family: var(--mono);
+  font-size: 0.9em;
+  letter-spacing: 0;
+}
+
+.md pre {
+  overflow-x: auto;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--well);
+  font: var(--text-option)/1.5 var(--mono);
+  letter-spacing: 0;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.d-check.md pre {
+  background: var(--bg);
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+
+.md ul,
+.md ol {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.md li + li,
+.md li > ul,
+.md li > ol {
+  margin-top: var(--space-1);
+}
+
+/* Bullets by depth, the same in a note as in the check (a note's list sits inside the timeline's). */
+.md > ul {
+  list-style-type: disc;
+}
+
+.md ul ul {
+  list-style-type: circle;
+}
+
+.md li::marker {
+  color: var(--fg-2);
+}
+
+.md blockquote {
+  margin: 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--border-strong);
+  color: var(--fg-2);
+}
+
+.md hr {
+  margin: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.md a {
+  color: var(--you);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--you) 40%, transparent);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.md a:hover {
+  text-decoration-color: currentColor;
+}
+
+.md a:focus-visible {
+  /* px: the focus ring keeps close to the text. */
+  border-radius: 2px;
+}
+
+.md-table {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.md table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-control);
+  line-height: 1.45;
+}
+
+.md th,
+.md td {
+  padding: var(--space-1) var(--space-2);
+
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.md tr > :first-child {
+  border-left: 0;
+}
+
+.md table > :first-child > tr:first-child > * {
+  border-top: 0;
+}
+
+.md th {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.md .md-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md .md-hint {
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+}
+
+.md .md-center {
+  text-align: center;
+}
+
+.md .md-right {
+  text-align: right;
+}
+
+/* The panel is narrow: a table keeps readable columns and scrolls. The tab's modal fits the table
+   to its width and wraps long cells, scrolling only for what cannot wrap. */
+.surface-sidebar .md table {
+  width: max-content;
+  max-width: 560px;
+}
+
+.pane .md table {
+  width: 100%;
+}
+
+.pane .md th,
+.pane .md td {
+  min-width: 5em;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 # The page preview
 
-`npm run preview [name]` renders every state of the sidebar and the tab with the real markup and stylesheet, shoots each one, and checks its layout and contrast. The optional argument keeps the states whose name contains it.
+`npm run preview [name]` renders every state of the sidebar and the tab with the real markup and stylesheets, shoots each one, and checks its layout and contrast. The optional argument keeps the states whose name contains it.
 
 Run it before you call a UI change done:
 

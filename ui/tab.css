@@ -1,0 +1,89 @@
+/* The tab's frame: its header and the area the board fills. */
+
+.surface-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.surface-tab .head {
+  flex: none;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-5);
+}
+
+.surface-tab .head-picker {
+  flex: 0 1 auto;
+}
+
+.surface-tab .board-name {
+  font-size: var(--text-heading);
+}
+
+.surface-tab .head-picker {
+  max-width: 360px;
+}
+
+.surface-tab .search {
+  flex: 0 1 280px;
+  min-width: 160px;
+}
+
+.surface-tab .head-summary {
+  flex: 0 1 420px;
+  min-width: 200px;
+  margin-left: auto;
+}
+
+.surface-tab .head-actions {
+  gap: var(--space-3);
+}
+
+.updated {
+  color: var(--fg-2);
+  font-size: var(--text-option);
+  white-space: nowrap;
+}
+
+.updated:empty {
+  display: none;
+}
+
+.error-slot:not(:empty) {
+  padding: 0 var(--space-5);
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.board-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.board {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* A narrow tab: the summary drops under the header row. */
+@media (max-width: 900px) {
+  .surface-tab .head {
+    flex-wrap: wrap;
+  }
+
+  .surface-tab .head-summary {
+    flex: 1 0 100%;
+    order: 5;
+    margin-left: 0;
+  }
+}

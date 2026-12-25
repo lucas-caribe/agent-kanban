@@ -20,6 +20,7 @@
     "check": "npm run lint && npm run format:check && npm run types && npm run shellcheck && npm run test:cli && npm run test",
     "preview": "scripts/preview.sh",
     "store-images": "scripts/store-images.sh",
+    "theme:drift": "node scripts/theme-drift.mjs ui/theme.css https://raw.githubusercontent.com/lucas-caribe/flow-review/main/frontends/orca/ui/theme.css",
     "lint": "eslint . && ruff check",
     "lint:fix": "eslint . --fix && ruff check --fix",
     "format": "prettier --write . && ruff format",

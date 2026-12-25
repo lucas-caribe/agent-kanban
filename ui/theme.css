@@ -1,0 +1,1341 @@
+/* The look of Orca's own interface: colors, sizes, resets and the common controls. The colors come
+   from the variables Orca gives a frame (--orca-*), with fallbacks for both themes; Orca sets the
+   light or dark class on <html>. Every plugin that uses this file holds the same copy of it, and
+   what only one of them has goes in its own stylesheets, which load after this one. */
+
+/* Geist, Orca's own interface font, which frames do not inherit: see fonts/README.md. */
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/geist-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/geist-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('./fonts/geist-mono-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+:root {
+  --fb-bg: #ffffff;
+  --fb-fg: #1c1d22;
+  --fb-muted: #61656f;
+  --fb-border: #e7e7eb;
+  --fb-ring: #4c6ee6;
+  --fb-primary: #1c1d22;
+  --fb-primary-fg: #ffffff;
+
+  --bg: var(--orca-background, var(--fb-bg));
+  --fg: var(--orca-foreground, var(--fb-fg));
+  --fg-2: var(--orca-muted-foreground, var(--fb-muted));
+  /* Text takes --fg or --fg-2, a placeholder --placeholder. --fg-3 is for icons and marks only. */
+  --fg-3: color-mix(in srgb, var(--fg-2) 82%, var(--bg));
+  /* A field's placeholder: lighter than typed text so it does not read as typed, and at 3:1 on
+     --field. */
+  --placeholder: color-mix(in srgb, var(--fg-2) 86%, var(--bg));
+  /* The host's own, a little stronger: it parts the layers. */
+  --border: color-mix(in srgb, var(--fg) 4%, var(--orca-border, var(--fb-border)));
+  --border-strong: color-mix(in srgb, var(--fg) 24%, var(--bg));
+  --hover: color-mix(in srgb, var(--fg) 5%, transparent);
+  --active: color-mix(in srgb, var(--fg) 9%, transparent);
+  --well: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  /* The page is --bg. The frame holds what stays around it, and is the fill of a dialog. A text
+     field is a hole in either, down to the page's color. */
+  --frame: color-mix(in srgb, var(--fg) 4.5%, var(--bg));
+  --field: var(--bg);
+  --field-border: color-mix(in srgb, var(--fg) 40%, var(--bg));
+  /* The outline of a selected tab, of a card, and the lines between a card's rows. */
+  --card-border: color-mix(in srgb, var(--fg) 20%, var(--bg));
+  /* How much of a tone goes into the fill of a badge or a notice. */
+  --tint: 9%;
+  /* A control that floats over content, and a menu. */
+  --float: var(--bg);
+  --float-hover: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  --float-border: color-mix(in srgb, var(--fg) 22%, var(--bg));
+  --float-shadow: 0 1px 3px rgb(0 0 0 / 12%), 0 4px 14px rgb(0 0 0 / 16%);
+  --menu: var(--bg);
+  --menu-border: color-mix(in srgb, var(--fg) 22%, var(--bg));
+  /* The focus ring, pulled toward the text so it reaches 3:1 even where the host's ring is pale. */
+  --ring: color-mix(in srgb, var(--orca-ring, var(--fb-ring)) 70%, var(--fg));
+  --primary: var(--orca-primary, var(--fb-primary));
+  --primary-fg: var(--orca-primary-foreground, var(--fb-primary-fg));
+
+  /* The status colors: one set for every surface. */
+  --st-pending: #74809a;
+  --st-progress: #b07a00;
+  --st-review: #7b5bd6;
+  --st-blocked: #d2443a;
+  --st-done: #2e8a55;
+  --st-archived: #868991;
+  --danger: var(--st-blocked);
+  /* A solid green button: dark enough for white text. */
+  --success: color-mix(in srgb, var(--st-done) 88%, #000);
+
+  --font: var(--orca-font-sans, 'Geist', -apple-system, 'Segoe UI', system-ui, sans-serif);
+  --mono: var(--orca-font-mono, 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace);
+
+  /* The sizes of the type, by what they are for. */
+  --text-key: 10px; /* a key in a hint, the smallest marks */
+  --text-badge: 10.5px; /* badges, tags, numbers in a circle */
+  --text-hint: 11px; /* hints, details, the headers of a menu */
+  --text-option: 11.5px; /* the options of a segmented control, quoted code */
+  --text-control: 12px; /* buttons, labels, notices */
+  --text-item: 12.5px; /* tabs, fields, the items of a menu */
+  --text-body: 13px;
+  --text-title: 14px; /* the title of a header or a section */
+  --text-heading: 15px; /* the title of a dialog or a full page */
+
+  /* Spacing: steps of 4px, where --space-<n> is n of them, and a hairline of 2px. */
+  --space-hair: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-10: 40px;
+
+  /* The corners. */
+  --radius-sm: 4px; /* keys, small links, the options of a segmented control */
+  --radius-md: 5px; /* an item inside a menu or a box of controls */
+  --radius: 6px; /* controls */
+  --radius-lg: 8px; /* cards, menus, field boxes, errors */
+  --radius-xl: 12px; /* dialogs */
+  --radius-full: 999px; /* switches, badges, dots */
+
+  /* Every scrollbar's width. What scrolls takes it out of its right padding. */
+  --scrollbar: 10px;
+
+  color-scheme: light;
+}
+
+html.dark {
+  --fb-bg: #18191d;
+  --fb-fg: #e6e7ea;
+  --fb-muted: #9ea1ae;
+  --fb-border: rgba(255, 255, 255, 0.08);
+  --fb-ring: #7c96ff;
+  --fb-primary: #e6e7ea;
+  --fb-primary-fg: #18191d;
+
+  --placeholder: color-mix(in srgb, var(--fg-2) 74%, var(--bg));
+  --border: color-mix(in srgb, var(--fg) 10%, var(--orca-border, var(--fb-border)));
+  --border-strong: color-mix(in srgb, var(--fg) 27%, var(--bg));
+  --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --well: color-mix(in srgb, var(--fg) 9%, var(--bg));
+  --frame: color-mix(in srgb, var(--fg) 8%, var(--bg));
+  --field-border: color-mix(in srgb, var(--fg) 36%, var(--bg));
+  --card-border: color-mix(in srgb, var(--fg) 21%, var(--bg));
+  --tint: 15%;
+  --float: color-mix(in srgb, var(--fg) 13%, var(--bg));
+  --float-hover: color-mix(in srgb, var(--fg) 20%, var(--bg));
+  --float-border: color-mix(in srgb, var(--fg) 28%, var(--bg));
+  --float-shadow: 0 2px 4px rgb(0 0 0 / 40%), 0 6px 18px rgb(0 0 0 / 50%);
+  --menu: color-mix(in srgb, var(--fg) 12%, var(--bg));
+  --menu-border: color-mix(in srgb, var(--fg) 28%, var(--bg));
+
+  --st-pending: #8d97ad;
+  --st-progress: #e2b341;
+  --st-review: #a58cf3;
+  --st-blocked: #f0695e;
+  --st-done: #4fb57d;
+  --st-archived: #7f838e;
+  --success: color-mix(in srgb, var(--st-done) 70%, #000);
+
+  color-scheme: dark;
+}
+
+/* Resets */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+body {
+  color: var(--fg);
+  font: var(--text-body)/1.45 var(--font);
+  letter-spacing: -0.003em;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* A focused control draws a ring. A text field never draws its own: the box around it takes the
+   ring (see the field boxes). */
+:focus-visible {
+  outline: none;
+}
+
+:focus-visible:not(input, textarea) {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+svg.i {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar);
+  height: var(--scrollbar);
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--active) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-strong);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+[data-icon] {
+  display: contents;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font: 500 var(--text-badge)/1 var(--font);
+}
+
+.n {
+  color: var(--fg-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The picker: a menu button in a header. Its list opens in a .menu-pop. */
+.picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 28px;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  cursor: pointer;
+}
+
+.picker:hover {
+  background: var(--hover);
+}
+
+.picker:focus-visible,
+.picker[aria-expanded='true'] {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.picker[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.picker-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.picker svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
+}
+
+/* A button that is an icon alone. */
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
+  color: var(--fg-3);
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.icon-btn:hover,
+.icon-btn[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.icon-btn.sm {
+  width: 24px;
+  height: 24px;
+}
+
+.icon-btn.sm svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-btn.is-spinning svg.i {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Search */
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--fg-3);
+}
+
+.search svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.search input {
+  /* An even space over and under the letters, which a field does not let be cut. */
+  line-height: 19px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg);
+  font-size: var(--text-item);
+}
+
+.search input::placeholder {
+  color: var(--placeholder);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search input:not(:placeholder-shown) + kbd {
+  display: none;
+}
+
+/* Tabs */
+
+.tabs {
+  display: flex;
+  gap: var(--space-hair);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-item);
+  font-weight: 500;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.tab[aria-selected='true']:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--card-border);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* States: empty, error, loading */
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--space-4);
+  color: var(--fg-2);
+  text-align: center;
+}
+
+.empty > svg.i {
+  width: 22px;
+  height: 22px;
+  margin-bottom: var(--space-1);
+  stroke-width: 1.2;
+}
+
+.empty-title {
+  color: var(--fg-2);
+  font-weight: 500;
+}
+
+.empty-sub {
+  max-width: 240px;
+  font-size: var(--text-control);
+}
+
+.empty-sub code {
+  color: var(--fg-2);
+  font: var(--text-hint) var(--mono);
+  letter-spacing: 0;
+}
+
+.empty-ask {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-control);
+}
+
+.empty .empty-sub + .empty-ask {
+  margin-top: var(--space-1);
+}
+
+.empty-ask + .empty-ask {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+.empty .btn {
+  margin-top: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-4);
+}
+
+.link-btn {
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-size: var(--text-control);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  background: var(--hover);
+}
+
+.link-btn[aria-busy='true'] {
+  position: relative;
+}
+
+.link-btn[aria-busy='true'] .link-label {
+  visibility: hidden;
+}
+
+.link-btn[aria-busy='true'] .spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--danger) 8%, var(--bg));
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
+  font-size: var(--text-control);
+}
+
+.error svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.error-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.error .icon-btn,
+.error .link-btn {
+  /* The buttons are 24px high, and make the line no higher. */
+  margin: calc((1lh - 24px) / 2) calc(-1 * var(--space-1)) calc((1lh - 24px) / 2) 0;
+  color: inherit;
+}
+
+.sk {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--active) 0%, var(--hover) 50%, var(--active) 100%) 0 0 /
+    200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.sk-head {
+  width: 90px;
+  height: 10px;
+  margin: var(--space-3) var(--space-2);
+}
+
+.sk-row {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.sk-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+}
+
+.sk-lines {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+}
+
+.sk-line {
+  height: 10px;
+}
+
+.sk-row:nth-child(2n) .sk-line:first-child {
+  width: 78%;
+}
+
+.sk-row:nth-child(3n) .sk-line:first-child {
+  width: 64%;
+}
+
+.sk-short {
+  width: 42%;
+}
+
+.sk-mid {
+  width: 70%;
+}
+
+.sk-text {
+  width: 110px;
+  height: 9px;
+}
+
+.sk-title {
+  height: 16px;
+  margin-top: var(--space-3);
+}
+
+.sk-status {
+  height: 32px;
+  margin: var(--space-4) 0;
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  animation: spin 0.7s linear infinite;
+}
+
+/* A field's label, over its box. */
+.label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+
+/* A multiline field: the box, then the text field in it. */
+.field {
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-lg);
+  background: var(--field);
+  transition: box-shadow 120ms;
+}
+
+/* Field boxes: the box draws the border and, while its text field has focus, the ring. Its buttons
+   ring themselves, so the box stays plain while one of them has focus. */
+:is(.search, .field):has(:is(input, textarea):focus) {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  font-size: var(--text-item);
+  line-height: 1.5;
+}
+
+.input::placeholder {
+  color: var(--placeholder);
+}
+
+.input[readonly] {
+  color: var(--fg-2);
+}
+
+/* A key hint. */
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: auto;
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+}
+
+.hint kbd {
+  height: 17px;
+  font-size: var(--text-key);
+}
+
+/* Buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  font-size: var(--text-control);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    opacity 120ms,
+    border-color 120ms;
+}
+
+.btn svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.btn.primary {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--bg));
+}
+
+.btn.success {
+  background: var(--success);
+  color: #fff;
+}
+
+.btn.success:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--success) 88%, #000);
+}
+
+.btn.ghost {
+  color: var(--fg-2);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.btn.outline {
+  border: 1px solid var(--border-strong);
+  color: var(--fg-2);
+}
+
+.btn.outline:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--st-done) 45%, transparent);
+  background: color-mix(in srgb, var(--st-done) 8%, transparent);
+  color: color-mix(in srgb, var(--st-done) 80%, var(--fg));
+}
+
+.btn:disabled {
+  opacity: 0.45;
+}
+
+/* A send button with nothing to send recedes instead of greying out a solid block. */
+.btn.primary:disabled,
+.btn.success:disabled {
+  background: var(--active);
+  color: var(--fg-2);
+  opacity: 1;
+}
+
+/* Notices. What says something of its own, apart from the content around it, has a fill and an edge
+   in its tone. */
+:where(.sent, .setup) {
+  --tone: var(--st-done);
+
+  border: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: color-mix(in srgb, var(--tone) var(--tint), var(--bg));
+  box-shadow: inset 3px 0 0 var(--tone);
+}
+
+.sent.is-warn {
+  --tone: var(--st-progress);
+}
+
+.setup {
+  --tone: var(--st-review);
+}
+
+/* The menu: a floating list under its button, like Orca's own menus. */
+.menu-pop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  padding: 0;
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-lg);
+  background: var(--menu);
+  box-shadow: var(--float-shadow);
+  animation: menu-in 90ms ease-out;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -2px;
+  }
+}
+
+.menu {
+  max-height: 320px;
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.menu-head {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: var(--space-1) calc(-1 * var(--space-1));
+  background: var(--border);
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--fg);
+  font-size: var(--text-item);
+  cursor: pointer;
+  user-select: none;
+}
+
+.menu-item.is-active {
+  background: var(--active);
+}
+
+.menu-item[aria-disabled='true'] {
+  color: var(--fg-3);
+  cursor: default;
+}
+
+.menu-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-2);
+}
+
+.menu-icon svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.menu-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-label,
+.menu-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.menu-item.is-current .menu-label {
+  font-weight: 500;
+}
+
+.menu-detail {
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+}
+
+.menu-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--fg);
+}
+
+.menu-check svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.menu-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A row under the list: a muted label and a segmented control (two or three options). */
+.menu-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.menu-foot-label {
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+}
+
+/* The last line of a menu: muted, not an option. */
+.menu-note {
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--fg-2);
+  font-size: var(--text-hint);
+  line-height: 1.4;
+}
+
+.menu-seg {
+  display: inline-flex;
+  gap: var(--space-hair);
+  padding: var(--space-hair);
+  border-radius: var(--radius);
+  background: var(--well);
+}
+
+.menu-seg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--fg-2);
+  font-size: var(--text-option);
+  font-weight: 500;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.menu-seg-opt svg.i {
+  width: 12px;
+  height: 12px;
+}
+
+.menu-seg-opt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.menu-seg-opt:hover:not([aria-pressed='true']):not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* The picked option: filled, and ringed at 3:1 against the track in both themes. */
+.menu-seg-opt[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--fg-3);
+  cursor: default;
+}
+
+.menu-seg-opt .n {
+  color: inherit;
+}
+
+.menu-seg-opt[aria-pressed='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--fg-3),
+    0 0 0 2px var(--ring);
+}
+
+/* A badge in a menu: its name in its tone, on a faint fill with an outline. */
+.menu-badge {
+  --tone: var(--st-review);
+
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--tone) var(--tint), var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, var(--bg));
+  color: color-mix(in srgb, var(--tone) 72%, var(--fg));
+  font-size: var(--text-badge);
+  font-weight: 550;
+  line-height: 16px;
+  vertical-align: 0.5px;
+}
+
+/* Switches */
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A switch: the track of a toggle (a checkbox in a label), or a button with role="switch". Off, the
+   track is outlined and the knob muted, so it reads on both themes. */
+.toggle-track,
+.switch {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition:
+    background-color 140ms,
+    opacity 120ms;
+}
+
+.toggle-track::after,
+.switch::after {
+  content: '';
+  position: absolute;
+  top: var(--space-hair);
+  left: var(--space-hair);
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--fg-3);
+  transition:
+    transform 140ms,
+    background-color 140ms;
+}
+
+.toggle input:checked + .toggle-track,
+.switch[aria-checked='true'] {
+  background: var(--fg-2);
+  box-shadow: none;
+}
+
+/* A switch button turns a soft green when on. */
+.switch[aria-checked='true'] {
+  background: color-mix(in srgb, var(--st-done) 80%, var(--bg));
+}
+
+.toggle input:checked + .toggle-track::after,
+.switch[aria-checked='true']::after {
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(10px);
+}
+
+.toggle input:focus-visible + .toggle-track,
+.switch:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+}
+
+.toggle:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.toggle:hover:not(:has(input:disabled)) {
+  color: var(--fg);
+}
+
+/* A dialog: a small box centered in the window (the panel's, not its scrolled page), on a dimmed
+   backdrop. When the window is short the box keeps its title and buttons, and its body scrolls. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--space-6);
+}
+
+.surface-sidebar .dialog {
+  padding: var(--space-4) var(--space-3);
+}
+
+.dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, #000 40%, transparent);
+}
+
+html.dark .dialog-backdrop {
+  background: color-mix(in srgb, #000 50%, transparent);
+}
+
+/* Positioned, like the backdrop under it, so the preview's contrast check (axe) stacks them right. */
+.dialog-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(480px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--menu-border);
+  border-radius: var(--radius-xl);
+  background: var(--frame);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 20px 56px rgb(0 0 0 / 0.4);
+  outline: none;
+}
+
+.dlg-head {
+  flex: none;
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.dlg-title {
+  font-size: var(--text-heading);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+.dlg-body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-4) calc(var(--space-5) - var(--scrollbar)) var(--space-4) var(--space-5);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.dlg-body > .label {
+  flex: none;
+}
+
+.dlg-body > .field {
+  flex: none;
+}
+
+.dlg-text {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+
+.dlg-body .error {
+  flex: none;
+  margin: var(--space-4) 0 0;
+}
+
+/* The key hint on the left, the buttons on the right; a narrow box puts the hint above them. */
+.dlg-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-4);
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+/* A hint too long for a narrow box breaks between its keys, never inside one. */
+.dlg-foot .hint {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.dlg-foot .hint .nw {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.dlg-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.nw {
+  white-space: nowrap;
+}
+
+/* What became of an action, or what to know before one. */
+.sent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+.sent > svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--st-done);
+}
+
+.sent.is-warn > svg.i {
+  color: var(--st-progress);
+}
+
+.sent-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A card that offers something, until the reader chooses. */
+.setup {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+.setup-title {
+  color: var(--fg);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.setup-text code {
+  color: var(--fg);
+  font: var(--text-hint) var(--mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setup-problem {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-error {
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
+  overflow-wrap: anywhere;
+}
+
+/* The letters of a label beside an icon sit in the middle of its box. The space of its line is not
+   even around them (Chromium rounds what is over them down), so the box is cut to the capitals of
+   the first line and the baseline of the last, and takes the same space back on both sides. */
+:where(
+  .btn > span:not(.spinner),
+  .toggle > .toggle-name,
+  .picker-label,
+  .menu-label,
+  .tab > span,
+  .error-text,
+  .sent-text
+) {
+  padding-block: calc((1lh - 1cap) / 2);
+  text-box: trim-both cap alphabetic;
+}
+
+/* An icon beside a text that can wrap is as high as a line, and drawn in the middle of it. */
+:is(.sent, .error) > svg.i,
+.menu-item:has(.menu-detail) > :is(.menu-icon, .menu-check) {
+  align-self: flex-start;
+  height: 1lh;
+}

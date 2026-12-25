@@ -1,0 +1,369 @@
+/* The page both surfaces start from: the colors of statuses, projects, sizes and cards, the header,
+   the summary, the search field and Find. */
+
+:root {
+  --column: color-mix(in srgb, var(--fg) 2.6%, var(--bg));
+  --card: var(--bg);
+  --card-hover: var(--bg);
+  --card-shadow: 0 1px 2px rgba(15, 16, 20, 0.04);
+  /* A control filled with --well, under the pointer or open. */
+  --well-hover: color-mix(in srgb, var(--fg) 9%, var(--bg));
+  --you: #3c6fe0;
+  /* The sizes, calm to hot: a status colour where one has the hue, and teal and orange at the status
+     colours' OKLCH lightness and chroma. */
+  --size-xs: #0b8e87;
+  --size-s: var(--st-done);
+  --size-m: var(--st-progress);
+  --size-l: #c15d11;
+  --size-xl: var(--st-blocked);
+
+  /* Find in the open card: every match, and the current one. Amber reads on both themes. */
+  --find-match: color-mix(in srgb, var(--st-progress) 36%, transparent);
+  --find-current: var(--st-progress);
+  --find-current-fg: #1c1d22;
+
+  /* The tab modal's header bar: a 28px row between 8px of padding. */
+  --pane-bar: 44px;
+
+  --p0: #16a3a3;
+  --p1: #4c7ee8;
+  --p2: #d6539a;
+  --p3: #e07b39;
+  --p4: #45a85f;
+  --p5: #8b6ae0;
+  --p6: #cc9f26;
+  --p7: #2ba3d6;
+}
+
+html.dark {
+  --column: color-mix(in srgb, var(--fg) 2.4%, var(--bg));
+  --card: color-mix(in srgb, var(--fg) 4.2%, var(--bg));
+  --card-hover: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  --card-shadow: none;
+  --well-hover: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --you: #7ea3ff;
+  --size-xs: #2fbbb2;
+  --size-l: #ed8b51;
+}
+
+[data-status='pending'] {
+  --s: var(--st-pending);
+}
+
+[data-status='progress'] {
+  --s: var(--st-progress);
+}
+
+[data-status='review'] {
+  --s: var(--st-review);
+}
+
+[data-status='blocked'] {
+  --s: var(--st-blocked);
+}
+
+[data-status='done'] {
+  --s: var(--st-done);
+}
+
+[data-status='archived'] {
+  --s: var(--st-archived);
+}
+
+[data-hue='0'] {
+  --p: var(--p0);
+}
+
+[data-hue='1'] {
+  --p: var(--p1);
+}
+
+[data-hue='2'] {
+  --p: var(--p2);
+}
+
+[data-hue='3'] {
+  --p: var(--p3);
+}
+
+[data-hue='4'] {
+  --p: var(--p4);
+}
+
+[data-hue='5'] {
+  --p: var(--p5);
+}
+
+[data-hue='6'] {
+  --p: var(--p6);
+}
+
+[data-hue='7'] {
+  --p: var(--p7);
+}
+
+/* The detail only receives focus so the keyboard starts inside it: no ring around the whole of it
+   (the tab's pane keeps its drop shadow). */
+#detail-view:focus-visible {
+  box-shadow: none;
+}
+
+#detail-view.pane:focus-visible {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 20px 56px rgb(0 0 0 / 0.4);
+}
+
+/* Spacing sits on a 4px grid. Each surface has one content edge (12px in the sidebar, 20px in the
+   tab): static text and boxes sit on it, and what a box holds sits 8px in. Bordered boxes pad
+   their content 8px; an icon and its label are 8px apart, 4px in the compact meta line, legends,
+   segmented choices and label counts. Controls are 28px high, 32px for fields and lone buttons,
+   24px for small icon buttons. */
+
+/* Header */
+
+.app {
+  padding: var(--space-3) var(--space-3) var(--space-4);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The header title: the board's name, then the project picker. The name's padding reaches out of
+   the content edge, so its icon sits on the edge and a hover fills around it. */
+.head-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.board-name {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 28px;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+.board-name svg.i {
+  width: 15px;
+  height: 15px;
+  color: var(--fg-3);
+}
+
+.board-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-name.is-none {
+  color: var(--fg-2);
+}
+
+.crumb-sep {
+  flex: none;
+  color: var(--fg-2);
+  font-size: var(--text-title);
+}
+
+.head-picker .picker {
+  flex: 0 1 auto;
+  margin-left: 0;
+  color: var(--fg-2);
+  font-weight: 500;
+}
+
+.head-picker .picker:hover {
+  color: var(--fg);
+}
+
+/* No project picked yet (the panel on a workspace that follows none): the picker is the next step,
+ * so it reads as a control, outlined, with the full-strength label. */
+.head-picker .picker.is-unpicked {
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.head-picker .picker.is-unpicked:focus-visible,
+.head-picker .picker.is-unpicked[aria-expanded='true'] {
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    0 0 0 2px var(--ring);
+}
+
+.sk-name {
+  width: 120px;
+  height: 14px;
+}
+
+.path {
+  font-family: var(--mono);
+  font-size: var(--text-hint);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.sq {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  /* px: the theme's smallest corner would round an 8px square into a dot. */
+  border-radius: 2.5px;
+  background: var(--p);
+}
+
+#display-toggle[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* Progress: a thin bar split by status, `n of m done`, a legend. */
+
+.summary {
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  gap: var(--space-hair);
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--active);
+}
+
+.bar:has(.seg) {
+  background: none;
+}
+
+.seg {
+  flex: 1 1 0;
+  min-width: 3px;
+  background: var(--s);
+}
+
+.seg:first-child {
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
+}
+
+.seg:last-child {
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+}
+
+.seg:only-child {
+  border-radius: var(--radius-full);
+}
+
+.summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-option);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-text {
+  color: var(--fg-2);
+}
+
+.summary-text code {
+  font: var(--text-hint) var(--mono);
+  letter-spacing: 0;
+}
+
+.sep {
+  color: var(--fg-2);
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--s);
+}
+
+.lg .dot {
+  width: 6px;
+  height: 6px;
+}
+
+.surface-sidebar .search {
+  margin-top: var(--space-3);
+}
+
+/* Find in the open card: a search field in the detail's head, which stays at the top while the card
+   scrolls (the sidebar's sticky head, the tab's fixed one). On a short sidebar panel the find bar
+   alone sticks. */
+
+.find-wrap {
+  padding: var(--space-2) 0;
+  background: var(--bg);
+}
+
+.find-wrap .search {
+  margin-top: 0;
+  padding-right: var(--space-1);
+}
+
+.find-count {
+  flex: none;
+  color: var(--fg-2);
+  font-size: var(--text-option);
+  font-variant-numeric: tabular-nums;
+}
+
+::highlight(find-match) {
+  background-color: var(--find-match);
+}
+
+::highlight(find-current) {
+  background-color: var(--find-current);
+  color: var(--find-current-fg);
+}
+
+/* Tabs */
+
+.toolbar {
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.toolbar:empty {
+  display: none;
+}

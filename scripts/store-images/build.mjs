@@ -8,13 +8,13 @@ import { buildDemo } from './demo.ts'
 import { FRAMES } from './frames.ts'
 
 const [out, filter = ''] = process.argv.slice(2)
-const cssUrl = pathToFileURL(fileURLToPath(new URL('../../ui/app.css', import.meta.url))).href
+const uiUrl = pathToFileURL(fileURLToPath(new URL('../../ui/', import.meta.url))).href
 const names = Object.keys(FRAMES).filter((n) => n.includes(filter))
 mkdirSync(out, { recursive: true })
 const demo = buildDemo()
 const lines = []
 for (const name of names) {
-  const f = FRAMES[name]({ demo, cssUrl })
+  const f = FRAMES[name]({ demo, uiUrl })
   writeFileSync(join(out, `${name}.html`), f.html)
   for (const p of f.pages) writeFileSync(join(out, p.file), p.html)
   lines.push(`${name} ${pathToFileURL(resolve(out, `${name}.html`)).href}\n`)
