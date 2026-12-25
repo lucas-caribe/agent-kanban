@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { test as nodeTest } from 'node:test'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { launcherCommand, setHome, WINDOWS, writeProgram, writePython } from './testenv'
@@ -386,7 +386,7 @@ test('the skill is written under ~/.claude only once it exists, under ~/.agents 
     mkdirSync(outside)
     mkdirSync(dirname(join(s.home, link)), { recursive: true })
     symlinkSync(outside, join(s.home, link))
-    const top = link.split('/')[0]
+    const top = link.split(sep)[0]
     const [other, who] = top === '.claude' ? [s.shared, CLAUDE] : [s.skills, OTHERS]
     const gap = `Not written for ${who}: ~/${top}/skills is outside your home folder`
     const b = await mount(s.cli, s.store, s.skills)
@@ -663,7 +663,8 @@ test('a copy agents still read in a folder Agent Kanban leaves alone is named wi
   // agents read the copy Agent Kanban keeps, so no line names it, and turning off removes that copy.
   const s = sandbox('kanban-skill-v-')
   mkdirSync(s.skills)
-  symlinkSync(join(s.shared, 'agent-kanban'), join(s.skills, 'agent-kanban'))
+  // Its target is not there yet, and Windows then makes a link to a file unless told otherwise.
+  symlinkSync(join(s.shared, 'agent-kanban'), join(s.skills, 'agent-kanban'), 'dir')
   const e = await mount(s.cli, s.store, s.skills, chose('on'))
   assert.deepEqual(e.state, { on: true, problem: null, asked: true })
   assert.ok(existsSync(join(s.skills, 'agent-kanban', 'SKILL.md')))

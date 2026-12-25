@@ -510,9 +510,9 @@ test(
     )
     // Every command there runs on the same board; where names this folder.
     assert.match(kanban(home, repo, ['list']).out, /First/)
-    assert.match(
+    assert.equal(
       kanban(home, repo, ['where']).out,
-      new RegExp(`root: ${repo}\nname: projects\nboard: ${join(home, 'projects.json')}`),
+      `root: ${repo}\nname: projects\nboard: ${join(home, 'projects.json')}\n`,
     )
     // --board where names every folder of the board.
     assert.deepEqual(

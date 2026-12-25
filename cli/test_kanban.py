@@ -16,6 +16,18 @@ TITLE = "café 日本語 ✓"
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(256)) + b"\r\n\n\r\x1a"
 # Opens a file as any program would and keeps it open until its stdin closes.
 HOLDER = "import sys; f = open(sys.argv[1], 'rb'); print('open', flush=True); sys.stdin.read()"
+# Runs the CLI's entry point with a command that prints, then does what argv[2] says.
+ENTRY = """
+import os, runpy, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import kanban_cli.cli
+def main(argv):
+    print("printed")
+    exec(sys.argv[2])
+kanban_cli.cli.main = main
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
 
 
 def link_folder(link, target):
@@ -130,6 +142,42 @@ class CliTest(unittest.TestCase):
         self.assertIn(TITLE, self.ok("list", "-a"))
         # An error goes through stderr, which end() reads as UTF-8 too.
         self.assertIn(TITLE, self.refused("show", TITLE))
+
+    def unread(self, *args):
+        """(exit status, stderr) of Python run on args, its stdout a pipe whose reader has closed."""
+        reader, writer = os.pipe()
+        os.close(reader)
+        try:
+            done = subprocess.run(
+                [sys.executable, "-I", *args],
+                cwd=self.work,
+                env=self.env,
+                stdin=subprocess.DEVNULL,
+                stdout=writer,
+                stderr=subprocess.PIPE,
+                timeout=60,
+            )
+        finally:
+            os.close(writer)
+        return done.returncode, done.stderr.decode("utf-8")
+
+    def test_a_reader_that_closed_the_pipe_causes_no_error_text(self):
+        self.assertEqual(self.unread(CLI, "-h"), (1, ""))
+        # More than the output buffer holds, so the write fails inside the command.
+        self.ok("add", "web", "Long", "--description", "x" * 4000)
+        for _ in range(3):
+            self.ok("note", "web-1", "y" * 4000)
+        self.assertEqual(self.unread(CLI, "show", "web-1"), (1, ""))
+
+    def test_a_commands_own_error_shows_when_the_reader_closed_the_pipe(self):
+        self.assertEqual(
+            self.unread("-c", ENTRY, CLI, "sys.exit('kanban: refused')"), (1, "kanban: refused\n")
+        )
+        # EINVAL is also what Windows gives for the closed pipe.
+        code, err = self.unread("-c", ENTRY, CLI, "raise OSError(22, 'from the command')")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.endswith("OSError: [Errno 22] from the command\n"), err)
+        self.assertNotIn("BrokenPipeError", err)
 
     def test_a_write_waits_for_a_reader_that_lets_go(self):
         self.ok("add", "web", "first")

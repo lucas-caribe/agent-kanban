@@ -2,7 +2,10 @@
 """The kanban board CLI: the entry point. The commands live in the kanban_cli package beside this
 file; `kanban help` prints the usage."""
 
+import errno
+import io
 import os
+import stat
 import sys
 
 
@@ -11,9 +14,25 @@ def silence_stdout():
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
+class PipeOut(io.FileIO):
+    """Stdout to a pipe on Windows, where a write after the reader closed fails with EINVAL: it
+    raises BrokenPipeError, as elsewhere. Only stdout's own writes go through here."""
+
+    def write(self, data):
+        try:
+            return super().write(data)
+        except OSError as e:
+            if e.errno != errno.EINVAL:
+                raise
+            raise BrokenPipeError(errno.EPIPE, os.strerror(errno.EPIPE)) from e
+
+
 def use_utf8():
     """On Windows a piped stream takes the system's code page and CRLF, and -I ignores
     PYTHONIOENCODING: both streams are set to what they are elsewhere, UTF-8 and LF."""
+    fd = sys.stdout.fileno()
+    if stat.S_ISFIFO(os.fstat(fd).st_mode):
+        sys.stdout = io.TextIOWrapper(io.BufferedWriter(PipeOut(fd, "w", closefd=False)))
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
 

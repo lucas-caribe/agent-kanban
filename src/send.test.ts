@@ -110,12 +110,12 @@ test("on Windows Orca's CLI is the orca.exe beside the running Orca.exe, or the 
 
 test('the CLI path shows the home folder as ~', () => {
   assert.equal(
-    shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me'),
+    shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me', 'linux'),
     '~/Documents/agent-kanban/cli/kanban',
   )
-  assert.equal(shownPath('/home/meant/cli/kanban', '/home/me'), '/home/meant/cli/kanban')
+  assert.equal(shownPath('/home/meant/cli/kanban', '/home/me', 'linux'), '/home/meant/cli/kanban')
   assert.equal(
-    shownPath('/opt/orca/plugins/kanban/cli/kanban', '/home/me/'),
+    shownPath('/opt/orca/plugins/kanban/cli/kanban', '/home/me/', 'linux'),
     '/opt/orca/plugins/kanban/cli/kanban',
   )
 })
