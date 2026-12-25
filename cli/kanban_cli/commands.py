@@ -34,6 +34,7 @@ from kanban_cli.model import (
     checked_deps,
     checked_description,
     checked_model,
+    checked_parent,
     checked_ref,
     checked_title,
     link_session,
@@ -73,6 +74,13 @@ class Call:
         self.o, self.as_json, self.images = o or {}, as_json, images
 
 
+def need(cmd, words, *names):
+    """An exit with the command's usage when words is shorter than names, saying what is missing."""
+    missing = names[len(words) :]
+    if missing:
+        sys.exit(f"kanban: {cmd} needs {' and '.join(missing)}; nothing was changed\n{usage(cmd)}")
+
+
 def sizes(words):
     """kanban sizes [on|off]: whether sizes are on for every board of the store (off unless the
     store's settings say so)."""
@@ -109,6 +117,8 @@ def cmd_default(c):
 def cmd_list(c):
     # Done and archived cards sit in the archive, read only for -a or a -s that names them.
     status = c.o.get("s")
+    if status is not None and status not in STATUSES:
+        sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
     pool = [] if status in FINISHED else c.data["cards"]
     if status in FINISHED or ("-a" in c.rest and status is None):
         pool = pool + c.board.archive()
@@ -120,6 +130,7 @@ def cmd_list(c):
 
 
 def cmd_show(c):
+    need("show", c.rest, "a card id")
     if c.as_json:
         print_show_json(c.board, c.rest[0])
     else:
@@ -147,6 +158,9 @@ def checked_size(value):
 
 def cmd_add(c):
     o, data = c.o, c.data
+    if c.rest and not c.rest[0].strip():
+        sys.exit("kanban: a card needs a project; nothing was added")
+    need("add", c.rest, "a project", "a title")
     project = c.rest[0]
     title = checked_title(" ".join(c.rest[1:]), "add")
     model = checked_model(o["model"]) if o.get("model") else None
@@ -159,6 +173,7 @@ def cmd_add(c):
     )
     ref = checked_ref(o["ref"], "add") if o.get("ref") else None
     deps = checked_deps(o["deps"], c.board, "add") if o.get("deps") else []
+    parent = checked_parent(o["parent"], c.board, "add") if o.get("parent") else None
     n = next_number(c.board, project)
     new = {
         "id": f"{project}-{n}",
@@ -170,7 +185,7 @@ def cmd_add(c):
         "size": size,
         "ref": ref,
         "repo": o.get("repo"),
-        "parent": o.get("parent"),
+        "parent": parent,
         "deps": deps,
         "check": o.get("check"),
         "phase": phase,
@@ -194,6 +209,7 @@ def cmd_add(c):
 
 
 def cmd_move(c):
+    need("move", c.rest, "a card id", "a status")
     status, note = c.rest[1], " ".join(c.rest[2:])
     if status not in STATUSES:
         sys.exit(f"kanban: status is one of {', '.join(STATUSES)}")
@@ -209,10 +225,11 @@ def cmd_move(c):
 
 
 def append_note(c, cmd, prefix):
+    need(cmd, c.rest, "a card id", "a text")
     target = c.board.card(c.rest[0])
     text = " ".join(c.rest[1:])
     if not text.strip():
-        sys.exit(f"kanban: {cmd} needs a text")
+        sys.exit(f"kanban: {cmd} needs a text; nothing was changed\n{usage(cmd)}")
     add_dated(target, f"{prefix}{text}")
     return target
 
@@ -229,6 +246,7 @@ def cmd_note(c):
 
 
 def cmd_close(c):
+    need("close", c.rest, "a card id")
     verdict = " ".join(c.rest[1:])
     if verdict.strip():
         target = append_note(c, "close", "closed: ")
@@ -276,6 +294,8 @@ def session_args(words):
             seen, i = words[i + 1], i + 2
         elif w in SESSION_FLAGS and i + 1 < len(words) and SESSION_FLAGS[w] not in found:
             found[SESSION_FLAGS[w]], i = words[i + 1], i + 2
+        elif i + 1 == len(words) and (w in SESSION_FLAGS or w == "--progress"):
+            sys.exit(f"kanban: {w} needs a value; nothing was changed\n{SESSION_USAGE}")
         else:
             sys.exit(f"kanban: session cannot take {w} here\n{SESSION_USAGE}")
     if "terminal" in found and "chat" in found:
@@ -366,10 +386,23 @@ def cmd_delete(c):
     print(f"{cid}: deleted")
 
 
+def missing_value(field_name):
+    """The refusal of set with no value: a field is cleared only by an empty value that is given."""
+    how = ""
+    if field_name not in ("title", "project"):
+        how = '. To clear a field, give an empty value: ""'
+        if WINDOWS:
+            how += " (Windows PowerShell 5.1 drops it, so write '\"\"' there)"
+    return f"kanban: set needs a value for {field_name}; nothing was changed{how}\n{usage('set')}"
+
+
 def cmd_set(c):
+    need("set", c.rest[:2], "a card id", "a field")
     cid, field_name, value = c.rest[0], c.rest[1], " ".join(c.rest[2:])
     if field_name not in FIELDS:
         sys.exit(f"kanban: field is one of {', '.join(FIELDS)}")
+    if not c.rest[2:]:
+        sys.exit(missing_value(field_name))
     target = c.board.card(cid)
     if field_name == "title":
         value = checked_title(value, "set", cid)
@@ -383,6 +416,10 @@ def cmd_set(c):
         value = checked_size(value) if value.strip() else ""
     if field_name == "deps":
         value = checked_deps(value, c.board, "set", cid)
+    if field_name == "parent":
+        value = checked_parent(value, c.board, "set", cid)
+    if field_name == "project" and not value.strip():
+        sys.exit("kanban: a card needs a project; nothing was changed")
     if field_name == "phase":
         set_phase(c.data, target, value)
     else:
@@ -391,6 +428,8 @@ def cmd_set(c):
 
 
 PHASE_USAGE = "usage: kanban phase <project> [add <name> | rename <p> <name> | current <p>]"
+# The words each phase subcommand takes.
+PHASE_NEEDS = {"add": ("a name",), "rename": ("a phase", "a new name"), "current": ("a phase",)}
 
 
 def phase_list(board, project):
@@ -420,7 +459,9 @@ def phase_rename(data, project, ph, rest):
 
 def phase_cmd(board, args):
     """kanban phase <project> [add <name> | rename <p> <name> | current <p>]; True when it changed the board."""
-    if not args or not valid_name(args[0]):
+    if not args:
+        sys.exit(f"kanban: phase needs a project; nothing was changed\n{PHASE_USAGE}")
+    if not valid_name(args[0]):
         sys.exit(PHASE_USAGE)
     project, sub, rest = args[0], (args[1] if len(args) > 1 else ""), args[2:]
     data = board.data
@@ -437,6 +478,9 @@ def phase_cmd(board, args):
         phase_rename(data, project, ph, rest)
     elif sub == "current" and rest:
         ph["current"] = phase_of(data, project, " ".join(rest))
+    elif sub in PHASE_NEEDS:
+        missing = " and ".join(PHASE_NEEDS[sub][len(rest) :])
+        sys.exit(f"kanban: phase {sub} needs {missing}; nothing was changed\n{PHASE_USAGE}")
     else:
         sys.exit(PHASE_USAGE)
     return True

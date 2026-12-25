@@ -13,23 +13,43 @@ from kanban_cli.texts import usage
 WRITES = ("add", "move", "note", "close", "set", "delete", "phase", "session")
 # The writes to one card that record the Orca session running them (note_caller).
 CARD_WRITES = ("move", "note", "close", "set")
+# The flags add and list read, each followed by its value.
+FLAGS = {
+    "add": tuple(
+        f"--{k}" for k in "description model size ref repo deps check parent phase".split()
+    ),
+    "list": ("-p", "-s", "--p", "--s"),
+}
+# The commands whose words are never text, so an option they do not know is refused.
+NO_TEXT = ("show", "edit", "where")
 # Commands that register the current folder: no board exists yet for them to name.
 FOLDER_COMMANDS = {"init": init, "link": link, "unlink": unlink}
 
 
-def opts(args):
+def is_option(word):
+    return word.startswith("-") and word != "-"
+
+
+def refuse_option(cmd, word):
+    hint = ". Text that starts with a dash goes after --" if cmd == "add" else ""
+    sys.exit(f'kanban: "{word}" is not an option of {cmd}; nothing was changed{hint}\n{usage(cmd)}')
+
+
+def opts(cmd, args):
+    """(the flags add or list reads with their values, the other words), or an exit on a flag
+    without its value or an option the command does not have."""
     out, rest, i = {}, [], 0
     while i < len(args):
         a = args[i]
-        if a.startswith("--") and i + 1 < len(args):
-            out[a[2:]] = args[i + 1]
-            i += 2
-        elif a in ("-p", "-s"):
+        # -p and -s without a value say so on add too.
+        if a in FLAGS[cmd] or (a in ("-p", "-s") and i + 1 >= len(args)):
             if i + 1 >= len(args):
                 sys.exit(f"kanban: {a} needs a value")
-            out[a[1:]] = args[i + 1]
+            out[a.lstrip("-")] = args[i + 1]
             i += 2
         else:
+            if is_option(a) and not (cmd == "list" and a == "-a"):
+                refuse_option(cmd, a)
             rest.append(a)
             i += 1
     return out, rest
@@ -70,7 +90,10 @@ def board_call(path, cmd, args, tail):
         args = [a for a in args if a != "--json"]
     # Only list and add read flags, and note its --image; every other command takes its words as they
     # are, so a note or verdict may start with a dash or be exactly --json, -a, -p or -s.
-    o, rest = opts(args) if cmd in ("list", "add") else ({}, args)
+    o, rest = opts(cmd, args) if cmd in FLAGS else ({}, args)
+    if cmd in NO_TEXT:
+        for word in filter(is_option, rest):
+            refuse_option(cmd, word)
     rest, images = image_flags(rest) if cmd == "note" else (rest, [])
     return Call(path, board, rest + tail, o, as_json, images)
 
@@ -97,6 +120,8 @@ def main(argv):
     if board is not None:
         select_board(board)
     if head[:1] == ["where"]:
+        for word in filter(is_option, head[1:]):
+            refuse_option("where", word)
         return where()
     path = find_file()
     cmd, args = (head[0], head[1:]) if head else ("", [])
