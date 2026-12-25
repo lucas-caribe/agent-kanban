@@ -435,6 +435,22 @@ class CliTest(unittest.TestCase):
         self.ok("delete", "web-1")
         self.assertEqual(files_under(os.path.join(self.store, "files")), {"demo": None})
 
+    @unittest.skipUnless(WINDOWS, "only Windows has inherited access lists, read with icacls")
+    def test_the_image_folders_inherit_their_access(self):
+        def icacls(*args):
+            subprocess.run(["icacls", *args], check=True, stdout=subprocess.DEVNULL)
+
+        # An inheritable entry for Guests, named by SID: only a folder that inherits has it.
+        icacls(self.store, "/grant", "*S-1-5-32-546:(OI)(CI)(RX)")
+        self.ok("add", "web", "first")
+        self.ok("note", "web-1", "look", "--image", self.image())
+        for n, names in enumerate((("files",), ("files", "demo"), ("files", "demo", "web-1"))):
+            with self.subTest(folder="/".join(names)):
+                saved = os.path.join(self.tmp, f"access-{n}")
+                icacls(os.path.join(self.store, *names), "/save", saved)
+                # UTF-16 LE, with or without a BOM. BG is Guests in the list's SDDL.
+                self.assertIn(";;;BG)", read(saved).decode("utf-16-le"))
+
     def test_an_image_folder_that_is_a_link_is_refused(self):
         image = self.image()
         for n, names in enumerate((("files",), ("files", "demo"), ("files", "demo", "{id}")), 1):

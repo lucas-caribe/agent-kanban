@@ -108,6 +108,25 @@ test("on Windows Orca's CLI is the orca.exe beside the running Orca.exe, or the 
   )
 })
 
+test("on Windows Orca's CLI is found from a program inside Orca's resources folder", () => {
+  const find = (execPath: string, there: string[]) =>
+    findOrcaCli({}, 'C:\\Users\\me', 'win32', (p) => there.includes(p), execPath)
+  const app = 'C:\\Programs\\Orca'
+  const cli = `${app}\\resources\\bin\\orca.exe`
+  assert.equal(find(`${app}\\resources\\runtime\\bun-aot\\orca-runtime.exe`, [cli]), cli)
+  assert.equal(find(`${app}\\Orca.exe`, [cli]), cli)
+  // Installed under a folder itself named resources: the nearest one is Orca's.
+  const outer = 'D:\\resources'
+  const nested = `${outer}\\Orca\\resources`
+  assert.equal(
+    find(`${nested}\\runtime\\bun-aot\\orca-runtime.exe`, [
+      `${outer}\\bin\\orca.exe`,
+      `${nested}\\bin\\orca.exe`,
+    ]),
+    `${nested}\\bin\\orca.exe`,
+  )
+})
+
 test('the CLI path shows the home folder as ~', () => {
   assert.equal(
     shownPath('/home/me/Documents/agent-kanban/cli/kanban', '/home/me', 'linux'),
