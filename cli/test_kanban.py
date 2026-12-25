@@ -392,13 +392,12 @@ class CliTest(unittest.TestCase):
                 f.write(f'PYTHON = "{python}"\n')
             path = launcher.replace("\\", "/")
             self.assertIn(f"only through {python} -I {path}, never", self.ok("prime"))
-        spaced = self.folder("a b")
-        self.env["KANBAN_HOME"] = spaced
-        self.ok("init", "spaced", cwd=self.folder("other"))
-        os.mkdir(os.path.join(spaced, "bin"))
-        shutil.copy(launcher, os.path.join(spaced, "bin"))
-        path = spaced.replace("\\", "/") + "/bin/kanban.py"
-        self.assertIn(f'only through python -I "{path}", never', self.ok("prime"))
+        for name in ("a b", "O'Neil", "(Work)", "a,b", "Mary O'Neil (a, b)"):
+            self.env["KANBAN_HOME"] = quoted = self.folder(name)
+            os.mkdir(os.path.join(quoted, "bin"))
+            shutil.copy(launcher, os.path.join(quoted, "bin"))
+            path = quoted.replace("\\", "/") + "/bin/kanban.py"
+            self.assertIn(f'only through python -I "{path}", never', self.ok("prime"))
         self.env["KANBAN_HOME"] = refused = self.folder("$(id) & %OS%")
         os.mkdir(os.path.join(refused, "bin"))
         shutil.copy(launcher, os.path.join(refused, "bin"))

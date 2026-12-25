@@ -61,14 +61,16 @@ def shell_word(path):
 
 def windows_command(python, path):
     """The command that runs path under python as PowerShell, CMD and Git Bash all read it: forward
-    slashes, and double quotes when it has a space. A path with any other character could be split or
-    run by one of them, so then it is the CLI's plain name, as in the help. (windowsCommand in
-    src/send.ts has the same rule.)"""
+    slashes, and double quotes when it has a space, an apostrophe, a parenthesis or a comma. A path
+    with anything else but letters, digits and ._/+@:- could be split or run by one of them, or by a
+    batch file that reads it again without its quotes, so then it is the CLI's plain name, as in the
+    help. (windowsCommand in src/send.ts has the same rule.)"""
     path = path.replace("\\", "/")
-    plain = all(c.isalpha() or c.isdecimal() or c in " ._/+@:-" for c in path)
+    quoted = " '(),"
+    plain = all(c.isalpha() or c.isdecimal() or c in "._/+@:-" + quoted for c in path)
     if not plain or not re.match("[A-Za-z]:/|//", path):
         return "kanban"
-    return f'{python} -I "{path}"' if " " in path else f"{python} -I {path}"
+    return f'{python} -I "{path}"' if any(c in quoted for c in path) else f"{python} -I {path}"
 
 
 def windows_cli():

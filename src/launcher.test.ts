@@ -115,7 +115,7 @@ print(json.dumps([windows_command(*c) for c in json.load(sys.stdin)]))
 
 const BIN = '\\.local\\share\\agent-kanban\\bin\\kanban.py'
 
-test('on Windows the prompt, the skill and the CLI name the same command: bare, or in double quotes with a space', () => {
+test('on Windows the prompt, the skill and the CLI name the same command: bare, or in double quotes with a space, an apostrophe, a parenthesis or a comma', () => {
   const cases: [string, string, string][] = [
     [
       'python',
@@ -127,6 +127,13 @@ test('on Windows the prompt, the skill and the CLI name the same command: bare, 
       `C:\\Users\\Ana Lú${BIN}`,
       'py -I "C:/Users/Ana Lú/.local/share/agent-kanban/bin/kanban.py"',
     ],
+    ...["Mary O'Neil", 'Ana (Work)', 'a, b', "O'Neil", '(Work)', 'a,b'].map(
+      (user): [string, string, string] => [
+        'python',
+        `C:\\Users\\${user}${BIN}`,
+        `python -I "C:/Users/${user}/.local/share/agent-kanban/bin/kanban.py"`,
+      ],
+    ),
     ['python3', 'd:/x_1+y@z-2/日本語/kanban.py', 'python3 -I d:/x_1+y@z-2/日本語/kanban.py'],
     ['python', '\\\\server\\share\\kanban.py', 'python -I //server/share/kanban.py'],
   ]
@@ -144,8 +151,10 @@ test('on Windows the prompt, the skill and the CLI name the same command: bare, 
 
 test('a path a Windows shell could split or run is refused in the prompt, and the CLI names itself plainly', () => {
   const bad = [
-    ...['$(id)', '`id`', '%OS%', '!x!', 'a&b', "a'b", 'a"b', '(x86)', 'a;b', 'a,b', 'a^b', 'a~1'],
+    ...['$(id)', '`id`', '%OS%', '!x!', 'a&b', 'a"b', 'a;b', 'a^b', 'a~1'],
     ...['a‘b', 'a’b', 'a“b', 'a”b', 'a„b', 'a\nb', 'a\u00a0b', 'a\u2013b', 'a#b', '{a}', 'a=b'],
+    // An accepted character beside a refused one, and look-alikes of the accepted ones.
+    ...["O'Neil & (Work)", '(a);b', 'a, %b%', 'a`b', 'a´b', 'a′b', 'a（b）', 'a，b'],
   ].map((x) => `C:\\Users\\${x}\\kanban.py`)
   bad.push('kanban.py', '\\kanban.py', '~\\kanban.py', 'C:kanban.py')
   for (const path of bad) {

@@ -29,10 +29,10 @@ const there = (p: string): boolean => {
   }
 }
 
-/** The .exe a Windows shell starts for `name`: the first match on the PATH, by PATHEXT's order in each
- * folder. Null when there is none, or when a script (a version manager's `python.bat`) comes first:
- * a batch file cuts an argument at its first line break. A relative folder is skipped, as the
- * current folder is: either may hold someone else's program. */
+/** The .exe on the PATH for `name`: the first match, by PATHEXT's order in each folder. Null when
+ * there is none, or when a script (a version manager's `python.bat`) comes first: a batch file cuts an
+ * argument at its first line break. The current folder and relative folders on the PATH are left out:
+ * either may hold someone else's program. */
 export function exeOnPath(
   name: string,
   env: Env,

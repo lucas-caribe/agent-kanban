@@ -12,7 +12,7 @@ const files =
     there.includes(p)
 const answers = (version: [number, number], bin: string) => JSON.stringify([version, bin])
 
-test("the program is the one a shell starts: PATH's order, then PATHEXT's, and never the current folder", () => {
+test("the program is the first on the PATH: PATH's order, then PATHEXT's, and never the current folder", () => {
   const env = { PATH, PATHEXT: '.COM;.EXE;.BAT;.CMD' }
   assert.equal(
     exeOnPath('python', env, files('C:\\Python\\python.exe', 'C:\\Windows\\python.exe')),

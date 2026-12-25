@@ -46,9 +46,12 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const PLAIN_PATH = /^~?[A-Za-z0-9._/+@-]+$/
 
 /** An absolute Windows path, with forward slashes, that PowerShell, CMD and Git Bash read as one word:
- * bare, or in double quotes when it has a space. Curly quotes are no letters: PowerShell takes them as
- * quotes. (cli/kanban_cli/texts/__init__.py has the same rule.) */
-const WINDOWS_PATH = /^(?:[A-Za-z]:\/|\/\/)[\p{L}\p{Nd} ._/+@:-]+$/u
+ * letters, digits and `._/+@:-` bare, and in double quotes when it also has a space, an apostrophe, a
+ * parenthesis or a comma, as a profile folder may. The rest is refused, quoted or not: `&` and `;` too,
+ * since some agents' launchers are batch files that read an argument again without its quotes, and
+ * curly quotes, which PowerShell takes as quotes. (cli/kanban_cli/texts/__init__.py has the same rule.) */
+const WINDOWS_PATH = /^(?:[A-Za-z]:\/|\/\/)[\p{L}\p{Nd}._/+@:\- '(),]+$/u
+const WINDOWS_QUOTED = /[ '(),]/
 const cannotCarry = (cli: string): Error =>
   new Error(`The kanban CLI path ${cli} has characters a prompt cannot carry as one word`)
 
@@ -56,7 +59,7 @@ const cannotCarry = (cli: string): Error =>
 export function windowsCommand(python: string, cli: string): string {
   const path = cli.replace(/\\/g, '/')
   if (!WINDOWS_PATH.test(path)) throw cannotCarry(cli)
-  return `${python} -I ${path.includes(' ') ? `"${path}"` : path}`
+  return `${python} -I ${WINDOWS_QUOTED.test(path) ? `"${path}"` : path}`
 }
 
 /** A path as the prompt and the panel show it: the home folder as `~`, on Windows with the forward
