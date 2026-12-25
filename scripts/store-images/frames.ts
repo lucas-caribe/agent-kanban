@@ -1,7 +1,7 @@
 // One 1600x1000 HTML frame per store image: the headline and the mock chat or terminal are plain
 // HTML and CSS here, and each plugin panel is a real page from scripts/preview/pages.ts shown in an
 // iframe at its own scale, so its text stays sharp. The manifest's images and these frames stay in
-// step (frames.test.ts).
+// step (tests/frames.test.ts).
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildPrompt } from '../../src/send'
 import type { SendTarget } from '../../src/protocol'

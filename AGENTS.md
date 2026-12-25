@@ -9,19 +9,20 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 |---|---|
 | `cli/kanban` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
 | `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, file writes, lock, tab placeholder), `board.py` (a board's active file and archive, the move from one file to two), `model.py` (statuses, cards, phases), `programs.py` (programs on PATH: the editor, and the Python named to agents on Windows), `images.py` (the images on notes, kept in the store's `files/<board>/<card id>/`), `views.py` (list and show output), `texts/` (the texts as plain files, `help.txt` for `-h` and the agents' guide in `prime.txt`, `cards.txt`, `phases.txt` and `sizes.txt`, read by `__init__.py`, which also builds the command agents type). |
-| `cli/test_kanban.py` | The CLI's tests that run on Windows and Linux, on Python's standard library alone: the real CLI in subprocesses with piped output (text, locks, files held open, images, folders replaced by a link). |
+| `cli/tests/test_kanban.py` | The CLI's tests that run on Windows and Linux, on Python's standard library alone: the real CLI in subprocesses with piped output (text, locks, files held open, images, folders replaced by a link). |
 | `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `kanban.changed` after its own writes. It runs in Node with the user's access. |
 | `src/agents.ts`, `src/send.ts` | The launcher (a shell script, on Windows a Python file) and the skill written for agents (`~/.claude/skills`, `~/.agents/skills`); Send to agent, and the command agents type on Windows. |
 | `src/python.ts` | The Python the CLI runs under on Windows, and the PATH child processes get. |
-| `src/testenv.ts` | The tests' isolated environment, and what differs per system in them: how the CLI starts, stand-in programs, the launcher's command. |
+| `src/tests/testenv.ts` | The tests' isolated environment, and what differs per system in them: how the CLI starts, stand-in programs, the launcher's command. |
 | `src/images.ts` | Reads a note's image from the store for the pages, in parts under Orca's 1 MiB answer cap. |
 | `src/protocol.ts` | Types shared by the worker and the pages. |
 | `ui/` | The sandboxed pages: the sidebar (`sidebar.html`) and the kanban tab (`kanban.html`), with `app.ts`, `store.ts`, `view.ts`, `model.ts`, `images.ts` (loads the open card's images), `zoom.ts` (zooming and dragging the open image) and the fonts. |
-| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, with `layout.test.ts` beside it; `contrast.ts` does the same for contrast, with `contrast.test.ts` beside it); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
+| `scripts/` | `agent-checks.sh`, the live check with fresh Claude sessions; `preview.sh` and `preview/`, every page state rendered, screenshotted, and checked for layout and contrast (`pages.ts` builds them, `tests/pages.test.ts` keeps them in step with `ui/view.ts`, `shoot.mjs` shoots them with Playwright core, `layout.ts` measures each page and turns the measurements into problem lines, tested by `tests/layout.test.ts`; `contrast.ts` does the same for contrast, tested by `tests/contrast.test.ts`); `store-images.sh` and `store-images/`, the generator of the store images in `images/` (`demo.ts` builds the demo board with the real CLI, `frames.ts` has one frame per image, `tests/frames.test.ts` keeps them in step with the manifest, `frame.css` holds the frames' shared styles); `chrome.sh`, the Chromium lookup both screenshot scripts share (`preview.sh` hands its result to Playwright core as the executable, so no browser is downloaded). |
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
-Tests sit beside the code as `*.test.ts`; the CLI also has `cli/test_kanban.py`.
+Tests are `*.test.ts` files in a `tests/` folder inside the folder of the code they test (`src/tests/`, `ui/tests/`,
+`scripts/preview/tests/`, `scripts/store-images/tests/`); the CLI also has `cli/tests/test_kanban.py`.
 
 ## Commands
 
@@ -34,7 +35,7 @@ npm run check            # lint, format check, types, shellcheck, test:cli, orca
 npm run format           # Prettier and ruff format, in place
 npm run lint:fix         # ESLint and ruff, with fixes
 orca plugin test .       # the TypeScript tests alone
-npm run test:cli         # cli/test_kanban.py alone, seconds
+npm run test:cli         # cli/tests/test_kanban.py alone, seconds
 scripts/agent-checks.sh  # live check, see below
 npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout and contrast problems
 npm run store-images [name]  # redraws images/*.webp, see below
@@ -86,7 +87,7 @@ for `cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks 
 
 CI runs `npm run check` and `orca plugin validate .` against Orca's desktop package on pull requests and on
 pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. The same workflow runs
-`cli/test_kanban.py` on Windows, on Python 3.10 and 3.12, and the TypeScript tests there with the test runner of Orca's
+`cli/tests/test_kanban.py` on Windows, on Python 3.10 and 3.12, and the TypeScript tests there with the test runner of Orca's
 Windows package, which is unpacked and never installed. CodeQL, release-please
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
@@ -104,7 +105,7 @@ secret, made with `claude setup-token`; when the token expires the review fails 
   `writeProgram()` as node or Python scripts, never sh. Only a test of something POSIX is skipped on Windows, with its
   reason. Code whose rules differ per system takes the platform or the Python's name as an argument, so both run on both.
 - The command agents type on Windows has one rule in two places: `windowsCommand` in `src/send.ts` and `windows_command`
-  in `cli/kanban_cli/texts/__init__.py`. `src/launcher.test.ts` keeps them equal.
+  in `cli/kanban_cli/texts/__init__.py`. `src/tests/launcher.test.ts` keeps them equal.
 - The CLI runs on Linux and Windows. What only one of them has (`fcntl`, `dir_fd`, `O_NOFOLLOW`, `msvcrt`) sits behind
   `WINDOWS` in `storage.py`, never behind a `getattr` default that drops a check. Files are opened with
   `encoding="utf-8"` and written as bytes, so they are the same on both.

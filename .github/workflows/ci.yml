@@ -106,7 +106,7 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Test the CLI
-        run: python -I cli/test_kanban.py -v
+        run: python -I cli/tests/test_kanban.py -v
 
   windows-plugin:
     runs-on: windows-latest
