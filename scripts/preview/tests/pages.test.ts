@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { renderPages } from '../pages'
 
-const pages = renderPages('file:///app.css')
+const pages = renderPages('file:///ui/')
 // Tolerant of case, attributes and whitespace in the tags.
 const scripts = (h: string) =>
   [...h.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1])
@@ -245,7 +245,7 @@ test('every dialog page opens the dialog over its page, in both themes, with an 
 
 test('the description pages draw the section, the fold and the toggle the app does', () => {
   const some = html('desc-section')
-  assert.ok(some.includes('<h3 class="d-label">Description</h3>'))
+  assert.ok(some.includes('<h3 class="label">Description</h3>'))
   assert.ok(some.includes('<code>getPrForBranch</code>'))
   assert.ok(!some.includes('desc-toggle'))
   const folded = html('desc-section-long')

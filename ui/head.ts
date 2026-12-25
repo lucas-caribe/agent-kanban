@@ -1,5 +1,5 @@
 // The sidebar's stuck head: the list's header, or the open card's head while a card is open. Its
-// height is --head-h, the root's scroll padding (ui/app.css). The detail is redrawn, so the card's
+// height is --head-h, the root's scroll padding (ui/list.css). The detail is redrawn, so the card's
 // head is a new element each time: `watch` observes the current one.
 
 /** What the head tracker needs from the page. */

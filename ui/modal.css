@@ -1,0 +1,102 @@
+/* The tab's open card: a modal over the board. */
+
+/* The tab's card detail: a modal over the whole page on a dimmed backdrop, anchored near the top so
+   its header stays put as the content grows. The board under it keeps its size and place. */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  /* px: more room over the box than the theme's largest step. */
+  padding: 48px var(--space-6);
+}
+
+/* The dimmed backdrop: fills the modal behind the box and the alert. */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, #000 52%, transparent);
+}
+
+html.dark .modal-backdrop {
+  background: color-mix(in srgb, #000 55%, transparent);
+}
+
+/* An error raised while the modal is open: under the box, which gives up height for it. Positioned
+   over the backdrop like the box. */
+.modal-alert {
+  position: relative;
+  flex: none;
+  width: min(560px, 100%);
+}
+
+.modal-alert .error {
+  margin: var(--space-2) 0 0;
+}
+
+/* Positioned over the modal's backdrop, for the same reason as the dialog box. */
+.pane {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 20px 56px rgb(0 0 0 / 0.4);
+  outline: none;
+}
+
+.pane .detail {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The detail's head (bar, find, send, title, status) stays put and its body scrolls, with the
+   scrollbar at the pane's edge. The body reserves the scrollbar's space and takes it out of its right
+   padding, so its content lines up with the head's, 20px from each side. In the sidebar the two
+   wrappers add no box and the page scrolls. */
+.d-head,
+.d-body {
+  display: contents;
+}
+
+.pane .d-head {
+  display: block;
+  flex: none;
+  padding: 0 var(--space-5);
+}
+
+.pane .d-body {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0 calc(var(--space-5) - var(--scrollbar)) var(--space-6) var(--space-5);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.pane .d-bar {
+  box-sizing: border-box;
+  height: var(--pane-bar);
+  padding: var(--space-2) 0;
+}
+
+.pane .d-title {
+  margin-top: var(--space-2);
+  /* px: the card's title is larger than the theme's headings. */
+  font-size: 17px;
+}

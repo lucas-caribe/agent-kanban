@@ -1,0 +1,185 @@
+/* The open card's properties: the ref, the size and its menu, and the dependencies. */
+
+.props {
+  display: grid;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.prop {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  min-height: 28px;
+}
+
+.prop dt {
+  color: var(--fg-2);
+  font-size: var(--text-control);
+}
+
+.prop dd {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: var(--text-item);
+}
+
+.prop .m-item,
+.prop .m-project,
+.prop .m-model {
+  color: var(--fg);
+}
+
+/* A ref that opens in the browser: its label in the colour and underline of a note's link, its
+   icon as muted as any other. */
+.prop .ref-link {
+  /* px: the focus ring keeps close to the text. */
+  border-radius: 2px;
+  color: var(--you);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ref-link .m-text {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--you) 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.ref-link:hover .m-text {
+  text-decoration-color: currentColor;
+}
+
+/* The Size row: the card's pill (or Set size) and a chevron, opening the size menu. */
+.size-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 26px;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg);
+  font-size: var(--text-item);
+}
+
+.size-pick:hover,
+.size-pick[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.size-pick.is-none {
+  color: var(--fg-2);
+}
+
+.size-pick .m-size {
+  margin-left: 0;
+}
+
+.size-pick svg.i {
+  width: 12px;
+  height: 12px;
+  color: var(--fg-2);
+}
+
+/* While a size saves, the controls its write holds disabled keep their look: it takes a moment, and
+   the rest of the card stays still. */
+.detail.is-sizing .choice:disabled,
+.detail.is-sizing .btn:disabled,
+.detail.is-sizing .input:disabled {
+  opacity: 1;
+}
+
+/* Add note with a draft stays the filled button it was, not the one with nothing to send. */
+.detail.is-sizing .btn.primary.has-draft:disabled {
+  background: var(--primary);
+  color: var(--primary-fg);
+}
+
+/* The size menu shows each size as its pill; the option's label stays for screen readers. The pill
+   keeps the fill it has on the menu, on a hovered row too. */
+#size-list .menu-icon {
+  width: auto;
+  height: auto;
+}
+
+#size-list .menu-icon .m-size {
+  margin-left: 0;
+  background: color-mix(in srgb, var(--sz) 15%, var(--menu));
+}
+
+#size-list .menu-icon + .menu-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#size-list .menu-check {
+  margin-left: auto;
+}
+
+.prop-top {
+  align-items: start;
+}
+
+/* A label over a list centres on the list's first row. */
+.prop-top dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+}
+
+.deps {
+  display: grid;
+  width: 100%;
+}
+
+/* A dep's padding reaches out of the value column, so its icon sits on the column's edge. */
+.dep {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% + 8px);
+  min-width: 0;
+  height: 28px;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+}
+
+button.dep:hover {
+  background: var(--hover);
+}
+
+.dep .status-icon {
+  width: 14px;
+}
+
+.dep .status-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.dep-id {
+  flex: none;
+  color: var(--fg-2);
+  font: var(--text-hint) var(--mono);
+  letter-spacing: 0;
+}
+
+.dep-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dep.is-missing .dep-title {
+  color: var(--fg-2);
+}

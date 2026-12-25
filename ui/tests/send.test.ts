@@ -939,7 +939,7 @@ test('the send dialog draws the optional field under the prompt, off while loadi
   const open = dlg(base)
   assert.ok(
     open.includes(
-      '<label class="d-label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="dlg-field"><textarea',
+      '<label class="label send-extra-label" for="send-extra">Add to the prompt <span class="n">optional</span></label><div class="field"><textarea',
     ),
   )
   assert.ok(open.indexOf('id="send-prompt"') < open.indexOf('id="send-extra"'))

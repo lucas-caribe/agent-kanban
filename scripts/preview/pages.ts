@@ -638,12 +638,14 @@ const UNDER_MODAL = [
   '<div id="board-frame" class="board-frame"',
 ]
 
-/** The page builders the previews and the store images share: a surface drawn from cards. */
-export function builders(cssUrl: string) {
+/** The page builders the previews and the store images share: a surface drawn from cards. The pages
+ * load their stylesheets from `uiUrl`, the URL of the ui folder with its closing slash. */
+export function builders(uiUrl: string) {
   const shell = (name: string) =>
     ui(`${name}.html`)
       .replace('<html lang="en">', '<html lang="en" class="dark">')
-      .replace('href="./app.css" />', () => `href="${cssUrl}" />${THEME}`)
+      .replace(/href="\.\/(\w+\.css)"/g, (_, file: string) => `href="${uiUrl}${file}"`)
+      .replace('</head>', () => `${THEME}</head>`)
       .replace(/<script type="module"[^>]*><\/script>/, '')
       .replace(/<span data-icon="(\w+)"><\/span>/g, (_, k: keyof typeof v.ICON) => v.ICON[k])
 
@@ -998,8 +1000,8 @@ export function builders(cssUrl: string) {
   return { sidebar, tab }
 }
 
-export function renderPages(cssUrl: string): Page[] {
-  const { sidebar, tab } = builders(cssUrl)
+export function renderPages(uiUrl: string): Page[] {
+  const { sidebar, tab } = builders(uiUrl)
   const d = (c: Card, s: Partial<v.DetailState> = {}) =>
     v.detailHtml(all, c, { ...detailBase, ...s })
   const doneCard = (verdict: string | null) =>

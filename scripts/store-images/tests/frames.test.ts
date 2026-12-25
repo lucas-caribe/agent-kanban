@@ -28,7 +28,7 @@ nodeTest(
   () => {
     const demo = buildDemo()
     for (const [name, make] of Object.entries(FRAMES)) {
-      const f = make({ demo, cssUrl: 'file:///app.css' })
+      const f = make({ demo, uiUrl: 'file:///ui/' })
       assert.equal(f.name, name)
       assert.ok(f.pages.length > 0, `${name} shows no page`)
       for (const text of [f.html, ...f.pages.map((p) => p.html)]) {

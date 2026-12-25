@@ -1,0 +1,225 @@
+/* The board: columns, cards and dragging. */
+
+/* The tab's content edge is 20px; each column holds its head and cards 8px in. */
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: min-content;
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.column {
+  flex: 1 1 0;
+  min-width: 250px;
+  padding: var(--space-2);
+  /* px: a little rounder than the 8px corners of the cards it holds. */
+  border-radius: 10px;
+  background: var(--column);
+  transition:
+    background-color 100ms,
+    box-shadow 100ms;
+}
+
+/* A drag over another column lights it in that status's colour. */
+.column.is-drop-target {
+  background: color-mix(in srgb, var(--s) 11%, var(--column));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--s) 65%, transparent);
+}
+
+.column-title {
+  margin-bottom: var(--space-2);
+  font: inherit;
+}
+
+/* The whole header folds the column; the chevron points down while it is open, centred over the
+   cards' status icons. */
+.column-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-item);
+  font-weight: 600;
+  transition:
+    background-color 100ms,
+    color 100ms;
+}
+
+.column-head:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.column-head:active {
+  background: var(--active);
+}
+
+.column-head .chev {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--fg-3);
+}
+
+.column-head .chev svg.i {
+  width: 12px;
+  height: 12px;
+  transition: transform 120ms;
+}
+
+.column-head[aria-expanded='false'] .chev svg.i {
+  transform: rotate(-90deg);
+}
+
+.column-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.column-empty {
+  padding: var(--space-4) 0;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  text-align: center;
+}
+
+/* A folded column's cards give way to this box; a click unfolds it. */
+.column-folded {
+  width: 100%;
+  transition:
+    background-color 100ms,
+    color 100ms,
+    border-color 100ms;
+}
+
+.column-folded:hover {
+  border-color: color-mix(in srgb, var(--fg) 28%, var(--bg));
+  background: var(--hover);
+  color: var(--fg-2);
+}
+
+/* A card pads its content like a sidebar row. */
+.card {
+  display: block;
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+  background: var(--card-hover);
+}
+
+.surface-tab .card[data-open] {
+  cursor: grab;
+}
+
+.card.is-dragging {
+  opacity: 0.35;
+}
+
+/* A card whose move is being saved: a dashed border half way between the text and the background,
+   which reaches 3:1 on any theme, and its text at full contrast. */
+.card.is-pending {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--fg) 50%, var(--bg));
+  cursor: progress;
+}
+
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  border-color: var(--border-strong);
+  background: var(--card-hover);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 22%);
+  rotate: 1.5deg;
+}
+
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.card.is-open {
+  border-color: color-mix(in srgb, var(--fg) 30%, var(--bg));
+  background: var(--card-hover);
+}
+
+.card.is-done {
+  background: transparent;
+  box-shadow: none;
+}
+
+.card.is-done:hover {
+  background: var(--card);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.card-title {
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 19px;
+}
+
+.card .status-icon {
+  height: 19px;
+}
+
+.card-id {
+  height: 19px;
+  line-height: 17px;
+}
+
+.card .meta {
+  margin-top: var(--space-2);
+}
+
+.column .more {
+  margin-top: var(--space-2);
+}
+
+.board-message {
+  padding: 0 var(--space-5);
+}
+
+.board .skeleton.columns .column {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.board .skeleton .sk-head {
+  margin: var(--space-2);
+}
+
+.sk-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}

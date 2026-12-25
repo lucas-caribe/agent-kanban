@@ -15,7 +15,7 @@ export const CONTRAST_BY_DESIGN: readonly { selector: string; why: string }[] = 
   },
   {
     selector:
-      '.d-desc:has(.is-folded) > .link-btn, .d-section:has(.is-folded) + .d-section > .d-label',
+      '.d-desc:has(.is-folded) > .link-btn, .d-section:has(.is-folded) + .d-section > .label',
     why: 'a folded description fades out its overflow with a mask, which axe still places over the Show more button and the next section’s label; desc-section-long-open measures both unfolded',
   },
   {
@@ -79,7 +79,7 @@ export const MARKS_BY_DESIGN: readonly { selector: string; why: string }[] = [
 ]
 
 /** Field boxes: the element that draws a text field's ring while the field has focus. */
-export const FIELDS = '.search, .composer, .dlg-field'
+export const FIELDS = '.search, .field'
 
 /** One element axe flagged, with what its check measured. */
 export type AxeNode = {

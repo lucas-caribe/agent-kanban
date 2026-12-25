@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Draws the store images (images/<name>.webp, 1600x1000) from the plugin's real pages: one HTML frame
 # per image holds the headline and any mock chat or terminal, and shows the plugin's panels from
-# scripts/preview/pages.ts and ui/app.css. The demo board comes from the real kanban CLI, run in a
+# scripts/preview/pages.ts, with the stylesheets of ui/. The demo board comes from the real kanban CLI, run in a
 # throwaway home. Each frame is screenshotted with the Chromium that scripts/chrome.sh finds, and
 # ImageMagick's `convert` writes the WebP.
 # Usage: scripts/store-images.sh [name-filter]   (npm run store-images [name-filter])

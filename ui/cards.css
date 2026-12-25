@@ -1,0 +1,308 @@
+/* What a row and a tile share: the title, the id, the two lines under them, the size pill and the
+   status icon. */
+
+.row-title,
+.card-title {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.row-title {
+  font-size: var(--text-body);
+  font-weight: 450;
+  line-height: 18px;
+}
+
+.row-id,
+.card-id {
+  --id-bg: color-mix(in srgb, var(--fg) 7%, transparent);
+  --id-fg: color-mix(in srgb, var(--fg-2) 80%, var(--fg));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--id-bg);
+  color: var(--id-fg);
+  font: 500 var(--text-hint)/16px var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* One step up on hover, focus and the open card; the title stays the strongest text. */
+.row:hover .row-id,
+.row:focus-visible .row-id,
+.card:hover .card-id,
+.card:focus-visible .card-id,
+.card[aria-current] .card-id {
+  --id-bg: color-mix(in srgb, var(--fg) 11%, transparent);
+  --id-fg: color-mix(in srgb, var(--fg) 78%, var(--bg));
+}
+
+.row.is-done .row-title,
+.card.is-done .card-title {
+  color: var(--fg-2);
+  font-weight: 400;
+}
+
+/* The two lines under a title, on every card: who works it and how it stands (model, deps, live
+   session), then what it points at (project, phase, ref, repo) with the size at the right end.
+   Neither wraps, so a card's height depends only on its title. */
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-top: var(--space-1);
+  color: var(--fg-2);
+  font-size: var(--text-option);
+  line-height: 18px;
+}
+
+.meta-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 18px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The first line never cuts a chip: one that does not fit drops whole onto a second row, which the
+   line's height hides, the live chip before the deps chip. The model starts at its minimum and grows
+   into the room the chips leave, so it gives way first, with an ellipsis. The full values stay in
+   the titles and the card's detail. */
+.meta-line:first-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+.meta-line .m-model {
+  flex: 1 1 16px;
+  min-width: 16px;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The second line gives way one item at a time, each down to its minimum before the next starts:
+   the repo, then the ref (never wider than half the line), then the project or the phase (the two
+   never show together), each down to its icon or colour square and an ellipsis. The size never
+   gives way. The shrink factors are orders of magnitude apart: with closer ones, the next item would
+   lose a fraction of a pixel and show an ellipsis too. */
+.meta-line .m-project {
+  flex: 0 1 auto;
+  min-width: 8px;
+}
+
+.meta-line .m-repo {
+  flex: 0 1e8 auto;
+  min-width: 28px;
+}
+
+.meta-line .m-ref {
+  flex: 0 10000 auto;
+  min-width: 36px;
+  max-width: calc(50% + 8px);
+  margin: 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+/* The ref filters the list: on hover a box shows around it. The box is always there, 4px out from the
+   text on both sides, so nothing moves; the line starts 4px further left so as not to cut it. */
+.meta-line:last-child {
+  margin-left: calc(-1 * var(--space-1));
+  padding-left: var(--space-1);
+}
+
+.meta-line .m-ref:hover {
+  background: var(--active);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--fg);
+}
+
+.meta-line .m-ref:hover svg.i {
+  color: inherit;
+}
+
+.meta-line .m-phase {
+  flex: 0 1 auto;
+  min-width: 28px;
+}
+
+.meta svg.i,
+.prop svg.i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.5;
+}
+
+.m-item,
+.m-project,
+.m-you,
+.m-deps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+/* A ref, repo or project too long for its line ends in an ellipsis. */
+.m-item {
+  flex: 0 1 auto;
+  max-width: 100%;
+  color: var(--fg-2);
+}
+
+.m-item svg.i {
+  flex: none;
+}
+
+.m-model {
+  flex: none;
+  color: var(--fg-2);
+}
+
+.m-item svg.i {
+  color: var(--fg-3);
+}
+
+.m-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-project {
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--fg-2);
+  text-overflow: ellipsis;
+}
+
+.m-you {
+  height: 18px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--you) 14%, transparent);
+  color: color-mix(in srgb, var(--you) 82%, var(--fg));
+  font-weight: 550;
+}
+
+.m-you svg.i {
+  stroke-width: 1.7;
+}
+
+.m-deps {
+  height: 18px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: color-mix(in srgb, var(--danger) 85%, var(--fg));
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-deps[data-review] {
+  background: color-mix(in srgb, var(--st-review) 13%, transparent);
+  color: color-mix(in srgb, var(--st-review) 85%, var(--fg));
+}
+
+.m-deps svg.i {
+  stroke-width: 1.7;
+}
+
+/* A card's size: a pill in its colour, at the right end of the card's second line (its last item). */
+.m-size {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--sz) 15%, transparent);
+  color: color-mix(in srgb, var(--sz) 72%, var(--fg));
+  font-size: var(--text-key);
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+
+html.dark .m-size {
+  color: color-mix(in srgb, var(--sz) 74%, var(--fg));
+}
+
+.m-size[data-size='XS'] {
+  --sz: var(--size-xs);
+}
+
+.m-size[data-size='S'] {
+  --sz: var(--size-s);
+}
+
+.m-size[data-size='M'] {
+  --sz: var(--size-m);
+}
+
+.m-size[data-size='L'] {
+  --sz: var(--size-l);
+}
+
+.m-size[data-size='XL'] {
+  --sz: var(--size-xl);
+}
+
+/* Status icons */
+
+.status-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 18px;
+  color: var(--s);
+}
+
+.status-icon svg {
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+}
+
+.status-icon .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+}
+
+.status-icon .fill {
+  fill: currentColor;
+}
+
+.status-icon .bar {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.status-icon .tick {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

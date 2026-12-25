@@ -1,0 +1,162 @@
+/* The scroll cues: the fades and buttons at the edges of the board and of the sidebar's list. */
+
+/* The sideways scroll cue: on each side that hides columns, a fade into the background and a
+   button that scrolls to that end (ui/scrollcue.ts sets more-start and more-end). */
+.edge-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+
+.edge-fade.is-start {
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--bg));
+}
+
+.edge-fade.is-end {
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--bg));
+}
+
+.edge-btn {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--float-border);
+  border-radius: 50%;
+  background: var(--float);
+  color: var(--fg);
+  box-shadow: var(--float-shadow);
+  translate: 0 -50%;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 150ms,
+    visibility 150ms,
+    background-color 120ms,
+    border-color 120ms,
+    scale 120ms;
+}
+
+.edge-btn svg.i {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.8;
+}
+
+/* Inside the 48px fade, clear of the cards where the board allows. */
+.edge-btn.is-start {
+  left: var(--space-2);
+}
+
+.edge-btn.is-end {
+  right: var(--space-2);
+}
+
+.edge-btn:hover {
+  border-color: color-mix(in srgb, var(--fg) 40%, var(--bg));
+  background: var(--float-hover);
+  scale: 1.06;
+}
+
+.edge-btn:active {
+  scale: 0.97;
+}
+
+.edge-btn:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--ring),
+    var(--float-shadow);
+}
+
+.more-start > .edge-fade.is-start,
+.more-end > .edge-fade.is-end,
+.more-start > .edge-btn.is-start,
+.more-end > .edge-btn.is-end {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* The sidebar's vertical cue (ui/scrollcue.ts sets more-start and more-end on the list's section):
+   to the top, a fade and a button just under the sticky header, riding with it; to the bottom, a
+   fade and a button fixed at the panel's bottom. Both are centered: Orca draws its own button over
+   the panel's bottom-right corner. On a short panel the header scrolls away and the top cue sits at
+   the top of the window. */
+.surface-sidebar .edge-fade {
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 48px;
+}
+
+.surface-sidebar .edge-fade.is-top {
+  top: 100%;
+  bottom: auto;
+  background: linear-gradient(to top, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-fade.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+}
+
+.surface-sidebar .edge-btn {
+  left: 50%;
+  translate: -50% 0;
+}
+
+.surface-sidebar .edge-btn.is-top {
+  top: calc(100% + var(--space-2));
+}
+
+.surface-sidebar .edge-btn.is-bottom {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  bottom: var(--space-2);
+}
+
+.surface-sidebar .more-start .is-top,
+.surface-sidebar .more-end .is-bottom {
+  visibility: visible;
+  opacity: 1;
+}
+
+@media (max-height: 520px) {
+  .surface-sidebar .edge-fade.is-top,
+  .surface-sidebar .edge-btn.is-top {
+    position: fixed;
+  }
+
+  .surface-sidebar .edge-fade.is-top {
+    top: 0;
+  }
+
+  .surface-sidebar .edge-btn.is-top {
+    top: var(--space-2);
+  }
+}
+
+/* A drag drops through the buttons; the board's edge scrolling carries it sideways. */
+body.is-dragging .edge-btn {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-fade,
+  .edge-btn {
+    transition: none;
+  }
+}

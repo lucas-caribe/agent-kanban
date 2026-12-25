@@ -1,0 +1,94 @@
+/* Before there are cards: the first-run card, the empty states and the no-board screen's steps. */
+
+/* The panel's first-run card, above the list. Gray: violet is the review status. */
+.setup {
+  --tone: var(--fg-2);
+
+  margin: var(--space-2) 0;
+}
+
+.setup-problem {
+  color: var(--fg-2);
+}
+
+.empty-sub {
+  /* A project or repo name longer than the line breaks inside it. */
+  overflow-wrap: anywhere;
+}
+
+.no-board:focus {
+  outline: none;
+}
+
+/* The no-board screen's steps: numbered, left aligned under the centered title. */
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 264px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  text-align: left;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  counter-increment: step;
+  font-size: var(--text-control);
+}
+
+.step::before {
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--fg-2);
+  content: counter(step);
+  font-size: var(--text-hint);
+  font-weight: 500;
+}
+
+.step > * {
+  grid-column: 2;
+}
+
+.step-title {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.step-text,
+.step-problem,
+.step-error {
+  margin: 0;
+}
+
+.step-error {
+  color: color-mix(in srgb, var(--danger) 75%, var(--fg));
+  overflow-wrap: anywhere;
+}
+
+.step-problem {
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+}
+
+.step .btn {
+  justify-self: start;
+  margin-top: var(--space-1);
+}
+
+.step-asks {
+  display: grid;
+  gap: var(--space-1);
+}

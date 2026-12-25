@@ -1,0 +1,306 @@
+/* The open card: its bar, title and status picker, then the sections, the verdict and the note field. */
+
+.detail .skeleton .sk-line {
+  margin-bottom: var(--space-3);
+}
+
+.d-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+/* The back chevron carries its own side space, so its gap is the compact one. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 28px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-item);
+  font-weight: 500;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.back:hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.d-bar-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* A card action in the header, drawn like the Board button beside it. */
+.d-act {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-item);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.d-act:hover {
+  border-color: transparent;
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.d-act svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.back svg.i {
+  width: 14px;
+  height: 14px;
+}
+
+.d-id {
+  color: var(--fg-2);
+  font: var(--text-option)/1 var(--mono);
+  letter-spacing: 0;
+}
+
+/* The detail stacks its blocks 16px apart; inside a block, a label sits 8px over its content. */
+.d-title {
+  margin: var(--space-4) 0;
+  /* px: the card's title is larger than the theme's headings. */
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.38;
+  letter-spacing: -0.014em;
+  overflow-wrap: anywhere;
+}
+
+/* Status: a segmented control of the six statuses; picking one is the move. Three a row in
+   the sidebar, one row when the pane is wide enough. */
+.d-status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-hair);
+  margin-bottom: var(--space-4);
+  padding: var(--space-hair);
+  border-radius: var(--radius-lg);
+  /* Lighter than the theme's well, so the picked status stands out. */
+  background: color-mix(in srgb, var(--fg) 3.2%, var(--bg));
+}
+
+html.dark .d-status {
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  color: var(--fg-2);
+  font-size: var(--text-control);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.choice > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.choice .status-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.choice .status-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.choice:not([aria-checked='true']) .status-icon {
+  opacity: 0.75;
+}
+
+.choice:hover:not(:disabled):not([aria-checked='true']) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.choice[aria-checked='true'] {
+  background: color-mix(in srgb, var(--s) 16%, var(--bg));
+  color: color-mix(in srgb, var(--s) 70%, var(--fg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--s) 32%, transparent);
+  cursor: default;
+}
+
+.choice .spinner {
+  width: 11px;
+  height: 11px;
+  color: var(--s);
+}
+
+.choice:disabled:not([aria-checked='true']) {
+  opacity: 0.5;
+}
+
+/* In a sidebar too narrow for "In progress" at three a row, two a row. */
+@media (max-width: 319px) {
+  .d-status {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pane .d-status {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* In a tab too narrow for "In progress" at six a row, three a row. */
+@media (max-width: 559px) {
+  .pane .d-status {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pane .choice {
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 48px;
+  font-size: var(--text-option);
+}
+
+/* The props block's lower rule opens the sections, a hairline parts each from the next, and the
+   foot's rule closes them: each block sits 16px from the rule on either side. */
+.d-section {
+  margin-top: var(--space-4);
+}
+
+.d-section + .d-section {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+/* A section's heading ranks above the props' labels and the notes' dates; its count stays quiet. */
+.d-section > .label {
+  color: var(--fg);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.d-desc {
+  color: var(--fg);
+  font-size: var(--text-item);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* A long description folds to 120px, its last 40px (about two lines) fading out so the cut shows;
+   its button sits 4px under the text, its label on the text's left edge (the margin cancels the
+   button's own padding). */
+.d-desc-body.is-folded {
+  max-height: 120px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+
+.d-desc .link-btn {
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-2));
+}
+
+.d-check {
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  color: var(--fg);
+  font-size: var(--text-item);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Completed, with the verdict under it when there is one. The icon centres on the label's line
+   whether or not text follows. */
+.verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--st-done) 30%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--st-done) 9%, var(--bg));
+}
+
+.verdict > svg.i {
+  color: var(--st-done);
+  translate: 0 1px;
+}
+
+.verdict-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.verdict-label {
+  color: color-mix(in srgb, var(--st-done) 78%, var(--fg));
+  font-size: var(--text-control);
+  font-weight: 600;
+}
+
+.verdict-text {
+  margin-top: var(--space-1);
+  font-size: var(--text-item);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* A box's control row: the hint on the left, compact buttons on the right, as far from the right
+   and bottom edges as the box's text is from its left edge. */
+.composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+
+.composer-foot .btn {
+  height: 24px;
+  padding: 0 var(--space-2);
+}
+
+.d-foot {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.close-card {
+  height: 32px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+}
