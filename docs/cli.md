@@ -1,6 +1,14 @@
 # The kanban CLI
 
-`cli/kanban` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/agent-kanban/bin/kanban`, which runs the copy inside the loaded plugin with the `python3` on your `PATH`. On Windows the launcher is a Python file, run as `python -I C:/Users/<you>/.local/share/agent-kanban/bin/kanban.py`, with `py` or `python3` in place of `python` when that is the one that works there; a path with a space, an apostrophe, a parenthesis or a comma goes in double quotes. A path with any character besides those, letters, digits and `._/+@:-` (`&`, `;` or `%`, for instance) could be split or run by a Windows shell: Send to agent refuses it, the agent skill is not written, and the CLI's own texts name the command as plain `kanban`. To call it yourself, link the launcher onto your `PATH` as `kanban`. `kanban -h` lists every command and its options; this page covers what the help leaves out.
+`cli/kanban` is the board's command line tool: Python 3, standard library only. Agents call it through the launcher, `~/.local/share/agent-kanban/bin/kanban`, which runs the copy inside the loaded plugin with the `python3` on your `PATH`. On Windows the launcher is a Python file, run as `python -I C:/Users/<you>/.local/share/agent-kanban/bin/kanban.py`, with `py` or `python3` in place of `python` when that is the one that works there; a path with a space, an apostrophe, a parenthesis or a comma goes in double quotes. A path with any character besides those, letters, digits and `._/+@:-` (`&`, `;` or `%`, for instance) could be split or run by a Windows shell: Send to agent refuses it, the agent skill is not written, and the CLI's own texts name the command as plain `kanban`. `kanban -h` lists every command and its options; this page covers what the help leaves out.
+
+To call it yourself, link the launcher onto your `PATH` as `kanban`. On Windows, add this function to your PowerShell profile (the file `$PROFILE` names) instead, with the Python name and the path written as above:
+
+```powershell
+function kanban { python -I C:/Users/<you>/.local/share/agent-kanban/bin/kanban.py @args }
+```
+
+PowerShell drops a bare `--` passed to a function and splits a bare list at its commas, so quote both: `kanban note app-1 '--' "-h is documented"`, `--deps "app-1,app-2"`.
 
 ## Quick start
 

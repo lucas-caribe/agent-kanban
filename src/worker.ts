@@ -316,9 +316,20 @@ export default function activate(
       }
     return failed
   }
+  /** Logs which program this start found. What goes wrong in that never stops the worker. */
+  function logFound(line: () => string): void {
+    try {
+      orca.log(line())
+    } catch {}
+  }
   async function startLauncher(): Promise<void> {
     // Only Windows waits here: elsewhere the launcher is there when activate returns.
-    if (WINDOWS) typed = (await interpreter)?.name
+    if (WINDOWS) {
+      const found = await interpreter
+      typed = found?.name
+      // A missing Python is logged below, as why there is no launcher.
+      if (found) logFound(() => `Python: ${found.name}, at ${shownPath(found.bin)}`)
+    }
     try {
       if (WINDOWS && typed === undefined) throw new Error(NO_PYTHON)
       const store = home()
@@ -832,6 +843,12 @@ export default function activate(
   // working chat's turn). Always an argument array, on this machine's Orca: a paired server named
   // in the environment is left out.
   const orcaBin = (): string | null => (orcaCli === undefined ? findOrcaCli() : orcaCli)
+  logFound(() => {
+    const bin = orcaBin()
+    return bin
+      ? `Orca's command-line tool: ${shownPath(bin)}`
+      : `Orca's command-line tool was not found; Orca runs from ${shownPath(process.execPath)}`
+  })
   async function orcaRun(args: string[], timeout: number): Promise<string> {
     const bin = orcaBin()
     if (!bin)

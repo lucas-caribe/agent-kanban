@@ -14,12 +14,13 @@ import {
   writeFileSync,
   utimesSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test as nodeTest } from 'node:test'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { exe, WINDOWS, writeProgram, writePython } from './testenv'
+import { shownPath } from './send'
 import * as main from './worker'
 
 /** The CLI bundled in the plugin folder, which the worker runs. */
@@ -184,6 +185,36 @@ test('with no interpreter on PATH the panel is told Agent Kanban needs python3 o
     () => worker.request('kanban.list'),
     /Agent Kanban needs (python3|Python 3\.10 or later) on PATH/,
   )
+  await worker.deactivate()
+})
+
+test("a start logs once where Orca's command-line tool is, or where Orca runs from without one, and on Windows its Python", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'board-'))
+  register(dir)
+  writeProgram(CLI, `#!/usr/bin/env node\nconsole.log('{"updated":"u","cards":[]}')\n`)
+  const pythonLines = WINDOWS ? [`Python: python, at ${shownPath(PYTHON)}`] : []
+  const orcaAt = (bin: string | null, log?: (line: string) => void) => ({
+    ...main,
+    default: (orca: Parameters<typeof main.default>[0]) =>
+      main.default(log ? { ...orca, log } : orca, CLI, STORE, bin, undefined, PYTHON),
+  })
+  for (const [bin, line] of [
+    [join(homedir(), 'orca app', 'orca'), "Orca's command-line tool: ~/orca app/orca"],
+    [null, `Orca's command-line tool was not found; Orca runs from ${shownPath(process.execPath)}`],
+  ] as const) {
+    const worker = await mountWorker(orcaAt(bin), { host: hostAt(dir) })
+    await worker.request('kanban.agents')
+    await worker.request('kanban.list')
+    const found = worker.logs.filter((l) => /^(Orca's command-line tool|Python)/.test(l))
+    assert.deepEqual(found.sort(), [line, ...pythonLines])
+    await worker.deactivate()
+  }
+  // A log that fails leaves the worker running.
+  const broken = orcaAt(null, () => {
+    throw new Error('no log')
+  })
+  const worker = await mountWorker(broken, { host: hostAt(dir) })
+  assert.deepEqual(((await worker.request('kanban.list')) as any).cards, [])
   await worker.deactivate()
 })
 
