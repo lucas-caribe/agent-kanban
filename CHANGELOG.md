@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0](https://github.com/lucas-caribe/agent-kanban/compare/v0.14.1...v0.15.0) (2026-12-25)
+
+
+### Features
+
+* Share the look of the panels with Flow Review ([#143](https://github.com/lucas-caribe/agent-kanban/issues/143)) ([40ec2ac](https://github.com/lucas-caribe/agent-kanban/commit/40ec2ac3679893e532a4f11a4ee57a4fa51fad9d))
+
+
+### Bug Fixes
+
+* Find Orca's tool on Windows ([#145](https://github.com/lucas-caribe/agent-kanban/issues/145)) ([472ea95](https://github.com/lucas-caribe/agent-kanban/commit/472ea95d3a313c38658568adf679f695b81b4539))
+* Let any editor open kanban edit on Windows ([#146](https://github.com/lucas-caribe/agent-kanban/issues/146)) ([ed18ee0](https://github.com/lucas-caribe/agent-kanban/commit/ed18ee0320d0349b40cdd0c952c2006629917323))
+
 ## [0.14.1](https://github.com/lucas-caribe/agent-kanban/compare/v0.14.0...v0.14.1) (2026-12-25)
 
 
