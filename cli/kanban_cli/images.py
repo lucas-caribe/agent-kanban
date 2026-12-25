@@ -109,7 +109,9 @@ def open_folder(names, create=False):
     if WINDOWS:
         for i in range(len(names) if create else 0):
             try:
-                os.mkdir(os.path.join(checked_path(names[:i]), names[i]), 0o700)
+                # No mode: with 0o700 Python gives the folder its own access list, which can shut
+                # out the user's programs. Without one it takes the store folder's access.
+                os.mkdir(os.path.join(checked_path(names[:i]), names[i]))
             except FileExistsError:
                 pass
         checked_path(names)

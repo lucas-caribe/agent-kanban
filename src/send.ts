@@ -237,8 +237,9 @@ export function chatTargetsIn(ws: Ws, chats: readonly CliAgent[]): SendTarget[] 
 
 /** Orca's command-line tool, the only way to prompt a chat (the host API has no call for it). Found
  * where Orca installs it, never on the PATH: on Linux `/usr/bin/orca` is the GNOME screen reader. On
- * Windows it is `resources\bin\orca.exe` beside the running Orca.exe (`execPath`), never the orca.cmd
- * there, which Node does not start without a shell. */
+ * Windows it is `bin\orca.exe` in the running Orca's `resources` folder, never the orca.cmd there,
+ * which Node does not start without a shell. `execPath`, what runs the worker, is Orca.exe beside
+ * that folder or a program somewhere inside it. */
 export function findOrcaCli(
   env: Record<string, string | undefined> = process.env,
   home: string = homedir(),
@@ -248,10 +249,12 @@ export function findOrcaCli(
 ): string | null {
   const windows = platform === 'win32'
   const { dirname, isAbsolute, join } = windows ? win32 : posix
+  const inside = /^.*\\resources(?=\\)/i.exec(execPath)?.[0]
   const candidates = [
     env.ORCA_CLI_COMMAND,
     env.ORCA_CLI_BIN_DIR && join(env.ORCA_CLI_BIN_DIR, windows ? 'orca.exe' : 'orca'),
     windows && join(dirname(execPath), 'resources', 'bin', 'orca.exe'),
+    windows && inside && join(inside, 'bin', 'orca.exe'),
     platform === 'linux' &&
       env.ORCA_USER_DATA_PATH &&
       join(env.ORCA_USER_DATA_PATH, 'linux-orca-cli-shim', 'orca'),

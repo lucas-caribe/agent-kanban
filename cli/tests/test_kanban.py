@@ -435,6 +435,17 @@ class CliTest(unittest.TestCase):
         self.ok("delete", "web-1")
         self.assertEqual(files_under(os.path.join(self.store, "files")), {"demo": None})
 
+    @unittest.skipUnless(WINDOWS, "only Windows has inherited access lists, read with icacls")
+    def test_the_image_folders_inherit_their_access(self):
+        self.ok("add", "web", "first")
+        self.ok("note", "web-1", "look", "--image", self.image())
+        for names in (("files",), ("files", "demo"), ("files", "demo", "web-1")):
+            with self.subTest(folder="/".join(names)):
+                folder = os.path.join(self.store, *names)
+                # Bytes: icacls words its output in the system's language, (I) is the same in all.
+                out = subprocess.run(["icacls", folder], check=True, capture_output=True).stdout
+                self.assertIn(b"(I)", out)
+
     def test_an_image_folder_that_is_a_link_is_refused(self):
         image = self.image()
         for n, names in enumerate((("files",), ("files", "demo"), ("files", "demo", "{id}")), 1):
