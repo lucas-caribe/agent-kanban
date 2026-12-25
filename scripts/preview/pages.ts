@@ -811,7 +811,7 @@ export function builders(cssUrl: string) {
     if (noBoard || follow) {
       h = swap(h, 'id="search-toggle"', 'id="search-toggle" disabled')
       h = swap(h, 'id="search"', 'id="search" disabled')
-      h = swap(h, 'id="open-tab"', 'id="open-tab" disabled')
+      if (noBoard) h = swap(h, 'id="open-tab"', 'id="open-tab" disabled')
     }
     if (search || query) {
       h = swap(h, 'class="search" hidden', 'class="search"')
