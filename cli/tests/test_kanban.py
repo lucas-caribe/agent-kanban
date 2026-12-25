@@ -1,9 +1,11 @@
 """Runs the real CLI in subprocesses with piped output, on Windows as on Linux:
 python -I cli/tests/test_kanban.py. Every test has its own home, store and folders, all temporary."""
 
+import contextlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -56,6 +58,15 @@ def files_under(folder):
 def read(path):
     with open(path, "rb") as f:
         return f.read()
+
+
+def icacls(*args):
+    subprocess.run(["icacls", *args], check=True, stdout=subprocess.DEVNULL)
+
+
+def grant_guests(folder):
+    """An inheritable entry for Guests, named by SID: only a folder that inherits has it."""
+    icacls(folder, "/grant", "*S-1-5-32-546:(OI)(CI)(RX)")
 
 
 class CliTest(unittest.TestCase):
@@ -124,6 +135,43 @@ class CliTest(unittest.TestCase):
         with open(path, "wb") as f:
             f.write(PNG)
         return path
+
+    def assert_guests_entry(self, folder, saved):
+        """folder's access list, written to the file saved, has the entry of grant_guests."""
+        icacls(folder, "/save", saved)
+        # UTF-16 LE, with or without a BOM. BG is Guests in the list's SDDL.
+        self.assertIn(";;;BG)", read(saved).decode("utf-16-le"))
+
+    @contextlib.contextmanager
+    def editing(self, temp):
+        """`kanban edit` with temp as the temporary folder, held while its editor is open: the folder
+        that holds the copy. The editor changes nothing."""
+        script = os.path.join(self.tmp, "holder.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(
+                "import os, sys\n"
+                "sys.stdout.reconfigure(encoding='utf-8')\n"
+                "print(os.path.dirname(sys.argv[-1]), flush=True)\n"
+                "sys.stdin.readline()\n"
+            )
+        self.env.update(TEMP=temp, TMP=temp, TMPDIR=temp)
+        self.env["EDITOR"] = f'"{sys.executable}" -I "{script}"'
+        process = subprocess.Popen(
+            [sys.executable, "-I", CLI, "edit"],
+            cwd=self.work,
+            env=self.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            folder = process.stdout.readline().decode("utf-8").rstrip("\r\n")
+            self.assertEqual(os.path.dirname(folder), temp)
+            self.assertTrue(os.path.basename(folder).startswith("kanban-edit-"), folder)
+            yield folder
+        finally:
+            code, _, err = self.end(process)
+        self.assertEqual(code, 0, err)
 
     def card(self, cid):
         return json.loads(self.ok("show", cid, "--json"))
@@ -336,6 +384,19 @@ class CliTest(unittest.TestCase):
         self.env["VISUAL"] = " "
         self.assertEqual(edited(), "f")
 
+    @unittest.skipUnless(WINDOWS, "only Windows has inherited access lists, read with icacls")
+    def test_the_edit_folder_inherits_its_access(self):
+        temp = self.folder("temp")
+        grant_guests(temp)
+        with self.editing(temp) as folder:
+            self.assert_guests_entry(folder, os.path.join(self.tmp, "access"))
+
+    @unittest.skipIf(WINDOWS, "Windows has access lists in place of modes")
+    def test_the_edit_folder_is_its_owners_alone(self):
+        self.addCleanup(os.umask, os.umask(0))
+        with self.editing(self.folder("temp")) as folder:
+            self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
+
     @unittest.skipUnless(WINDOWS, "only on Windows does edit wait for Enter")
     def test_edit_waits_for_an_editor_that_returns_early(self):
         self.ok("add", "web", "first")
@@ -437,19 +498,13 @@ class CliTest(unittest.TestCase):
 
     @unittest.skipUnless(WINDOWS, "only Windows has inherited access lists, read with icacls")
     def test_the_image_folders_inherit_their_access(self):
-        def icacls(*args):
-            subprocess.run(["icacls", *args], check=True, stdout=subprocess.DEVNULL)
-
-        # An inheritable entry for Guests, named by SID: only a folder that inherits has it.
-        icacls(self.store, "/grant", "*S-1-5-32-546:(OI)(CI)(RX)")
+        grant_guests(self.store)
         self.ok("add", "web", "first")
         self.ok("note", "web-1", "look", "--image", self.image())
         for n, names in enumerate((("files",), ("files", "demo"), ("files", "demo", "web-1"))):
             with self.subTest(folder="/".join(names)):
                 saved = os.path.join(self.tmp, f"access-{n}")
-                icacls(os.path.join(self.store, *names), "/save", saved)
-                # UTF-16 LE, with or without a BOM. BG is Guests in the list's SDDL.
-                self.assertIn(";;;BG)", read(saved).decode("utf-16-le"))
+                self.assert_guests_entry(os.path.join(self.store, *names), saved)
 
     def test_an_image_folder_that_is_a_link_is_refused(self):
         image = self.image()
