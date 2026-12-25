@@ -220,6 +220,52 @@ class CliTest(unittest.TestCase):
         self.ok("edit")
         self.assertEqual(self.card("web-1")["title"], "edited")
 
+    @unittest.skipUnless(WINDOWS, "only Windows looks for programs in the current folder")
+    def test_edit_never_runs_a_program_from_the_current_folder(self):
+        self.ok("add", "web", "first")
+        words = " ".join(f'"{w}"' for w in self.editor())
+        for name in ("notepad.cmd", "myedit.cmd"):
+            with open(os.path.join(self.work, name), "w", encoding="utf-8") as f:
+                f.write(f"@{words} %*\n")
+        # A PATH with no editor on it, so a planted program is the only one there is.
+        self.env["PATH"] = self.folder("tools") + os.pathsep + "."
+        for editor in ("", "myedit -w"):
+            with self.subTest(editor=editor):
+                self.env["EDITOR"] = editor
+                self.assertIn("on PATH", self.refused("edit"))
+        self.assertEqual(self.card("web-1")["title"], "first")
+
+    @unittest.skipUnless(WINDOWS, "only on Windows does edit wait for Enter")
+    def test_edit_waits_for_an_editor_that_returns_early(self):
+        self.ok("add", "web", "first")
+        self.env.update(TEMP=self.tmp, TMP=self.tmp, EDITOR=f'"{sys.executable}" -I -c pass')
+        # A terminal's stdin whose Enter comes after the file is saved.
+        code = (
+            "import glob, os, sys\n"
+            "sys.dont_write_bytecode = True\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from kanban_cli.cli import main\n"
+            "class Terminal:\n"
+            "    def isatty(self): return True\n"
+            "    def readline(self):\n"
+            "        (copy,) = glob.glob(os.path.join(sys.argv[2], 'kanban-edit-*', 'demo.json'))\n"
+            "        with open(copy, 'rb') as f: text = f.read()\n"
+            "        with open(copy, 'wb') as f: f.write(text.replace(b'first', b'edited'))\n"
+            "        return '\\n'\n"
+            "sys.stdin = Terminal()\n"
+            "main(['edit'])\n"
+        )
+        run = subprocess.run(
+            [sys.executable, "-I", "-c", code, os.path.dirname(CLI), self.tmp],
+            cwd=self.work,
+            env=self.env,
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn(b"press Enter", run.stdout)
+        self.assertEqual(self.card("web-1")["title"], "edited")
+
     @unittest.skipUnless(WINDOWS, "only Windows refuses to replace an open file")
     def test_an_edit_that_cannot_be_saved_is_kept(self):
         self.ok("add", "web", "first")
