@@ -2,7 +2,7 @@
 
 Your agents make the cards and move them as they work. You watch the board in Orca, answer when an agent needs you, and hand cards out.
 
-The board shows in two places: the **Agent Kanban** panel in Orca's right sidebar, and a kanban tab with one column per status (its **Archived** switch adds the archived cards). **Open the board in a tab**, at the top of the panel, opens the tab.
+The board shows in two places: the **Agent Kanban** panel in Orca's right sidebar, and a kanban tab with one column per status (its **Archived** switch adds the archived cards). The window icon at the top of the panel opens the tab.
 
 ## Your first board
 
@@ -39,7 +39,7 @@ Agents choose a card's status by the state of the work:
 
 A **deps** label means the card waits on other cards: `deps 1/3` says one of three is done. On a project with [phases](cli.md#phases), pick a phase above the cards, or click the board's name to see them all.
 
-Press `/` to search. **Sort and filter** narrows the list by who does the work, by ticket, by size, or to the cards that are ready to start.
+Press `/` to search. The **Sort and filter** icon, at the top of the panel, narrows the list by who does the work, by ticket, by size, or to the cards that are ready to start.
 
 ## Work with a card
 

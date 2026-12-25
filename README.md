@@ -34,7 +34,7 @@ Orca lists the access the plugin asks for and prints the command that approves i
 
 1. **Turn on the skill.** Open the Agent Kanban panel in Orca's right sidebar. Under "Let agents use your boards", press **Turn on**.
 2. **Ask an agent to track something.** In your project, say "Make cards from docs/plan.md" or "Add a card for the login bug". The agent makes the board the first time.
-3. **Look at the board.** The cards show in the panel as the agent adds them. **Open the board in a tab** gives you the columns.
+3. **Look at the board.** The cards show in the panel as the agent adds them. The window icon at the top of the panel opens the board in a tab, with a column for each status.
 
 The [guide](docs/guide.md) covers the rest: sending cards to agents, following their sessions, and what the skill writes on your machine.
 
