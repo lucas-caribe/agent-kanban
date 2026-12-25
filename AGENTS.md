@@ -9,6 +9,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 |---|---|
 | `cli/kanban` | The board CLI's entry point, a short Python file with no extension, run in isolated mode (`-I`). It adds only its own folder to `sys.path`. Boards live in its central store. |
 | `cli/kanban_cli/` | The CLI's package: `cli.py` (argument parsing, dispatch), `commands.py` (one function per command), `folders.py` (init, link, unlink, where), `storage.py` (store, registry, file writes, lock, tab placeholder), `board.py` (a board's active file and archive, the move from one file to two), `model.py` (statuses, cards, phases), `images.py` (the images on notes, kept in the store's `files/<board>/<card id>/`), `views.py` (list and show output), `texts/` (the texts as plain files, `help.txt` for `-h` and the agents' guide in `prime.txt`, `cards.txt`, `phases.txt` and `sizes.txt`, read by `__init__.py`, which also builds the command agents type). |
+| `cli/test_kanban.py` | The CLI's tests that run on Windows and Linux, on Python's standard library alone: the real CLI in subprocesses with piped output (text, locks, files held open, images, folders replaced by a link). |
 | `src/worker.ts` | The plugin's worker: finds boards, runs the CLI for the pages, sends cards to agents, posts `kanban.changed` after its own writes. It runs in Node with the user's access. |
 | `src/agents.ts`, `src/send.ts` | The launcher and the skill written for agents (`~/.claude/skills`, `~/.agents/skills`); Send to agent. |
 | `src/images.ts` | Reads a note's image from the store for the pages, in parts under Orca's 1 MiB answer cap. |
@@ -18,7 +19,7 @@ sidebar and kanban tab in Orca. Orca transpiles the TypeScript when it loads, so
 | `images/`, `icons/` | Store listing images and panel icons. |
 | `.orca/`, `node_modules/` | Generated (`orca plugin types .`, `npm install`) and ignored. Dev tools only: the plugin needs neither at runtime. |
 
-Tests sit beside the code as `*.test.ts`.
+Tests sit beside the code as `*.test.ts`; the CLI also has `cli/test_kanban.py`.
 
 ## Commands
 
@@ -27,10 +28,11 @@ reader. `npm run test` and `npm run check` use the shim (`ORCA_CLI` overrides it
 
 ```sh
 npm install              # dev tools and the pre-commit hook (husky, lint-staged)
-npm run check            # lint, format check, types, shellcheck, orca plugin test .
+npm run check            # lint, format check, types, shellcheck, test:cli, orca plugin test .
 npm run format           # Prettier and ruff format, in place
 npm run lint:fix         # ESLint and ruff, with fixes
-orca plugin test .       # the tests alone
+orca plugin test .       # the TypeScript tests alone
+npm run test:cli         # cli/test_kanban.py alone, seconds
 scripts/agent-checks.sh  # live check, see below
 npm run preview [name]   # every page state, as PNGs in .preview/ (gitignored), and its layout and contrast problems
 npm run store-images [name]  # redraws images/*.webp, see below
@@ -78,10 +80,11 @@ The optional argument keeps the images whose name contains it. A new image needs
 the manifest.
 
 Tools: ESLint (flat config, typescript-eslint) and Prettier for `src/` and `ui/`, `tsc --noEmit`, ruff
-for `cli/kanban` and `cli/kanban_cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks the staged files.
+for `cli/`, shellcheck for `scripts/*.sh`. The pre-commit hook fixes and checks the staged files.
 
 CI runs `npm run check` and `orca plugin validate .` against Orca's desktop package on pull requests and on
-pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. CodeQL, release-please
+pushes to `main` and version tags; its Orca version is pinned in `.github/workflows/ci.yml`. The same workflow runs
+`cli/test_kanban.py` on Windows, where Orca's test runner is not available. CodeQL, release-please
 (`.github/workflows/release.yml`) and Dependabot run on GitHub.
 
 The review (`.github/workflows/review.yml`) runs Claude Code's GitHub Action with Opus on each pull request that is not
@@ -94,6 +97,9 @@ secret, made with `claude setup-token`; when the token expires the review fails 
 - No dashes in prose (em or en); use a comma, colon, parentheses or a new sentence.
 - Tests never touch `~/.claude/skills`, `~/.agents/skills`, `~/.local/share/agent-kanban`, real sessions or real terminals.
   They set `HOME` and `KANBAN_HOME` to temporary folders and use stand-ins for the host.
+- The CLI runs on Linux and Windows. What only one of them has (`fcntl`, `dir_fd`, `O_NOFOLLOW`, `msvcrt`) sits behind
+  `WINDOWS` in `storage.py`, never behind a `getattr` default that drops a check. Files are opened with
+  `encoding="utf-8"` and written as bytes, so they are the same on both.
 - Text meets WCAG 2.2 AA contrast in both themes (4.5:1, or 3:1 for large text), and icons that carry meaning, marks
   that show a state and focus rings reach 3:1. Two exceptions: placeholders stay lighter than typed text, at 3:1 or
   more, so an empty field never reads as filled in; and a text field's border stays at the theme's border, since each

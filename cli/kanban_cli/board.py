@@ -12,7 +12,7 @@ import sys
 from collections import Counter
 from datetime import datetime
 
-from kanban_cli.storage import load, lock_file, write_json
+from kanban_cli.storage import Refused, load, lock_file, write_bytes, write_json
 
 FORMAT = 2
 FINISHED = ("done", "archived")
@@ -191,13 +191,21 @@ def write_both(b, back):
     """Writes the archive with the finished cards b._archive, then the active file with b.data's
     cards. The archive also keeps its own copies of the cards in back, those moving to the active
     file, so a write cut short between the two leaves every card in at least one file: a card in
-    both is where the active file has it, and the next write of the archive drops the copy."""
+    both is where the active file has it, and the next write of the archive drops the copy. When
+    Windows refuses the second write, the archive is put back as it was, so a failed command leaves
+    the board unchanged; if that is refused too, the board is as after a write cut short."""
     old = [c for c in read_archive(b.path) if c.get("id") in back] if back else []
     arch = {"format": FORMAT, "updated": b.data["updated"], "cards": b._archive + old}
+    with open(archive_path(b.path), "rb") as f:
+        before = f.read()
     write_json(archive_path(b.path), arch, ".kanban.")
     active = active_out(b.data, b.data["cards"], summary(b._archive))
     b.data["archive"] = active["archive"]
-    write_json(b.path, active, ".kanban.")
+    try:
+        write_json(b.path, active, ".kanban.")
+    except Refused:
+        write_bytes(archive_path(b.path), before, ".kanban.")
+        raise
 
 
 def create_board(path):

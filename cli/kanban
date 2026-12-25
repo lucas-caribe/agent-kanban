@@ -11,7 +11,16 @@ def silence_stdout():
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
+def use_utf8():
+    """On Windows a piped stream takes the system's code page and CRLF, and -I ignores
+    PYTHONIOENCODING: both streams are set to what they are elsewhere, UTF-8 and LF."""
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
+
+
 def run():
+    if os.name == "nt":
+        use_utf8()
     # Isolated mode (-I) keeps the working folder, PYTHONPATH and the user site off sys.path. The
     # package is found by this file's own resolved folder, and nothing else is added.
     # Nothing is written into the plugin folder, whose content is checked against a lockfile hash.

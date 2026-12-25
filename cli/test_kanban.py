@@ -1,0 +1,240 @@
+"""Runs the real CLI in subprocesses with piped output, on Windows as on Linux:
+python -I cli/test_kanban.py. Every test has its own home, store and folders, all temporary."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+CLI = os.path.join(os.path.dirname(os.path.realpath(__file__)), "kanban")
+WINDOWS = os.name == "nt"
+TITLE = "café 日本語 ✓"
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(256)) + b"\r\n\n\r\x1a"
+# Opens a file as any program would and keeps it open until its stdin closes.
+HOLDER = "import sys; f = open(sys.argv[1], 'rb'); print('open', flush=True); sys.stdin.read()"
+
+
+def link_folder(link, target):
+    """A junction on Windows, which needs no privilege; a symlink elsewhere."""
+    if WINDOWS:
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", link, target], check=True, stdout=subprocess.DEVNULL
+        )
+    else:
+        os.symlink(target, link)
+    if not os.path.isdir(link):
+        raise AssertionError(f"no link was made at {link}")
+
+
+def files_under(folder):
+    """Every file and folder below folder, with the files' bytes."""
+    found = {}
+    for at, folders, files in os.walk(folder):
+        found.update({os.path.relpath(os.path.join(at, d), folder): None for d in folders})
+        for name in files:
+            path = os.path.join(at, name)
+            found[os.path.relpath(path, folder)] = read(path)
+    return found
+
+
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="kanban-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.store = os.path.join(self.tmp, "store")
+        self.work = self.folder("work")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("ORCA_", "KANBAN_"))}
+        self.env.update(HOME=self.tmp, USERPROFILE=self.tmp, KANBAN_HOME=self.store)
+        self.board = os.path.join(self.store, "demo.json")
+        self.ok("init", "demo")
+
+    def folder(self, name):
+        path = os.path.join(self.tmp, name)
+        os.mkdir(path)
+        return path
+
+    def start(self, *args, cwd=None):
+        return subprocess.Popen(
+            [sys.executable, "-I", CLI, *args],
+            cwd=cwd or self.work,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+    def end(self, process):
+        """(exit status, stdout, stderr), both streams read as UTF-8 and never a traceback."""
+        out, err = (x.decode("utf-8") for x in process.communicate(timeout=60))
+        self.assertNotIn("Traceback", err)
+        return process.returncode, out, err
+
+    def ok(self, *args, cwd=None):
+        code, out, err = self.end(self.start(*args, cwd=cwd))
+        self.assertEqual(code, 0, err)
+        return out
+
+    def refused(self, *args, cwd=None):
+        code, _, err = self.end(self.start(*args, cwd=cwd))
+        self.assertEqual(code, 1, err)
+        self.assertTrue(err.startswith("kanban: "), err)
+        return err
+
+    def hold(self, path):
+        """Another process with path open, and the function that makes it let go."""
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-c", HOLDER, path],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        self.assertEqual(process.stdout.readline().strip(), b"open")
+
+        def let_go():
+            if process.returncode is None:
+                process.communicate(timeout=60)
+
+        self.addCleanup(let_go)
+        return let_go
+
+    def image(self):
+        path = os.path.join(self.tmp, "shot.png")
+        with open(path, "wb") as f:
+            f.write(PNG)
+        return path
+
+    def card(self, cid):
+        return json.loads(self.ok("show", cid, "--json"))
+
+    def test_a_title_outside_ascii_reads_back_unchanged(self):
+        self.assertEqual(self.ok("add", "web", TITLE), "web-1\n")
+        self.assertIn(TITLE, self.ok("list"))
+        self.assertIn(TITLE, self.ok("show", "web-1"))
+        self.assertIn(TITLE, json.dumps(self.card("web-1"), ensure_ascii=False))
+        self.assertEqual(json.loads(read(self.board))["active"][0]["title"], TITLE)
+        self.assertIn(TITLE.encode(), read(self.board))
+        self.assertEqual(self.ok("close", "web-1", TITLE), "web-1: done\n")
+        done = json.loads(read(self.board + ".archive"))["cards"][0]
+        self.assertEqual((done["title"], done["status"]), (TITLE, "done"))
+        self.assertTrue(done["notes"][-1].endswith(f"closed: {TITLE}"))
+        self.assertIn(TITLE, self.ok("list", "-a"))
+        # An error goes through stderr, which end() reads as UTF-8 too.
+        self.assertIn(TITLE, self.refused("show", TITLE))
+
+    def test_a_write_waits_for_a_reader_that_lets_go(self):
+        self.ok("add", "web", "first")
+        let_go = self.hold(self.board)
+        write = self.start("add", "web", "second")
+        time.sleep(0.7)
+        if WINDOWS:
+            self.assertIsNone(write.poll())
+        let_go()
+        self.assertEqual(self.end(write)[:2], (0, "web-2\n"))
+        self.assertEqual(self.card("web-2")["title"], "second")
+
+    @unittest.skipUnless(WINDOWS, "only Windows refuses to replace an open file")
+    def test_a_write_fails_plainly_when_the_reader_never_lets_go(self):
+        self.ok("add", "web", "first")
+        self.ok("add", "web", "finished")
+        self.ok("close", "web-2")
+        before = files_under(self.store)
+        # Each is a write of the active file alone, of both files, and one that empties the archive.
+        writes = (("add", "web", "second"), ("close", "web-1"), ("delete", "web-2"))
+        for held in (self.board, self.board + ".archive"):
+            let_go = self.hold(held)
+            for args in writes[held != self.board :]:
+                with self.subTest(held=os.path.basename(held), command=args[0]):
+                    self.assertIn(held, self.refused(*args))
+                    self.assertEqual(files_under(self.store), before)
+            let_go()
+        self.assertEqual(self.ok("close", "web-1"), "web-1: done\n")
+
+    def test_writers_at_once_lose_no_change(self):
+        for turn in range(3):
+            writers = [self.start("add", "web", f"card {turn}.{n}") for n in range(8)]
+            readers = [self.start("list") for _ in range(3)]
+            for process in writers + readers:
+                code, _, err = self.end(process)
+                self.assertEqual(code, 0, err)
+        cards = json.loads(read(self.board))["active"]
+        self.assertEqual({c["id"] for c in cards}, {f"web-{n}" for n in range(1, 25)})
+        self.assertEqual(
+            {c["title"] for c in cards}, {f"card {t}.{n}" for t in range(3) for n in range(8)}
+        )
+
+    def test_unlink_leaves_no_placeholder_folder_and_no_file_holds_a_cr(self):
+        other = self.folder("other")
+        self.ok("link", "demo", cwd=other)
+        self.ok("add", "web", "first")
+        self.ok("add", "web", "second")
+        self.ok("close", "web-1")
+        self.ok("sizes", "on")
+        written = {**files_under(self.store), **files_under(other)}
+        names = {os.path.basename(p) for p in written}
+        self.assertLessEqual(
+            {"demo.json", "demo.json.archive", "registry.json", ".settings.json"}, names
+        )
+        self.assertLessEqual({".gitignore", "Agent Kanban"}, names)
+        for path, data in written.items():
+            self.assertNotIn(b"\r", data or b"", path)
+        self.assertIn("removed", self.ok("unlink", cwd=other))
+        self.assertEqual(os.listdir(other), [])
+
+    def test_the_placeholder_never_goes_through_a_link(self):
+        other, outside = self.folder("other"), self.folder("outside")
+        self.ok("link", "demo", cwd=other)
+        shutil.move(os.path.join(other, ".agent-kanban"), outside)
+        link = os.path.join(other, ".agent-kanban")
+        link_folder(link, os.path.join(outside, ".agent-kanban"))
+        before = files_under(outside)
+        self.assertIn("left the placeholder folder in place", self.ok("unlink", cwd=other))
+        self.assertIn("is a symlink", self.refused("link", "demo", cwd=other))
+        self.assertEqual(files_under(outside), before)
+        self.assertTrue(os.path.lexists(link))
+
+    def test_an_image_is_copied_byte_for_byte_and_goes_with_its_card(self):
+        self.ok("add", "web", "first")
+        self.ok("note", "web-1", "look", "--image", self.image())
+        (held,) = json.loads(read(self.board))["active"][0]["images"]
+        self.assertRegex(held["path"], r"^files/demo/web-1/[0-9a-f]{16}\.png$")
+        self.assertEqual(read(os.path.join(self.store, *held["path"].split("/"))), PNG)
+        self.ok("delete", "web-1")
+        self.assertEqual(files_under(os.path.join(self.store, "files")), {"demo": None})
+
+    def test_an_image_folder_that_is_a_link_is_refused(self):
+        image = self.image()
+        for n, names in enumerate((("files",), ("files", "demo"), ("files", "demo", "{id}")), 1):
+            with self.subTest(link="/".join(names)):
+                cid = self.ok("add", "web", "first").strip()
+                self.ok("note", cid, "look", "--image", image)
+                place = os.path.join(self.store, *names).replace("{id}", cid)
+                outside = os.path.join(self.tmp, f"outside-{n}")
+                shutil.move(place, outside)
+                link_folder(place, outside)
+                there, board = files_under(outside), read(self.board)
+
+                self.refused("note", cid, "again", "--image", image)
+                self.assertEqual(files_under(outside), there)
+                self.assertEqual(read(self.board), board)
+
+                code, out, err = self.end(self.start("delete", cid))
+                self.assertEqual((code, out), (0, f"{cid}: deleted\n"))
+                self.assertIn("could not remove", err)
+                self.assertEqual(files_under(outside), there)
+                self.assertTrue(os.path.lexists(place))
+
+                # rmdir takes a junction away and leaves its target; a symlink needs unlink.
+                (os.rmdir if WINDOWS else os.unlink)(place)
+                shutil.move(outside, place)
+
+
+if __name__ == "__main__":
+    unittest.main()

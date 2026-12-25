@@ -478,7 +478,7 @@ def cmd_edit(c):
         shutil.rmtree(folder)
         return
     try:
-        with open(copy) as f:
+        with open(copy, encoding="utf-8") as f:
             edited = json.load(f)
         if not isinstance(edited, dict) or not isinstance(edited.get("cards"), list):
             raise ValueError('no "cards" list')

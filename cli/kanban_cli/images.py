@@ -3,7 +3,8 @@ card's "images" list names it ({"note": <the note's place in "notes", from 0>, "
 the store>}). Notes stay plain strings, so a CLI that does not know images reads the same board.
 
 Every folder on the way is opened without following symlinks, and files are made and removed through
-the open folder, so nothing outside files/ is ever written or deleted."""
+the open folder, so nothing outside files/ is ever written or deleted. Windows cannot work through an
+open folder: there the folders are checked by path, with the limit checked_path states."""
 
 import errno
 import json
@@ -14,12 +15,11 @@ import sys
 from contextlib import contextmanager
 
 from kanban_cli.board import archive_path
-from kanban_cli.storage import load, store, valid_name
+from kanban_cli.storage import WINDOWS, create_file, is_link, load, store, valid_name
 
 FILES = "files"
 MAX_MB = 10
 MAX_BYTES = MAX_MB * 1024 * 1024
-FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
 def image_flags(words):
@@ -57,7 +57,7 @@ def read_image(path):
     """(the bytes, the extension) of the image at path, or a refusal."""
     try:
         # Non-blocking, so a named pipe is refused below instead of waited on.
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | (os.O_BINARY if WINDOWS else os.O_NONBLOCK))
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             sys.exit(f"kanban: --image {path} is not a file; nothing was changed")
         with os.fdopen(fd, "rb") as f:
@@ -84,9 +84,38 @@ def board_name(path):
     return name if in_store and valid_name(name) else None
 
 
+def plain_names(names):
+    """Whether each of names stands for itself as a file name. Windows drops the dots a name ends
+    with, so there such a name would reach another file."""
+    return all(valid_name(n) and not (WINDOWS and n.endswith(".")) for n in names)
+
+
+def checked_path(names):
+    """Windows only: the path of the store's folder names[0]/names[1]/..., refused when any of them
+    is a symlink or a junction. The path is checked, then used: a program that swaps a folder for a
+    junction between the two is not caught, so every write and every delete checks again."""
+    path = store()
+    for name in names:
+        path = os.path.join(path, name)
+        if is_link(path):
+            raise OSError(errno.ELOOP, "a symlink or a junction is in the way", path)
+    return path
+
+
 @contextmanager
 def open_folder(names, create=False):
-    """The store's folder names[0]/names[1]/... as an open directory, never through a symlink."""
+    """The store's folder names[0]/names[1]/..., never through a symlink, for new_file, delete_file
+    and delete_folder: an open directory, or on Windows its names, which each of those checks."""
+    if WINDOWS:
+        for i in range(len(names) if create else 0):
+            try:
+                os.mkdir(os.path.join(checked_path(names[:i]), names[i]), 0o700)
+            except FileExistsError:
+                pass
+        checked_path(names)
+        yield names
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(store(), os.O_RDONLY | os.O_DIRECTORY)
     try:
         for name in names:
@@ -95,12 +124,35 @@ def open_folder(names, create=False):
                     os.mkdir(name, 0o700, dir_fd=fd)
                 except FileExistsError:
                     pass
-            below = os.open(name, FOLDER_FLAGS, dir_fd=fd)
+            below = os.open(name, flags, dir_fd=fd)
             os.close(fd)
             fd = below
         yield fd
     finally:
         os.close(fd)
+
+
+def new_file(folder, name):
+    """A descriptor for the new file name in the folder open_folder gave."""
+    if WINDOWS:
+        return create_file(os.path.join(checked_path(folder), name), 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    return os.open(name, flags, 0o600, dir_fd=folder)
+
+
+def delete_file(folder, name):
+    if WINDOWS:
+        os.unlink(os.path.join(checked_path(folder), name))
+    else:
+        os.unlink(name, dir_fd=folder)
+
+
+def delete_folder(folder, name):
+    """Removes the empty folder name; a link in its place stays."""
+    if WINDOWS:
+        os.rmdir(checked_path((*folder, name)))
+    else:
+        os.rmdir(name, dir_fd=folder)
 
 
 @contextmanager
@@ -113,7 +165,7 @@ def added_images(path, target, sources):
         yield
         return
     names = (FILES, board_name(path), target["id"])
-    if not all(map(valid_name, names)):
+    if not plain_names(names):
         sys.exit(
             f"kanban: --image needs a board in the store and a plain card id, not {target['id']} "
             f"in {path}; nothing was changed"
@@ -124,8 +176,7 @@ def added_images(path, target, sources):
         with open_folder(names, create=True) as folder:
             for data, ext in images:
                 name = f"{secrets.token_hex(8)}.{ext}"
-                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-                fd = os.open(name, flags, 0o600, dir_fd=folder)
+                fd = new_file(folder, name)
                 made.append("/".join((*names, name)))
                 with os.fdopen(fd, "wb") as f:
                     f.write(data)
@@ -157,15 +208,15 @@ def drop_unnamed(path, images):
         return
     for image in dict.fromkeys(images):
         parts = image.split("/")
-        if len(parts) != 4 or parts[:2] != [FILES, board] or not all(map(valid_name, parts[2:])):
+        if len(parts) != 4 or parts[:2] != [FILES, board] or not plain_names(parts[1:]):
             continue
         if parts[3].lower() in text:
             continue
         try:
             with open_folder(parts[:3]) as folder:
-                os.unlink(parts[3], dir_fd=folder)
+                delete_file(folder, parts[3])
             with open_folder(parts[:2]) as above:
-                os.rmdir(parts[2], dir_fd=above)
+                delete_folder(above, parts[2])
         except OSError as e:
             if e.errno not in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
                 print(f"kanban: could not remove {store()}/{image} ({e})", file=sys.stderr)
