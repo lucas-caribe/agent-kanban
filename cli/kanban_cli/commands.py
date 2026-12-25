@@ -6,6 +6,7 @@ import filecmp
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -539,12 +540,23 @@ def wait_for_edit():
             input("kanban: press Enter once you have saved and closed the file ")
 
 
+def edit_folder():
+    """A new folder in the temporary folder for the copy that is edited."""
+    if not WINDOWS:
+        return tempfile.mkdtemp(prefix="kanban-edit-")
+    # No mode: with mkdtemp's 0o700 Python gives the folder its own access list, which can shut out
+    # an editor already open. Without one it takes the temporary folder's access.
+    folder = os.path.join(tempfile.gettempdir(), f"kanban-edit-{secrets.token_hex(16)}")
+    os.mkdir(folder)
+    return folder
+
+
 def cmd_edit(c):
     """Edits the whole board as one file, every card under "cards". On save each card goes to the
     file its status belongs in, and only if neither file changed while the editor was open, so a
     write made meanwhile is never overwritten."""
     editor = edit_command()
-    folder = tempfile.mkdtemp(prefix="kanban-edit-")
+    folder = edit_folder()
     copy = os.path.join(folder, os.path.basename(c.path))
     whole = combined(c.board)
     write_json(copy, whole, ".edit.")
